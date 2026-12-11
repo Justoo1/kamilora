@@ -1,0 +1,18 @@
+# Re-applies infra/ha/scripts/firewall.sh after every boot (iptables rules do
+# not survive a reboot). Reads FIREWALL_SCRIPT and ENV_FILE from
+# /etc/default/kamilora-ha-firewall, for example on a Main VM:
+#   FIREWALL_SCRIPT=/opt/kamilora/us/repo/infra/ha/scripts/firewall.sh
+#   ENV_FILE=/opt/kamilora/us/repo/infra/.env.production
+[Unit]
+Description=Kamilora HA firewall (database, Patroni and etcd ports)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/default/kamilora-ha-firewall
+ExecStart=/bin/bash ${FIREWALL_SCRIPT} ${ENV_FILE}
+
+[Install]
+WantedBy=multi-user.target

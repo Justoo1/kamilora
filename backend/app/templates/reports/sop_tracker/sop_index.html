@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block company_header %}
+<div class="report-header">
+  <div class="header-logo-block">
+    {% if company.logo_b64 %}
+    <img src="{{ company.logo_b64 }}" class="company-logo" alt="">
+    {% else %}
+    <div class="company-name-text">{{ company.name }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{{ report.title }}</div>
+  <div class="report-subtitle">
+    {{ report.subtitle }}
+    {% if report.generated_at %} &middot; Generated {{ report.generated_at | format_date(company.date_format) }}{% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+{% for cat in report.categories %}
+<table class="report-table">
+  <thead>
+    <tr class="section-header">
+      <td colspan="2">{{ cat.type_name }} ({{ cat.code_prefix }})</td>
+    </tr>
+    <tr>
+      <th style="width:25%">Code</th>
+      <th>Name</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for doc in cat.documents %}
+    <tr>
+      <td class="mono">{{ doc.code }}</td>
+      <td>{{ doc.name }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% if not report.categories %}
+<p class="muted" style="text-align:center; padding:20pt;">No documents in this index.</p>
+{% endif %}
+{% endblock %}

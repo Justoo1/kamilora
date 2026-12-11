@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "test_management/_shared.html" %}
+<style>
+  .timeline { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+  .timeline th { background: #f1f5f9; text-align: left; padding: 4pt 6pt; border-bottom: 1pt solid #cbd5e1; font-size: 7pt; text-transform: uppercase; color: #475569; }
+  .timeline td { padding: 4pt 6pt; border-bottom: 0.5pt solid #e2e8f0; vertical-align: top; }
+  .timeline tr { page-break-inside: avoid; }
+  .timeline thead { display: table-header-group; }
+  .kind { display: inline-block; padding: 1pt 5pt; border-radius: 3pt; font-size: 6.5pt; font-weight: bold; text-transform: uppercase; color: #fff; background: #64748b; }
+  .kind-case_opened, .kind-case_closed { background: #2563eb; }
+  .kind-exam { background: #0f766e; }
+  .kind-treatment, .kind-treatment_stopped { background: #7c3aed; }
+  .kind-observation { background: #d97706; }
+  .kind-endpoint { background: #dc2626; }
+  .kind-weight { background: #64748b; }
+  .kind-record { background: #0369a1; }
+  .detail { color: #475569; margin-top: 1.5pt; white-space: pre-wrap; }
+  .when { white-space: nowrap; color: #334155; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Animal</td><td>{{ animal.name }}{% if animal.chip_id %} (chip {{ animal.chip_id }}){% endif %}</td>
+    <td class="label">Species / strain</td><td>{{ animal.species or "—" }}{% if animal.strain %} / {{ animal.strain }}{% endif %}</td>
+  </tr>
+  <tr>
+    <td class="label">Sex</td><td>{{ (animal.sex or "—") | title }}</td>
+    <td class="label">Date of birth</td><td>{{ animal.date_of_birth | format_date(company.date_format) if animal.date_of_birth else "—" }}</td>
+  </tr>
+  <tr>
+    <td class="label">Housing</td><td>{{ animal.location or "—" }}{% if animal.room %} · {{ animal.room }}{% endif %}</td>
+    <td class="label">Study</td><td>{{ animal.study.name if animal.study else "—" }}</td>
+  </tr>
+  <tr>
+    <td class="label">Source</td><td>{{ animal.source or "—" }}</td>
+    <td class="label">Study Director</td><td>{{ animal.study_director.name if animal.study_director else "—" }}</td>
+  </tr>
+</table>
+
+<div class="stat-row">
+  <div class="stat-box"><span class="stat-num">{{ animal.open_case_count }}</span><span class="stat-label">Open cases</span></div>
+  <div class="stat-box"><span class="stat-num">{{ animal.active_treatment_count }}</span><span class="stat-label">Active treatments</span></div>
+  <div class="stat-box">
+    <span class="stat-num">{% if animal.current_weight_grams %}{{ "%.1f" | format(animal.current_weight_grams | float) }} g{% else %}—{% endif %}</span>
+    <span class="stat-label">Current weight</span>
+  </div>
+  <div class="stat-box">
+    <span class="stat-num">{% if animal.weight_change_pct is not none %}{{ "%+.1f" | format(animal.weight_change_pct | float) }}%{% else %}—{% endif %}</span>
+    <span class="stat-label">vs. {{ 60 }}-day peak</span>
+  </div>
+  <div class="stat-box"><span class="stat-num">{{ animal.endpoint_total if animal.endpoint_total is not none else "—" }}</span><span class="stat-label">Last endpoint score</span></div>
+</div>
+
+{% if timeline %}
+<table class="timeline">
+  <thead>
+    <tr><th style="width:17%">When (UTC)</th><th style="width:12%">Type</th><th>Entry</th><th style="width:16%">By</th></tr>
+  </thead>
+  <tbody>
+  {% for e in timeline %}
+    <tr>
+      <td class="when">{{ e.at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td><span class="kind kind-{{ e.kind }}">{{ e.kind.replace("_", " ") }}</span></td>
+      <td><strong>{{ e.title }}</strong>{% if e.detail %}<div class="detail">{{ e.detail }}</div>{% endif %}</td>
+      <td>{{ e.actor or "—" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">No clinical history recorded for this animal.</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% import "inventory/_shared.html" as shared %}
+
+{% block company_header %}{{ shared.header(report, company) }}{% endblock %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{{ report.title }}</div>
+</div>
+{% endblock %}
+
+{% block content %}
+{{ shared.styles() }}
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Generated on:</td>
+    <td style="width:35%">{{ report.print_date | format_date(company.date_format) }}</td>
+    <td class="label">Period:</td>
+    <td>
+      {% if meta.date_from or meta.date_to %}
+        {{ meta.date_from | format_date(company.date_format) if meta.date_from else "Start" }}
+        &ndash;
+        {{ meta.date_to | format_date(company.date_format) if meta.date_to else "Today" }}
+      {% else %}All time{% endif %}
+    </td>
+  </tr>
+  {# Every filter the screen had on, by name, so the printout cannot be read
+     as the whole history when it is a slice of it. #}
+  <tr>
+    <td class="label">Filtered by:</td>
+    <td colspan="3">
+      {% if meta.filters %}
+        {% for f in meta.filters %}{{ f.label }}: {{ f.value }}{% if not loop.last %} &middot; {% endif %}{% endfor %}
+      {% else %}Nothing — every movement{% endif %}
+    </td>
+  </tr>
+</table>
+
+<div class="summary-label">Summary</div>
+<div class="stat-row">
+  <div class="stat-box stat-total"><span class="stat-num">{{ stats.movements }}</span><span class="stat-label">Movements</span></div>
+</div>
+
+<div class="summary-label">Movement history</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:12%">Date</th>
+      <th style="width:15%">Reference</th>
+      <th style="width:23%">Product</th>
+      <th class="num" style="width:10%">Qty</th>
+      <th style="width:16%">From</th>
+      <th style="width:16%">To</th>
+      <th>By</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ item.date | format_date(company.date_format) if item.date else "—" }}</td>
+      <td class="mono">{{ item.reference }}</td>
+      <td>{{ item.product_name }}</td>
+      <td class="num">{{ item.quantity }}</td>
+      <td>{% if item.location_party %}{{ item.location_party }}<br><span class="muted" style="font-size:7pt">{{ item.location_name }}</span>{% else %}{{ item.location_name }}{% endif %}</td>
+      <td>{% if item.location_dest_party %}{{ item.location_dest_party }}<br><span class="muted" style="font-size:7pt">{{ item.location_dest_name }}</span>{% else %}{{ item.location_dest_name }}{% endif %}</td>
+      <td>{{ item.user_name }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not items %}
+<p class="muted" style="text-align:center; padding:20pt;">{% if meta.filtered %}No movements match these filters.{% else %}No movements yet.{% endif %}</p>
+{% endif %}
+{% endblock %}

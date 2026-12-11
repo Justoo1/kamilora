@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 16%; }
+  .section-label { font-size: 10pt; font-weight: bold; margin: 14pt 0 6pt; }
+  .narrative-block { font-size: 8.5pt; margin-bottom: 10pt; white-space: pre-wrap; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Number:</td>
+    <td class="mono">{{ deviation.deviation_number }}</td>
+    <td class="label">Type:</td>
+    <td>{{ deviation.record_type }}</td>
+  </tr>
+  <tr>
+    <td class="label">State:</td>
+    <td>{{ deviation.state }}</td>
+    <td class="label">Reported By:</td>
+    <td>{{ deviation.reported_by_name }}</td>
+  </tr>
+  <tr>
+    <td class="label">Closed:</td>
+    <td>{{ deviation.closed_at | format_date(company.date_format) }}</td>
+    <td class="label">Linked CAPA:</td>
+    <td class="mono">{{ deviation.capa_number or "—" }}</td>
+  </tr>
+  {% if deviation.recurrence_flag %}
+  <tr>
+    <td class="label">Recurrence Of:</td>
+    <td colspan="3" class="mono">{{ deviation.recurrence_of_number or "—" }}</td>
+  </tr>
+  {% endif %}
+</table>
+
+<div class="section-label">Description</div>
+<div class="narrative-block">{{ deviation.description }}</div>
+
+<div class="section-label">Immediate Containment Action</div>
+<div class="narrative-block">{{ deviation.immediate_containment_action or "—" }}</div>
+
+<div class="section-label">Investigation</div>
+<div class="narrative-block">{{ deviation.investigation_summary or "—" }}</div>
+
+<div class="section-label">Root Cause</div>
+<div class="narrative-block">{{ deviation.root_cause_summary or "—" }}</div>
+
+<div class="section-label">Disposition</div>
+<div class="narrative-block">
+  <strong>{{ deviation.disposition_outcome }}</strong><br>
+  {{ deviation.disposition_reason or "—" }}
+</div>
+
+{% if signatures %}
+<div class="section-label">Electronic Signatures</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:40%">Attestation</th>
+      <th style="width:25%">Signed By</th>
+      <th style="width:20%">Date</th>
+      <th>Reason</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in signatures %}
+    <tr>
+      <td>{{ s.signed_meaning }}</td>
+      <td>{{ s.signer_name }}<div class="sig-stamp-id">{{ s.id | string | upper }}</div></td>
+      <td>{{ s.signed_at | format_date(company.date_format) }}</td>
+      <td>{{ s.reason or "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

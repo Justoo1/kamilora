@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% import "inventory/_shared.html" as shared %}
+
+{% block company_header %}{{ shared.header(report, company) }}{% endblock %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{{ report.title }}</div>
+</div>
+{% endblock %}
+
+{% block content %}
+{{ shared.styles() }}
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Generated on:</td>
+    <td>{{ report.print_date | format_date(company.date_format) }}</td>
+  </tr>
+  {# What the screen was filtered by, so a slice is not read as the balance. #}
+  <tr>
+    <td class="label">Filtered by:</td>
+    <td>
+      {% if meta.filters %}
+        {% for f in meta.filters %}{{ f.label }}: {{ f.value }}{% if not loop.last %} &middot; {% endif %}{% endfor %}
+      {% else %}Nothing — every outstanding line{% endif %}
+    </td>
+  </tr>
+</table>
+
+<div class="summary-label">Summary</div>
+<div class="stat-row">
+  <div class="stat-box stat-total"><span class="stat-num">{{ stats.movements }}</span><span class="stat-label">Movements</span></div>
+  <div class="stat-box stat-plain"><span class="stat-num">{{ stats.input_total }}</span><span class="stat-label">Received, unbilled</span></div>
+  <div class="stat-box stat-plain"><span class="stat-num">{{ stats.output_total }}</span><span class="stat-label">Delivered, uninvoiced</span></div>
+</div>
+
+<div class="summary-label">Awaiting paperwork</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:14%">Transfer</th>
+      <th style="width:11%">Direction</th>
+      <th style="width:19%">Partner</th>
+      <th style="width:22%">Product</th>
+      <th class="num" style="width:9%">Moved</th>
+      <th class="num" style="width:9%">Settled</th>
+      <th class="num" style="width:8%">Left</th>
+      <th class="num">Value</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td class="mono">{{ item.picking_name }}</td>
+      <td>{{ item.kind }}</td>
+      <td>{{ item.partner_name }}</td>
+      <td>{{ item.product_name }}</td>
+      <td class="num">{{ item.quantity_moved }}</td>
+      <td class="num">{{ item.quantity_settled }}</td>
+      <td class="num">{{ item.quantity_outstanding }}</td>
+      <td class="num bold">{{ item.value_outstanding }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not items %}
+<p class="muted" style="text-align:center; padding:20pt;">
+  Nothing outstanding — every movement has its paperwork.
+</p>
+{% endif %}
+
+<p class="muted" style="font-size:8pt; margin-top:12pt;">
+  Internal transfers are absent by design: both ends are our own shelves, so
+  there is no counterparty and nothing to settle. So is stock issued to a study
+  or a facility room — it is consumed rather than sold, and no invoice is
+  coming for it.
+</p>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">Profit &amp; Loss Statement</div>
+  <div class="report-subtitle">Period: {{ data.date_from | format_date(company.date_format) }} – {{ data.date_to | format_date(company.date_format) }}</div>
+</div>
+{% endblock %}
+
+{% set cur = company.currency %}
+{% set dec = company.decimal_accuracy %}
+
+{% macro pl_section(title, section) %}
+<tr class="section-header">
+  <td>{{ title }}</td>
+  <td></td>
+  <td class="num mono">{{ section.total | format_currency(cur, dec) }}</td>
+</tr>
+{% for acct in section.accounts %}
+<tr>
+  <td style="padding-left:20pt; color:#475569; font-size:8pt;">{{ acct.account_code }} — {{ acct.account_name }}</td>
+  <td class="num mono muted">{{ acct.balance | format_currency(cur, dec) }}</td>
+  <td></td>
+</tr>
+{% endfor %}
+{% endmacro %}
+
+{% macro computed_row(label, value, style='') %}
+<tr style="{{ style }}">
+  <td class="bold" style="padding-top:4pt; padding-bottom:4pt;">{{ label }}</td>
+  <td></td>
+  <td class="num mono bold" style="padding-top:4pt; padding-bottom:4pt; border-top:1pt solid #cbd5e1;">{{ value | format_currency(cur, dec) }}</td>
+</tr>
+{% endmacro %}
+
+{% block content %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:55%">Account</th>
+      <th class="num" style="width:20%">Amount</th>
+      <th class="num" style="width:25%">Section Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{ pl_section("Operating Revenue", data.operating_revenue) }}
+    {{ pl_section("Cost of Sales", data.cost_of_sales) }}
+  </tbody>
+</table>
+
+{{ computed_row("Gross Profit", data.gross_profit) }}
+
+<table class="report-table" style="margin-top:6pt;">
+  <tbody>
+    {{ pl_section("Operating Expenses", data.operating_expenses) }}
+  </tbody>
+</table>
+
+{{ computed_row("Operating Income", data.operating_income) }}
+
+<table class="report-table" style="margin-top:6pt;">
+  <tbody>
+    {{ pl_section("Other Income", data.other_income) }}
+    {{ pl_section("Other Expenses", data.other_expenses) }}
+  </tbody>
+</table>
+
+{{ computed_row("Income Before Tax", data.income_before_tax) }}
+
+<table class="report-table" style="margin-top:6pt;">
+  <tbody>
+    {{ pl_section("Income Tax", data.income_tax) }}
+  </tbody>
+</table>
+
+<table class="report-table" style="margin-top:4pt;">
+  <tfoot>
+    <tr class="grand-total-row">
+      <td class="bold" colspan="2">NET PROFIT</td>
+      <td class="num mono bold" style="font-size:10pt;">{{ data.net_profit | format_currency(cur, dec) }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endblock %}

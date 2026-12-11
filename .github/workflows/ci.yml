@@ -1,0 +1,293 @@
+name: CI
+
+# Direct pushes to develop/main are blocked by branch protection, so every
+# commit that lands there only does so via a PR merge that already ran this
+# exact workflow — a push trigger here would just rerun the identical suite
+# a second time on every merge. pull_request is the only trigger we need.
+on:
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  # ================================================================
+  # Path filtering + dedupe — skip a job if its half of the tree didn't
+  # change, or if this exact commit already has a green run for it (e.g. a
+  # PR reopened without new commits, or a develop→main promotion PR whose
+  # head SHA is unchanged from a commit already validated on develop).
+  # Note: squash/rebase merges mint a new SHA for the same content, so the
+  # dedupe skip won't fire across those — it's a no-op then, not a false pass.
+  # ================================================================
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    # Declaring `permissions:` makes the token's access exactly this list —
+    # anything omitted becomes `none`, even if the repo's default token
+    # permissions granted it implicitly before. Three things this job's steps
+    # need, from two different API calls:
+    #   - pull-requests:read — dorny/paths-filter falls back to the GitHub API
+    #     (list PR files) when the merge base isn't found within the shallow
+    #     checkout depth.
+    #   - checks:read — the "existing successful run" dedupe step lists check
+    #     runs for this commit via `gh api .../check-runs`.
+    #   - contents:read — baseline, needed to check out the repo at all.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend_already_green: ${{ steps.dedupe.outputs.backend }}
+      frontend_already_green: ${{ steps.dedupe.outputs.frontend }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          token: ${{ github.token }}
+          filters: |
+            backend:
+              - 'backend/**'
+            frontend:
+              - 'frontend/**'
+
+      - name: Check for an existing successful run on this exact commit
+        id: dedupe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          runs=$(gh api "repos/${{ github.repository }}/commits/${HEAD_SHA}/check-runs" --jq '.check_runs[] | select(.conclusion=="success") | .name')
+          echo "$runs" | grep -qxF 'Backend (Python 3.11)' && echo "backend=true" >> "$GITHUB_OUTPUT" || echo "backend=false" >> "$GITHUB_OUTPUT"
+          echo "$runs" | grep -qxF 'Frontend (Node.js 20)' && echo "frontend=true" >> "$GITHUB_OUTPUT" || echo "frontend=false" >> "$GITHUB_OUTPUT"
+
+  # ================================================================
+  # BACKEND — FastAPI + Celery
+  # ================================================================
+  backend:
+    name: Backend (Python 3.11)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.backend_already_green != 'true'
+    runs-on: ubuntu-latest
+
+    # Official images from AWS's public mirror of Docker Hub's library: the
+    # same images, without Docker Hub's pull limits or its outages (a Docker
+    # Hub incident on 2026-10-09 failed every pull of postgres:16-alpine).
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16-alpine
+        env:
+          POSTGRES_USER: kamilora_user
+          POSTGRES_PASSWORD: kamilora_pass
+          POSTGRES_DB: kamilora_db
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kamilora_user"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: public.ecr.aws/docker/library/redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+      rabbitmq:
+        image: public.ecr.aws/docker/library/rabbitmq:3-management-alpine
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics check_running"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure no already-merged migration file was edited
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          changed=$(git diff --name-status "$BASE_SHA"...HEAD -- backend/app/alembic/versions/ | awk '$1 == "M" {print $2}')
+          if [ -n "$changed" ]; then
+            echo "::error::These migration files already exist on the base branch and must NOT be edited — once a migration has been merged, Alembic tracks only that its revision ID ran, not its content, so editing it is invisible to any environment that already applied it (this is exactly how the products-schema-drift incident happened). Create a NEW migration instead (make migrate-create m=\"...\"):"
+            echo "$changed"
+            exit 1
+          fi
+          echo "✓ no previously-merged migration files were modified"
+
+      # Four xdist workers each build and tear down the full schema (~230
+      # tables) against this one Postgres, and the default lock table (64 per
+      # transaction) runs out: teardown fails with "out of shared memory",
+      # failing a run in which every test passed. Service containers cannot
+      # take server flags, so set it and restart before anything connects.
+      # Also: no fsync, no synchronous commit, no full-page writes. The test
+      # database is thrown away with the runner, so crash safety buys nothing,
+      # and every commit (tests commit constantly) skips a disk flush. What the
+      # tests check is unchanged.
+      - name: Raise Postgres lock limit, turn off crash-safety writes
+        working-directory: .
+        run: |
+          pg="${{ job.services.postgres.id }}"
+          docker exec "$pg" psql -U kamilora_user -d kamilora_db -c "ALTER SYSTEM SET max_locks_per_transaction = 256"
+          for setting in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
+            docker exec "$pg" psql -U kamilora_user -d kamilora_db -c "ALTER SYSTEM SET $setting"
+          done
+          docker restart "$pg"
+          for i in $(seq 1 30); do
+            docker exec "$pg" pg_isready -U kamilora_user -q && break
+            sleep 1
+          done
+          echo "max_locks_per_transaction = $(docker exec "$pg" psql -U kamilora_user -d kamilora_db -tAc 'SHOW max_locks_per_transaction')"
+          echo "runner CPUs: $(nproc)"
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      # cairosvg (SVG->PNG rasterization, SEC-004) and python-magic (file-type
+      # sniffing) both load a native shared library via ctypes/cffi at import
+      # time — pip alone doesn't provide libcairo.so.2 / libmagic.so, so
+      # importing the app fails at collection without these, taking down
+      # every test that touches the shared `app` fixture regardless of what
+      # it actually tests. infra/backend.Dockerfile installs the same two
+      # packages for the real containers; mirror that here for the bare
+      # runner.
+      - name: Install system dependencies (libcairo2, libmagic1)
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libcairo2 libmagic1
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate throwaway secrets for CI
+        # core/config.py refuses to load without SECRET_KEY and a valid Fernet
+        # ENCRYPTION_KEY, and alembic's env.py now reaches it: walking api.v1
+        # for models.py runs every package __init__, and ai_assistant's
+        # llm/providers/__init__.py imports modules that import core.config.
+        # tests/conftest.py sets its own values (setdefault, so these win
+        # there too); generated per run so no key is ever committed.
+        run: |
+          echo "SECRET_KEY=ci-$(python -c 'import secrets; print(secrets.token_hex(32))')" >> "$GITHUB_ENV"
+          echo "ENCRYPTION_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
+
+      - name: Ensure a single alembic head
+        run: |
+          heads=$(alembic heads | grep -c '(head)')
+          if [ "$heads" -ne 1 ]; then
+            echo "::error::Expected exactly 1 alembic head, found $heads. Run 'alembic merge heads' or re-parent your migration onto the current head."
+            alembic heads
+            exit 1
+          fi
+          echo "✓ single alembic head"
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@localhost:5432/kamilora_db
+          ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@localhost:5432/kamilora_db
+          REDIS_URL: redis://localhost:6379/0
+          CELERY_BROKER_URL: amqp://guest:guest@localhost:5672//
+          CELERY_RESULT_BACKEND: redis://localhost:6379/1
+
+      - name: Ensure migrations apply cleanly to a fresh database
+        # pytest builds its schema via Base.metadata.create_all() on a
+        # separate kamilora_test_db (see tests/conftest.py) and never actually
+        # executes a single migration file — so a broken upgrade() (bad SQL,
+        # a native enum type referenced in op.add_column() without being
+        # created first, etc.) was previously invisible to CI until it hit a
+        # real environment. kamilora_db is otherwise unused by the test suite, so
+        # replaying every migration against it here is a real, isolated
+        # smoke test of the actual migration chain.
+        run: alembic upgrade head
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@localhost:5432/kamilora_db
+          ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@localhost:5432/kamilora_db
+          REDIS_URL: redis://localhost:6379/0
+          CELERY_BROKER_URL: amqp://guest:guest@localhost:5672//
+          CELERY_RESULT_BACKEND: redis://localhost:6379/1
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Type check (ruff format check)
+        run: ruff format --check .
+
+      - name: Run tests
+        # Capped rather than "auto": each worker builds/tears down the full
+        # schema independently against the one shared Postgres service, and
+        # too many concurrent workers exhausts its lock table (see commit
+        # message / PR description for the reproduction).
+        #
+        # loadgroup, not the default load: a worker is its own process, so a
+        # suite that carries state from one test to the next is torn in half by
+        # the default scatter and the second half fails on preconditions it
+        # never built. Everything unmarked still distributes test-by-test;
+        # `@pytest.mark.xdist_group` pins a chain to one worker.
+        #
+        # --no-cov: pyproject's addopts turn coverage on for every run, and it
+        # costs ~60% of test time here while nothing reads it — no upload, no
+        # threshold, only a term report nobody opens. Local `pytest` keeps it.
+        run: pytest -n 4 --dist loadgroup --no-cov --durations=0
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@localhost:5432/kamilora_db
+          ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@localhost:5432/kamilora_db
+          REDIS_URL: redis://localhost:6379/0
+          CELERY_BROKER_URL: amqp://guest:guest@localhost:5672//
+          CELERY_RESULT_BACKEND: redis://localhost:6379/1
+
+  # ================================================================
+  # FRONTEND — Next.js 16 + TypeScript
+  # ================================================================
+  frontend:
+    name: Frontend (Node.js 20)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true' && needs.changes.outputs.frontend_already_green != 'true'
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run type-check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+          NEXT_PUBLIC_API_URL: http://localhost:8000

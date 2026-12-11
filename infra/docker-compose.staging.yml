@@ -1,0 +1,565 @@
+name: kamilora-staging
+
+# Differences from production:
+#   - PostgreSQL runs in Docker (self-contained, no managed DB needed)
+#   - Single Celery worker (no replicas)
+#   - DEBUG=true for easier tester feedback
+#   - restart: unless-stopped (allows manual stops for maintenance)
+
+# Container logs are capped (5 × 10 MB per container) so they can never fill
+# the VM's disk. Docker's default keeps every line forever.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+
+  # ---- Nginx (Reverse Proxy) ------------------------------------
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- Frontend (Next.js) ---------------------------------------
+  frontend:
+    build:
+      context: ..
+      dockerfile: infra/frontend.Dockerfile
+      # NEXT_PUBLIC_* vars are compiled into the client bundle at build time — must be passed as
+      # build args, not just the runtime `environment:` block below (too late by then).
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_BRAND: ${NEXT_PUBLIC_BRAND:-}
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      BACKEND_URL: http://backend:8000
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      # Only matters when the live editor is on another address than the site.
+      COLLABORA_URL: ${COLLABORA_URL-${FRONTEND_URL}}
+    depends_on:
+      - backend
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- Backend (FastAPI) ----------------------------------------
+  backend:
+    build:
+      context: ..
+      dockerfile: infra/backend.Dockerfile
+    volumes:
+      # Local-disk upload fallback lives inside the container's own filesystem
+      # by default — ephemeral, wiped on every rebuild. Mount as a named volume
+      # so uploaded files survive deploys instead of disappearing on rebuild.
+      - uploads_staging_data:/app/app/uploads
+    environment:
+      PYTHONPATH: /app/app
+      APP_ENV: staging
+      DEBUG: "true"
+      API_ROOT_PATH: ${API_ROOT_PATH:-}
+      SECRET_KEY: ${SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+      ASYNC_DATABASE_URL: ${ASYNC_DATABASE_URL}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      RATE_LIMIT_ENABLED: "true"
+      # Email sign-in code after the password (SSO exempt). Per-region opt-out.
+      LOGIN_OTP_ENABLED: ${LOGIN_OTP_ENABLED:-true}
+      # Session lifetimes and limits (backend core/config.py). The access token
+      # is short so the server's idle backstop lands within minutes of the
+      # idle limit; its renewal is silent. 0 turns an idle/max limit off.
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-15}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      SESSION_IDLE_TIMEOUT_MINUTES: ${SESSION_IDLE_TIMEOUT_MINUTES:-30}
+      SESSION_IDLE_WARNING_SECONDS: ${SESSION_IDLE_WARNING_SECONDS:-60}
+      SESSION_MAX_HOURS: ${SESSION_MAX_HOURS:-24}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_REDIRECT_URI: ${AZURE_REDIRECT_URI:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@example.com}
+      FRONTEND_URL: ${FRONTEND_URL}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-kamilora-uploads}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      FEATURE_MOBILE_MONEY: ${FEATURE_MOBILE_MONEY:-false}
+      FEATURE_VAT_COMPLIANCE: ${FEATURE_VAT_COMPLIANCE:-false}
+      FEATURE_GST: ${FEATURE_GST:-false}
+      FEATURE_SOP_REVIEWER: ${FEATURE_SOP_REVIEWER:-false}
+      FEATURE_BODY_TEMPERATURE_TAB: ${FEATURE_BODY_TEMPERATURE_TAB:-true}
+      FEATURE_BLOOD_COLLECTION_TAB: ${FEATURE_BLOOD_COLLECTION_TAB:-true}
+      FEATURE_WORMING_TAB: ${FEATURE_WORMING_TAB:-true}
+      FEATURE_VACCINATION_TAB: ${FEATURE_VACCINATION_TAB:-true}
+      FEATURE_TB_TEST_TAB: ${FEATURE_TB_TEST_TAB:-true}
+      # Synapse calls: the company's coturn relay (docs/synapse-calls/README.md §6).
+      # Unset = browsers connect directly only (one office network).
+      VOICE_STUN_URLS: ${VOICE_STUN_URLS:-}
+      VOICE_TURN_URLS: ${VOICE_TURN_URLS:-}
+      VOICE_TURN_SECRET: ${VOICE_TURN_SECRET:-}
+      VOICE_TURN_TTL: ${VOICE_TURN_TTL:-3600}
+      # Synapse live editing: Word and Excel attachments open in the editor
+      # container (collabora, below). On for staging: COLLABORA_URL is the
+      # site's own address unless .env.staging says otherwise, and an empty
+      # COLLABORA_URL= there switches it off (they download as before).
+      # The other two are in-network names, fixed here.
+      COLLABORA_URL: ${COLLABORA_URL-${FRONTEND_URL}}
+      COLLABORA_INTERNAL_URL: http://collabora:9980/editor
+      WOPI_BASE_URL: http://backend:8000
+      COLLABORA_BLOCK_COPY: ${COLLABORA_BLOCK_COPY:-false}
+      FEATURE_FECAL_TAB: ${FEATURE_FECAL_TAB:-true}
+      FEATURE_PROCEDURE_TAB: ${FEATURE_PROCEDURE_TAB:-true}
+      FEATURE_SUPPLEMENTATION_TAB: ${FEATURE_SUPPLEMENTATION_TAB:-true}
+      FEATURE_VETERINARY_TREATMENT_TAB: ${FEATURE_VETERINARY_TREATMENT_TAB:-true}
+      FEATURE_NOTABLE_EVENT_TAB: ${FEATURE_NOTABLE_EVENT_TAB:-true}
+      FEATURE_BIRTH_RECORD_TAB: ${FEATURE_BIRTH_RECORD_TAB:-true}
+      FEATURE_CAGE_MOVEMENT_TAB: ${FEATURE_CAGE_MOVEMENT_TAB:-true}
+      FEATURE_PHYSICAL_EXAM_TAB: ${FEATURE_PHYSICAL_EXAM_TAB:-true}
+      FEATURE_DENTAL_TAB: ${FEATURE_DENTAL_TAB:-true}
+      # Notification emails (Settings → Technical → Email Configuration): the
+      # default for each kind an administrator has not switched. Sign-in emails
+      # always go. core/email_settings.py.
+      EMAIL_NOTIFICATIONS_DEFAULT: ${EMAIL_NOTIFICATIONS_DEFAULT:-false}
+      ENABLED_APPS: ${ENABLED_APPS:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_SUPPORT_CHANNEL_ID: ${SLACK_SUPPORT_CHANNEL_ID:-}
+      # ── AI Assistant — feature gate, /providers and provider validation
+      # happen in the API process; turns run on celery-worker-ai below.
+      FEATURE_AI_ASSISTANT: ${FEATURE_AI_ASSISTANT:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+      AI_PROVIDER_FALLBACKS: ${AI_PROVIDER_FALLBACKS:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-16384}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:--1}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      OLLAMA_CF_ACCESS_CLIENT_ID: ${OLLAMA_CF_ACCESS_CLIENT_ID:-}
+      OLLAMA_CF_ACCESS_CLIENT_SECRET: ${OLLAMA_CF_ACCESS_CLIENT_SECRET:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      AI_DAILY_TURN_LIMIT_PER_USER: ${AI_DAILY_TURN_LIMIT_PER_USER:-100}
+      # ── Monitoring (infra/monitoring/README.md) ───────────────────────
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
+      METRICS_PORT: "9464"
+    # Declared so the monitoring agent's Docker discovery sees the port; not published.
+    expose:
+      - "9464"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- Celery Worker (single instance — staging) ----------------
+  celery-worker:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    environment:
+      PYTHONPATH: /app/app
+      APP_ENV: staging
+      DEBUG: "true"
+      API_ROOT_PATH: ${API_ROOT_PATH:-}
+      SECRET_KEY: ${SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+      ASYNC_DATABASE_URL: ${ASYNC_DATABASE_URL}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_REDIRECT_URI: ${AZURE_REDIRECT_URI:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@example.com}
+      FRONTEND_URL: ${FRONTEND_URL}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-kamilora-uploads}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      FEATURE_MOBILE_MONEY: ${FEATURE_MOBILE_MONEY:-false}
+      FEATURE_VAT_COMPLIANCE: ${FEATURE_VAT_COMPLIANCE:-false}
+      FEATURE_GST: ${FEATURE_GST:-false}
+      FEATURE_SOP_REVIEWER: ${FEATURE_SOP_REVIEWER:-false}
+      FEATURE_BODY_TEMPERATURE_TAB: ${FEATURE_BODY_TEMPERATURE_TAB:-true}
+      FEATURE_BLOOD_COLLECTION_TAB: ${FEATURE_BLOOD_COLLECTION_TAB:-true}
+      FEATURE_WORMING_TAB: ${FEATURE_WORMING_TAB:-true}
+      FEATURE_VACCINATION_TAB: ${FEATURE_VACCINATION_TAB:-true}
+      FEATURE_TB_TEST_TAB: ${FEATURE_TB_TEST_TAB:-true}
+      FEATURE_FECAL_TAB: ${FEATURE_FECAL_TAB:-true}
+      FEATURE_PROCEDURE_TAB: ${FEATURE_PROCEDURE_TAB:-true}
+      FEATURE_SUPPLEMENTATION_TAB: ${FEATURE_SUPPLEMENTATION_TAB:-true}
+      FEATURE_VETERINARY_TREATMENT_TAB: ${FEATURE_VETERINARY_TREATMENT_TAB:-true}
+      FEATURE_NOTABLE_EVENT_TAB: ${FEATURE_NOTABLE_EVENT_TAB:-true}
+      FEATURE_BIRTH_RECORD_TAB: ${FEATURE_BIRTH_RECORD_TAB:-true}
+      FEATURE_CAGE_MOVEMENT_TAB: ${FEATURE_CAGE_MOVEMENT_TAB:-true}
+      FEATURE_PHYSICAL_EXAM_TAB: ${FEATURE_PHYSICAL_EXAM_TAB:-true}
+      FEATURE_DENTAL_TAB: ${FEATURE_DENTAL_TAB:-true}
+      # Notification emails (Settings → Technical → Email Configuration): the
+      # default for each kind an administrator has not switched. Sign-in emails
+      # always go. core/email_settings.py.
+      EMAIL_NOTIFICATIONS_DEFAULT: ${EMAIL_NOTIFICATIONS_DEFAULT:-false}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_SUPPORT_CHANNEL_ID: ${SLACK_SUPPORT_CHANNEL_ID:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}  # failed tasks → GlitchTip; empty = off
+    command: celery -A app.celery_app worker --loglevel=info --concurrency=2
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- Celery Worker: environmental ingestion -------------------
+  # Its own queue and its own container, mirroring docker-compose.dev.yml.
+  #
+  # Routing lives in app/celery_app.py (task_routes), and no task_queues is
+  # declared there — so the default worker above does NOT consume this queue.
+  # Without this service the beat schedule still fires every */5, */10 and
+  # */15, and every environmental task accumulates in RabbitMQ unconsumed:
+  # no polling, no alarm sweep, no offline detection, and a queue growing by
+  # ~500 messages a day that nothing drains. That silence is the exact failure
+  # this module was built to stop, so it must not be the deployment's own
+  # default.
+  #
+  # The separation itself is the point: the default worker already carries
+  # calendar.fire_due_alarms and synapse.send_reply_reminders on the same */5
+  # tick, and a vendor outage with exponential retries across ~30 loggers would
+  # occupy its slots for minutes at a time.
+  celery-worker-env:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    environment:
+      PYTHONPATH: /app/app
+      APP_ENV: staging
+      DEBUG: "true"
+      API_ROOT_PATH: ${API_ROOT_PATH:-}
+      SECRET_KEY: ${SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+      ASYNC_DATABASE_URL: ${ASYNC_DATABASE_URL}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_REDIRECT_URI: ${AZURE_REDIRECT_URI:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@example.com}
+      FRONTEND_URL: ${FRONTEND_URL}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-kamilora-uploads}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      FEATURE_MOBILE_MONEY: ${FEATURE_MOBILE_MONEY:-false}
+      FEATURE_VAT_COMPLIANCE: ${FEATURE_VAT_COMPLIANCE:-false}
+      FEATURE_GST: ${FEATURE_GST:-false}
+      FEATURE_SOP_REVIEWER: ${FEATURE_SOP_REVIEWER:-false}
+      FEATURE_BODY_TEMPERATURE_TAB: ${FEATURE_BODY_TEMPERATURE_TAB:-true}
+      FEATURE_BLOOD_COLLECTION_TAB: ${FEATURE_BLOOD_COLLECTION_TAB:-true}
+      FEATURE_WORMING_TAB: ${FEATURE_WORMING_TAB:-true}
+      FEATURE_VACCINATION_TAB: ${FEATURE_VACCINATION_TAB:-true}
+      FEATURE_TB_TEST_TAB: ${FEATURE_TB_TEST_TAB:-true}
+      FEATURE_FECAL_TAB: ${FEATURE_FECAL_TAB:-true}
+      FEATURE_PROCEDURE_TAB: ${FEATURE_PROCEDURE_TAB:-true}
+      FEATURE_SUPPLEMENTATION_TAB: ${FEATURE_SUPPLEMENTATION_TAB:-true}
+      FEATURE_VETERINARY_TREATMENT_TAB: ${FEATURE_VETERINARY_TREATMENT_TAB:-true}
+      FEATURE_NOTABLE_EVENT_TAB: ${FEATURE_NOTABLE_EVENT_TAB:-true}
+      FEATURE_BIRTH_RECORD_TAB: ${FEATURE_BIRTH_RECORD_TAB:-true}
+      FEATURE_CAGE_MOVEMENT_TAB: ${FEATURE_CAGE_MOVEMENT_TAB:-true}
+      FEATURE_PHYSICAL_EXAM_TAB: ${FEATURE_PHYSICAL_EXAM_TAB:-true}
+      FEATURE_DENTAL_TAB: ${FEATURE_DENTAL_TAB:-true}
+      # Notification emails (Settings → Technical → Email Configuration): the
+      # default for each kind an administrator has not switched. Sign-in emails
+      # always go. core/email_settings.py.
+      EMAIL_NOTIFICATIONS_DEFAULT: ${EMAIL_NOTIFICATIONS_DEFAULT:-false}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_SUPPORT_CHANNEL_ID: ${SLACK_SUPPORT_CHANNEL_ID:-}
+      # ── Vendor credentials — this worker is the only consumer ─────────
+      # Nothing outside api/v1/environmental/tasks.py calls get_credentials();
+      # the API only ever enqueues. Unset, the poll is a visible no-op that
+      # marks every device `not_configured` rather than an outage.
+      HOBOLINK_BASE_URL: ${HOBOLINK_BASE_URL:-https://api.licor.cloud}
+      HOBOLINK_TOKEN: ${HOBOLINK_TOKEN:-}
+      HOBOLINK_CLIENT_ID: ${HOBOLINK_CLIENT_ID:-}
+      HOBOLINK_CLIENT_SECRET: ${HOBOLINK_CLIENT_SECRET:-}
+      HOBOLINK_BATCH_SIZE: ${HOBOLINK_BATCH_SIZE:-10}
+      INTEMP_BASE_URL: ${INTEMP_BASE_URL:-https://webservice.intempconnect.com}
+      INTEMP_CLIENT_ID: ${INTEMP_CLIENT_ID:-}
+      INTEMP_CLIENT_SECRET: ${INTEMP_CLIENT_SECRET:-}
+      # ── Alarm email volume ────────────────────────────────────────
+      # Defaults (enabled, 30/day, 10 reserved, hourly digest) are the
+      # intended production values, so behaviour is correct even unset.
+      # They are passed through anyway because the first of them is the
+      # documented incident lever: on 2026-10-09 a fleet-wide recovery sent
+      # ~82 emails in a morning and exhausted the Resend free tier for the
+      # WHOLE platform, password resets included. Without this line there is
+      # no way to pull that lever in production — only a compose edit and a
+      # redeploy, which is the one thing you cannot do quickly mid-incident.
+      ENVIRONMENTAL_EMAIL_ENABLED: ${ENVIRONMENTAL_EMAIL_ENABLED:-true}
+      ENVIRONMENTAL_EMAIL_DAILY_BUDGET: ${ENVIRONMENTAL_EMAIL_DAILY_BUDGET:-30}
+      ENVIRONMENTAL_EMAIL_CRITICAL_RESERVE: ${ENVIRONMENTAL_EMAIL_CRITICAL_RESERVE:-10}
+      ENVIRONMENTAL_DIGEST_INTERVAL_MINUTES: ${ENVIRONMENTAL_DIGEST_INTERVAL_MINUTES:-60}
+    # --concurrency=4: ~30 loggers batched 10-per-request is 3 tasks per
+    # tick, so this has headroom for a backfill chain alongside the poll.
+    # --max-tasks-per-child: this worker runs ~8,640 tasks/day and is the
+    # one place a slow httpx/TLS leak would compound.
+      SENTRY_DSN: ${SENTRY_DSN:-}  # failed tasks → GlitchTip; empty = off
+    command: >
+      celery -A app.celery_app worker --loglevel=info
+      -Q environmental --concurrency=4 --max-tasks-per-child=200
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- Celery Worker: AI Assistant turns -------------------------
+  # Own queue, own container — see docker-compose.dev.yml for the argument.
+  # Routing: app/celery_app.py task_routes (ai_assistant.* -> ai); the default
+  # worker does not consume this queue, so turns pile up visibly in RabbitMQ
+  # when this container is down.
+  celery-worker-ai:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    environment:
+      PYTHONPATH: /app/app
+      APP_ENV: staging
+      DEBUG: "true"
+      API_ROOT_PATH: ${API_ROOT_PATH:-}
+      SECRET_KEY: ${SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+      ASYNC_DATABASE_URL: ${ASYNC_DATABASE_URL}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@example.com}
+      FRONTEND_URL: ${FRONTEND_URL}
+      # ── Provider credentials — this worker is the primary consumer ────
+      FEATURE_AI_ASSISTANT: ${FEATURE_AI_ASSISTANT:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-anthropic}
+      AI_PROVIDER_FALLBACKS: ${AI_PROVIDER_FALLBACKS:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:14b}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-16384}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:--1}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      OLLAMA_CF_ACCESS_CLIENT_ID: ${OLLAMA_CF_ACCESS_CLIENT_ID:-}
+      OLLAMA_CF_ACCESS_CLIENT_SECRET: ${OLLAMA_CF_ACCESS_CLIENT_SECRET:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      AI_MAX_ITERATIONS: ${AI_MAX_ITERATIONS:-8}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-4096}
+      AI_REQUEST_TIMEOUT_SECONDS: ${AI_REQUEST_TIMEOUT_SECONDS:-180}
+      AI_CONTEXT_BUDGET_TOKENS: ${AI_CONTEXT_BUDGET_TOKENS:-24000}
+      AI_TURN_SOFT_TIMEOUT: ${AI_TURN_SOFT_TIMEOUT:-240}
+      AI_DAILY_TURN_LIMIT_PER_USER: ${AI_DAILY_TURN_LIMIT_PER_USER:-100}
+      SENTRY_DSN: ${SENTRY_DSN:-}  # failed tasks → GlitchTip; empty = off
+    command: >
+      celery -A app.celery_app worker --loglevel=info
+      -Q ai --concurrency=2 --max-tasks-per-child=100
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    logging: *logging
+    restart: unless-stopped
+
+
+  # ---- Celery Beat (scheduler) ----------------------------------
+  celery-beat:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    environment:
+      PYTHONPATH: /app/app
+      APP_ENV: staging
+      DEBUG: "true"
+      API_ROOT_PATH: ${API_ROOT_PATH:-}
+      SECRET_KEY: ${SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+      ASYNC_DATABASE_URL: ${ASYNC_DATABASE_URL}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_REDIRECT_URI: ${AZURE_REDIRECT_URI:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@example.com}
+      FRONTEND_URL: ${FRONTEND_URL}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-kamilora-uploads}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      FEATURE_MOBILE_MONEY: ${FEATURE_MOBILE_MONEY:-false}
+      FEATURE_VAT_COMPLIANCE: ${FEATURE_VAT_COMPLIANCE:-false}
+      FEATURE_GST: ${FEATURE_GST:-false}
+      FEATURE_SOP_REVIEWER: ${FEATURE_SOP_REVIEWER:-false}
+      FEATURE_BODY_TEMPERATURE_TAB: ${FEATURE_BODY_TEMPERATURE_TAB:-true}
+      FEATURE_BLOOD_COLLECTION_TAB: ${FEATURE_BLOOD_COLLECTION_TAB:-true}
+      FEATURE_WORMING_TAB: ${FEATURE_WORMING_TAB:-true}
+      FEATURE_VACCINATION_TAB: ${FEATURE_VACCINATION_TAB:-true}
+      FEATURE_TB_TEST_TAB: ${FEATURE_TB_TEST_TAB:-true}
+      FEATURE_FECAL_TAB: ${FEATURE_FECAL_TAB:-true}
+      FEATURE_PROCEDURE_TAB: ${FEATURE_PROCEDURE_TAB:-true}
+      FEATURE_SUPPLEMENTATION_TAB: ${FEATURE_SUPPLEMENTATION_TAB:-true}
+      FEATURE_VETERINARY_TREATMENT_TAB: ${FEATURE_VETERINARY_TREATMENT_TAB:-true}
+      FEATURE_NOTABLE_EVENT_TAB: ${FEATURE_NOTABLE_EVENT_TAB:-true}
+      FEATURE_BIRTH_RECORD_TAB: ${FEATURE_BIRTH_RECORD_TAB:-true}
+      FEATURE_CAGE_MOVEMENT_TAB: ${FEATURE_CAGE_MOVEMENT_TAB:-true}
+      FEATURE_PHYSICAL_EXAM_TAB: ${FEATURE_PHYSICAL_EXAM_TAB:-true}
+      FEATURE_DENTAL_TAB: ${FEATURE_DENTAL_TAB:-true}
+      # Notification emails (Settings → Technical → Email Configuration): the
+      # default for each kind an administrator has not switched. Sign-in emails
+      # always go. core/email_settings.py.
+      EMAIL_NOTIFICATIONS_DEFAULT: ${EMAIL_NOTIFICATIONS_DEFAULT:-false}
+      SENTRY_DSN: ${SENTRY_DSN:-}  # failed tasks → GlitchTip; empty = off
+    command: celery -A app.celery_app beat --loglevel=info
+    depends_on:
+      - celery-worker
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- Collabora Online (live document editor) -------------------
+  # Opens the Word and Excel files shared in Synapse so several people can
+  # edit one together (backend api/v1/synapse/live_docs.py). It is a whole
+  # office suite, so it runs as its own container beside the app, the way the
+  # Celery workers do, and is not a library inside it. It keeps no files: each
+  # one is fetched from the backend and saved back to it.
+  #
+  # Always part of the staging stack, so the feature can be tried here. It
+  # holds about 550 MB of memory idle (610 MB with four people in one small
+  # file) and this host has ~3.8 GB, so the deploy stops it while images
+  # build (.github/workflows/deploy-staging.yml). nginx serves it under
+  # /editor/ (nginx/nginx.conf); it publishes no port of its own.
+  # In production it is opt-in (docker-compose.prod.yml).
+  collabora:
+    image: collabora/code:26.04.6.2.1
+    environment:
+      # The one server whose files it will open: the backend, by service name.
+      aliasgroup1: http://backend:8000
+      # ssl.termination: people reach staging over https (TLS ends in front of
+      #   nginx), so the editor hands out https and wss links. It builds them
+      #   from the Host header nginx passes on: if the editor opens but never
+      #   connects, check that header is the site's public name.
+      # service_root: every address of the editor starts with /editor.
+      # home_mode: no welcome or feedback pop-ups; it also caps the editor at
+      #   20 connections and 10 open files.
+      extra_params: >-
+        --o:ssl.enable=false
+        --o:ssl.termination=${COLLABORA_HTTPS:-true}
+        --o:net.service_root=/editor
+        --o:home_mode.enable=true
+    cap_add:
+      - MKNOD
+    deploy:
+      resources:
+        limits:
+          # Each open file is its own process on top of the idle ~550 MB. The
+          # limit keeps a heavy file from taking memory from the app.
+          memory: 1536m
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- PostgreSQL (in-container for staging) --------------------
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_staging_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- Redis ----------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_staging_data:/data
+    command: redis-server --save 60 1 --loglevel warning
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+    restart: unless-stopped
+
+  # ---- RabbitMQ -------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    volumes:
+      - rabbitmq_staging_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  postgres_staging_data:
+  redis_staging_data:
+  rabbitmq_staging_data:
+  uploads_staging_data:

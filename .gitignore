@@ -1,0 +1,122 @@
+# =============================================================================
+# Kamilora Project — Global .gitignore
+# =============================================================================
+
+# Environment files
+.env
+.env.local
+.env.*.local
+.env.production
+.env.staging
+*.env
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# =============================================================================
+# Backend (Python / FastAPI / Celery)
+# =============================================================================
+backend/__pycache__/*
+backend/__pycache__/
+backend/**/__pycache__/
+backend/**/*.py[cod]
+backend/**/*$py.class
+backend/*.egg-info/
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/.coverage
+backend/htmlcov/
+backend/dist/
+backend/build/
+backend/.venv/
+backend/venv/
+
+backend/.vscode/
+backend/.idea/
+backend/.DS_Store
+backend/*.pyc
+backend/env/
+backend/*.log
+backend/app/.env
+backend/app/*.ini
+celerybeat-schedule
+backend/app/uploads/*
+backend/app/!uploads/.gitkeep
+backend/app/uploads/
+
+# =============================================================================
+# Frontend (Next.js / TypeScript)
+# =============================================================================
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/dist/
+frontend/.turbo/
+frontend/coverage/
+frontend/.eslintcache
+frontend/screen.png
+frontend/code.html
+# =============================================================================
+# Docker
+# =============================================================================
+infra/**/.env
+
+# =============================================================================
+# Secrets / Keys
+# =============================================================================
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+docs/*
+!docs/SERVER_SETUP_GUIDE.md
+backend/celerybeat-schedule
+/jira_security_tasks.csv
+/SECURITY_AUDIT.md
+
+# =============================================================================
+# Windows NTFS alternate data streams (Zone.Identifier, etc.)
+# =============================================================================
+*:Zone.Identifier
+*:*
+
+frontend/tsconfig.tsbuildinfo
+
+# Local browser-QA harness (Playwright scripts + screenshots)
+.qa-e2e/
+
+# QA harness: commit the scripts/playbook/template; exclude deps, creds, and the
+# generated reports + proof screenshots (kept local so they don't bloat the repo).
+qa/node_modules/
+qa/config.local.json
+qa/.cache/
+qa/reports/*
+!qa/reports/TEMPLATE.md
+backend/app/.coverage
+
+.claude/
+
+skillmd/*
+backend/che_inventory_mig/*
+
+backend/scripts/*
+
+# Python bytecode anywhere in the repo
+__pycache__/

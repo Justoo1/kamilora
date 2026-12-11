@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">Balance Sheet</div>
+  <div class="report-subtitle">As of {{ data.as_of_date | format_date(company.date_format) }}</div>
+</div>
+{% endblock %}
+
+{% set cur = company.currency %}
+{% set dec = company.decimal_accuracy %}
+
+{% macro section_table(title, section) %}
+<table class="report-table" style="margin-bottom:6pt;">
+  <thead>
+    <tr>
+      <th colspan="2" style="background-color:#334155; text-transform:none; letter-spacing:0; font-size:8.5pt;">{{ title }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% if section.accounts %}
+    {% for acct in section.accounts %}
+    <tr>
+      <td style="padding-left:14pt;">{{ acct.account_code }} — {{ acct.account_name }}</td>
+      <td class="num mono">{{ acct.balance | format_currency(cur, dec) }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr><td colspan="2" class="muted" style="text-align:center; font-size:8pt; padding:4pt;">—</td></tr>
+    {% endif %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td class="bold">Total {{ title }}</td>
+      <td class="num mono bold">{{ section.total | format_currency(cur, dec) }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endmacro %}
+
+{% block content %}
+<div style="display:flex; gap:18pt;">
+
+  <!-- Left: Assets -->
+  <div style="flex:1;">
+    <p class="bold brand" style="font-size:10pt; margin-bottom:6pt; text-transform:uppercase;">Assets</p>
+    {{ section_table("Current Assets", data.current_assets) }}
+    {{ section_table("Non-Current Assets", data.non_current_assets) }}
+    <table class="report-table">
+      <tfoot>
+        <tr class="grand-total-row">
+          <td class="bold">TOTAL ASSETS</td>
+          <td class="num mono bold">{{ data.total_assets | format_currency(cur, dec) }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <!-- Right: Liabilities + Equity -->
+  <div style="flex:1;">
+    <p class="bold brand" style="font-size:10pt; margin-bottom:6pt; text-transform:uppercase;">Liabilities &amp; Equity</p>
+    {{ section_table("Current Liabilities", data.current_liabilities) }}
+    {{ section_table("Non-Current Liabilities", data.non_current_liabilities) }}
+
+    <!-- Equity section -->
+    <table class="report-table" style="margin-bottom:6pt;">
+      <thead>
+        <tr>
+          <th colspan="2" style="background-color:#334155; text-transform:none; letter-spacing:0; font-size:8.5pt;">Equity</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for acct in data.equity.accounts %}
+        <tr>
+          <td style="padding-left:14pt;">{{ acct.account_code }} — {{ acct.account_name }}</td>
+          <td class="num mono">{{ acct.balance | format_currency(cur, dec) }}</td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td style="padding-left:14pt; font-style:italic;" class="muted">Current Year Earnings</td>
+          <td class="num mono">{{ data.current_year_earnings | format_currency(cur, dec) }}</td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td class="bold">Total Equity</td>
+          <td class="num mono bold">{{ data.total_equity | format_currency(cur, dec) }}</td>
+        </tr>
+      </tfoot>
+    </table>
+
+    <table class="report-table">
+      <tfoot>
+        <tr class="grand-total-row">
+          <td class="bold">TOTAL LIABILITIES &amp; EQUITY</td>
+          <td class="num mono bold">{{ data.total_liabilities_and_equity | format_currency(cur, dec) }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+{% endblock %}

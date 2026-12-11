@@ -1,0 +1,85 @@
+{# Shared body of the Check-In and Check-Out Detail reports (ERP-531). Both
+   render the same reservation listing; only the title/subtitle and which date
+   the range applied to differ, and those come from the context. #}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 15%; }
+  .stat-row { display: flex; gap: 8pt; margin-bottom: 14pt; }
+  .stat-box { flex: 1; text-align: center; padding: 9pt 6pt; border-radius: 4pt; background: #f1f5f9; }
+  .stat-box .stat-num { font-size: 16pt; font-weight: bold; display: block; color: {{ company.primary_color }}; }
+  .stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+  .status-pill { display: inline-block; padding: 1.5pt 6pt; border-radius: 3pt; font-size: 7pt; font-weight: bold; color: #fff; background: #64748b; }
+  .status-confirm { background: #16a34a; }
+  .status-tentative { background: #d97706; }
+  .status-done { background: #2563eb; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">{{ range_label }}:</td>
+    <td style="width:35%">
+      {{ meta.date_from | format_date(company.date_format) }}
+      &ndash;
+      {{ meta.date_to | format_date(company.date_format) }}
+    </td>
+    <td class="label">Generated on:</td>
+    <td>{{ report.print_date | format_date(company.date_format) }}</td>
+  </tr>
+</table>
+
+<div class="stat-row">
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.reservations }}</span>
+    <span class="stat-label">Reservations</span>
+  </div>
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.rooms }}</span>
+    <span class="stat-label">Room Bookings</span>
+  </div>
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.test_systems }}</span>
+    <span class="stat-label">Test Systems</span>
+  </div>
+</div>
+
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:14%">Reservation</th>
+      <th style="width:18%">Sponsor</th>
+      <th style="width:11%">Check-In</th>
+      <th style="width:11%">Check-Out</th>
+      <th style="width:12%">Study</th>
+      <th style="width:12%">Species</th>
+      <th style="width:14%">Rooms</th>
+      <th class="num" style="width:8%">Systems</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td class="mono">
+        {{ item.reservation_no }}<br>
+        <span class="status-pill status-{{ item.state }}">{{ item.state_label }}</span>
+      </td>
+      <td>{{ item.partner_name }}</td>
+      <td>{{ item.checkin_date | format_date(company.date_format) }}</td>
+      <td>{{ item.checkout_date | format_date(company.date_format) }}</td>
+      <td>
+        {{ item.study_number or "—" }}
+        {% if item.study_type %}<br><span class="muted">{{ item.study_type }}</span>{% endif %}
+      </td>
+      <td>{{ item.species_name or "—" }}</td>
+      <td>{{ item.room_names | join(", ") if item.room_names else "—" }}</td>
+      <td class="num">{{ item.no_of_test_systems }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if not items %}
+<p class="muted" style="text-align:center; padding:20pt;">
+  No reservations in the selected period.
+</p>
+{% endif %}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Kamilora weekly restore test (%i)
+After=docker.service
+
+[Service]
+Type=oneshot
+User=kamilorabackup
+ExecStart=/opt/kamilora-backup/host/kamilora-restore-test.sh %i
+Nice=10

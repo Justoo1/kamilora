@@ -1,0 +1,9 @@
+# Written on the monitoring server by server/setup.sh; they hold secrets or are
+# downloaded from grafana.com.
+server/.env
+server/gateway/htpasswd
+server/alertmanager/alertmanager.yml
+server/grafana/dashboards/host-node-exporter-full.json
+server/grafana/dashboards/postgresql.json
+server/grafana/dashboards/redis.json
+server/grafana/dashboards/rabbitmq-overview.json

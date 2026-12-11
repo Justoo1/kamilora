@@ -1,0 +1,70 @@
+{% extends "employee_base.html" %}
+
+{% block content %}
+{% from "_signature_stamp.html" import signature_stamp %}
+<style>
+  /* Landscape so long SOP titles fit on one line; merges with base.html's
+     @page rule, so margins and the footer boxes are kept. */
+  @page { size: A4 landscape; }
+  .keep-together { page-break-inside: avoid; break-inside: avoid; }
+</style>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:62%">SOP Title</th>
+      <th style="width:20%">Code</th>
+      <th>Date Read</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in readings %}
+    <tr>
+      <td>{{ r.document_name }}</td>
+      <td class="mono brand">{{ r.document_code or "—" }}</td>
+      <td>{{ r.date_read | format_date(company.date_format) if r.date_read else "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not readings %}
+<p class="muted" style="text-align:center; padding:14pt;">No SOPs read yet.</p>
+{% endif %}
+
+<div class="keep-together" style="margin-top:14pt;">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">SIGNATURES</div>
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th style="width:18%"> </th>
+        <th style="width:22%">Signer's Name</th>
+        <th style="width:28%">Signer's Signature</th>
+        <th>Signing Reason and Signature Date</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="bold">Prepared by:</td>
+        <td>{{ signatures.employee.name }}</td>
+        <td style="text-align:center;">
+          {% if signatures.employee.image %}{{ signature_stamp(signatures.employee.image, signatures.employee.id) }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          Reason: I confirm that I have read and understood the SOPs listed above
+          <br><span class="muted">Date Signed: {{ signatures.employee.date | format_date(company.date_format) if signatures.employee.date else "" }}</span>
+        </td>
+      </tr>
+      <tr>
+        <td class="bold">Approved by:</td>
+        <td>{{ signatures.approver.name or "—" }}</td>
+        <td style="text-align:center;">
+          {% if signatures.approver.image %}{{ signature_stamp(signatures.approver.image, signatures.approver.id) }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          Reason: I approve this document
+          <br><span class="muted">Date Signed: {{ signatures.approver.date | format_date(company.date_format) if signatures.approver.date else "" }}</span>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+{% endblock %}

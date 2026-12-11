@@ -1,0 +1,178 @@
+┌───────────────────────────────────────────────────────────────────────────┐
+│                         ACCOUNTING MODULE                                 │
+│                                                                           │
+│  ┌──────────────┐                                                         │
+│  │   Account    │  The "chart of accounts" — every money bucket           │
+│  │──────────────│  (Cash, AR, Revenue, COGS, etc.)                        │
+│  │ code (32)    │◄──────────────────────────────────────────────────┐    │
+│  │ name         │                                                    │    │
+│  │ type (enum)  │  AccountType:                                      │    │
+│  │ is_reconcil. │    asset / liability / equity / income / expense   │    │
+│  │ notes        │                                                    │    │
+│  └──────┬───────┘                                                    │    │
+│         │ (used as default account)                                  │    │
+│         ▼                                                            │    │
+│  ┌──────────────┐      one Journal has TWO default accounts         │    │
+│  │   Journal    │──────────────────────────────────────────────────►│    │
+│  │──────────────│  default_debit_account_id  ──────────────────────►│    │
+│  │ name         │  default_credit_account_id ──────────────────────►│    │
+│  │ code (10)    │                                                         │
+│  │ type (enum)  │  JournalType:                                           │
+│  └──────┬───────┘    sales / purchase / cash / bank                       │
+│         │                                                                 │
+│         │ (journal_id FK, RESTRICT)                                       │
+│         ▼                                                                 │
+│  ┌──────────────┐  one Invoice → zero-or-one AccountMove (after posting)  │
+│  │   Invoice    │──────────────────────────────────────────────────────►  │
+│  │──────────────│  invoice_type:                                          │
+│  │ number       │    out_invoice  = Customer Invoice   (INV/…)            │
+│  │ invoice_type │    in_invoice   = Vendor Bill        (BILL/…)           │
+│  │ status       │    out_refund   = Customer Credit Note (RINV/…)         │
+│  │ date         │    in_refund    = Vendor Credit Note  (RBILL/…)         │
+│  │ due_date     │                                                         │
+│  │ currency     │  status lifecycle:                                      │
+│  │ amount_total │    draft ──► posted ──► paid                            │
+│  │ amount_resid │                                                         │
+│  │ source_inv.  │◄─────┐  (self-FK: credit note → original invoice/bill) │
+│  └──────┬───────┘      │                                                  │
+│         │              │                                                  │
+│    1:N  │              │                                                  │
+│         ▼              │                                                  │
+│  ┌──────────────┐      │                                                  │
+│  │ InvoiceLine  │      │                                                  │
+│  │──────────────│      │                                                  │
+│  │ description  │──────┘ (account_id → Account)                          │
+│  │ quantity     │                                                         │
+│  │ price_unit   │  subtotal = quantity × price_unit (stored/denorm.)      │
+│  │ subtotal     │                                                         │
+│  └──────────────┘                                                         │
+│                                                                           │
+│         ┌──────────────────────────────────────────────────┐             │
+│         │          AccountMove  (Journal Entry)            │             │
+│         │──────────────────────────────────────────────────│             │
+│         │ name    = document number (INV/…, PAY/…, etc.)   │             │
+│         │ state   = draft | posted                         │             │
+│         │ move_type = out_invoice | in_invoice |           │             │
+│         │             out_refund  | in_refund  |           │             │
+│         │             payment     | misc       │             │
+│         └────────────────┬─────────────────────┘             │
+│                          │ 1:N                               │             │
+│                          ▼                                               │
+│         ┌──────────────────────────────────────────────────┐             │
+│         │        AccountMoveLine  (Debit or Credit)        │             │
+│         │──────────────────────────────────────────────────│             │
+│         │ account_id  → Account                            │             │
+│         │ debit  ≥ 0  (one side only — never both > 0)    │             │
+│         │ credit ≥ 0                                       │             │
+│         │ reconciled = false until settled by payment      │             │
+│         └──────────────────────────────────────────────────┘             │
+│                                                                           │
+│  ┌──────────────┐                                                         │
+│  │   Payment    │  Settles an Invoice or Bill                             │
+│  │──────────────│                                                         │
+│  │ amount       │──► invoice_id (optional FK → Invoice)                  │
+│  │ date         │──► journal_id (cash/bank journal)                       │
+│  │ state        │──► move_id   (the journal entry it created)             │
+│  └──────────────┘                                                         │
+└───────────────────────────────────────────────────────────────────────────┘
+
+
+CUSTOMER INVOICE FLOW
+─────────────────────
+  User creates invoice
+       │
+       ▼
+  Invoice (status=draft, number="/")
+  + InvoiceLines (qty × price = subtotal)
+       │
+       │  POST /invoices/{id}/post
+       ▼
+  Invoice (status=posted, number=INV/2026/00001)
+  + AccountMove (move_type=out_invoice)
+      ├── AccountMoveLine  DR  1100 Accounts Receivable  $500
+      └── AccountMoveLine  CR  4000 Sales Revenue        $500
+       │
+       │  POST /payments  (invoice_id set)
+       ▼
+  Payment (state=posted)
+  + AccountMove (move_type=payment)
+      ├── AccountMoveLine  DR  1010 Bank                 $500
+      └── AccountMoveLine  CR  1100 Accounts Receivable  $500
+  Invoice (status=paid, amount_residual=0)
+
+
+VENDOR BILL FLOW
+─────────────────
+  User creates bill
+       │
+       ▼
+  Invoice (invoice_type=in_invoice, status=draft, number="/")
+  + InvoiceLines (expense accounts per line)
+       │
+       │  POST /bills/{id}/post
+       ▼
+  Invoice (status=posted, number=BILL/2026/00001)
+  + AccountMove (move_type=in_invoice)
+      ├── AccountMoveLine  DR  5000 Cost of Goods Sold   $200
+      └── AccountMoveLine  CR  2000 Accounts Payable     $200
+       │
+       │  POST /payments  (invoice_id set)
+       ▼
+  Payment (state=posted)
+  + AccountMove (move_type=payment)
+      ├── AccountMoveLine  DR  2000 Accounts Payable     $200
+      └── AccountMoveLine  CR  1010 Bank                 $200
+  Invoice (status=paid, amount_residual=0)
+
+
+CREDIT NOTE FLOW  (reverse of invoice)
+───────────────────────────────────────
+  POST /invoices/{id}/reverse   ← copies lines automatically
+  OR
+  POST /credit-notes            ← manual lines
+       │
+       ▼
+  Invoice (invoice_type=out_refund, status=draft,
+           source_invoice_id=original_invoice.id)
+       │
+       │  POST /credit-notes/{id}/post
+       ▼
+  Invoice (status=posted, number=RINV/2026/00001)
+  + AccountMove (move_type=out_refund)   ← exact reverse of original
+      ├── AccountMoveLine  DR  4000 Sales Revenue        $500  (flipped)
+      └── AccountMoveLine  CR  1100 Accounts Receivable  $500  (flipped)
+  Original invoice: amount_residual reduced by $500
+
+Enumerations
+AccountType        JournalType    InvoiceType          MoveType
+─────────────────  ─────────────  ───────────────────  ─────────────────────
+asset              sales          out_invoice ─────►   out_invoice
+liability          purchase       in_invoice  ─────►   in_invoice
+equity             cash           out_refund  ─────►   out_refund
+income             bank           in_refund   ─────►   in_refund
+expense                                                 payment
+                                                        misc
+
+InvoiceStatus      PaymentState   MoveState
+─────────────────  ─────────────  ─────────
+draft              draft          draft
+posted             posted         posted
+paid
+
+
+
+What each model actually does
+Account — a named slot in the ledger (e.g. 1100 Accounts Receivable). Every debit/credit line points to one account. is_reconcilable=True means lines against this account can be matched/cleared (AR and AP accounts need this).
+
+Journal — a named book for a category of transactions. It pre-wires two default accounts so the system knows which account to hit automatically when posting a document through it. A Sales journal wires default_debit → AR, default_credit → Revenue. A Bank journal wires both sides to the Bank account.
+
+AccountMove — the immutable double-entry record of a financial event. One move per event (one invoice posting, one payment, etc.). Every move is a container: it holds N AccountMoveLine rows that must balance (total debits = total credits, within $0.01 tolerance). The move_type tells you what kind of event created it.
+
+AccountMoveLine — a single debit OR credit against one account. The DB enforces NOT (debit > 0 AND credit > 0) — a line can never carry both. When the move is a payment settling an AR/AP line, reconciled flips to True.
+
+Invoice — the human-facing document (invoice, bill, or credit note). It is one logical record covering four document types via invoice_type. It starts draft, becomes posted when the matching AccountMove is generated, and finally paid when amount_residual hits zero. Credit notes carry source_invoice_id pointing back to what they reverse.
+
+InvoiceLine — one line on the document: what was sold/purchased, at what quantity and price. subtotal is stored (denormalised) so list queries never need to multiply at query time.
+
+Payment — records that money physically moved (cash/bank). It optionally links to an Invoice to settle it, generates its own AccountMove, and reduces Invoice.amount_residual.
+

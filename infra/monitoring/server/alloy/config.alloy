@@ -1,0 +1,91 @@
+// The monitoring server watching itself: disk, memory, its containers and
+// their logs, written straight into the local Prometheus and Loki under
+// region="monitor". Same collectors as infra/monitoring/region/config.alloy.
+
+prometheus.remote_write "local" {
+  endpoint {
+    url = "http://prometheus:9090/api/v1/write"
+  }
+
+  external_labels = { region = "monitor", node = "main" }
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+
+  external_labels = { region = "monitor", node = "main" }
+}
+
+prometheus.exporter.self "alloy" { }
+
+prometheus.scrape "alloy" {
+  targets    = prometheus.exporter.self.alloy.targets
+  forward_to = [prometheus.remote_write.local.receiver]
+}
+
+prometheus.exporter.unix "host" {
+  procfs_path = "/host/proc"
+  sysfs_path  = "/host/sys"
+  rootfs_path = "/host/root"
+
+  filesystem {
+    mount_points_exclude = "^/(dev|proc|run|sys|var/lib/docker/.+|host/.+)($|/)"
+    fs_types_exclude     = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|tmpfs)$"
+  }
+}
+
+prometheus.scrape "host" {
+  targets    = prometheus.exporter.unix.host.targets
+  forward_to = [prometheus.remote_write.local.receiver]
+}
+
+prometheus.exporter.cadvisor "containers" {
+  docker_host                  = "unix:///var/run/docker.sock"
+  docker_only                  = true
+  storage_duration             = "2m"
+
+  // Not "disk": measuring each container's on-disk size walks every image
+  // layer and pinned the agent at 2+ CPU cores. VM disk space comes from
+  // the host exporter instead.
+  enabled_metrics = ["cpu", "memory", "network", "diskIO", "oom_event"]
+  store_container_labels       = false
+  allowlisted_container_labels = ["com.docker.compose.service", "com.docker.compose.project"]
+}
+
+prometheus.scrape "containers" {
+  targets    = prometheus.exporter.cadvisor.containers.targets
+  forward_to = [prometheus.remote_write.local.receiver]
+}
+
+discovery.docker "monitor" {
+  host = "unix:///var/run/docker.sock"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=kamilora-monitoring"]
+  }
+}
+
+discovery.relabel "monitor_logs" {
+  targets = discovery.docker.monitor.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "monitor" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.monitor_logs.output
+  labels     = { job = "docker" }
+  forward_to = [loki.write.local.receiver]
+}

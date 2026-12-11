@@ -1,0 +1,70 @@
+name: kamilora-${REGION}-monitoring
+
+# The region's monitoring agent, run beside the app stack as its own compose
+# project, so app deploys never touch it and it never touches them.
+# It joins the app's network to reach postgres, redis, rabbitmq and the
+# backend's metrics port by name. Install with ./enable.sh <region>.
+
+services:
+  alloy:
+    image: grafana/alloy:v1.21.2
+    container_name: kamilora-${REGION}-alloy
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=127.0.0.1:12345
+      - /etc/alloy/config.alloy
+    environment:
+      REGION: ${REGION}
+      MONITORING_NODE: ${MONITORING_NODE:-main}
+      # This VM's default gateway, pinged for network latency; enable.sh detects it.
+      MONITORING_GATEWAY: ${MONITORING_GATEWAY:-}
+      MONITORING_URL: ${MONITORING_URL:?set MONITORING_URL in infra/.env.production}
+      MONITORING_USER: ${MONITORING_USER:?set MONITORING_USER in infra/.env.production}
+      MONITORING_PASSWORD: ${MONITORING_PASSWORD:?set MONITORING_PASSWORD in infra/.env.production}
+      # Which compose project and network the app runs as. Production's names
+      # follow from REGION; staging sets them (see README, "Staging first").
+      APP_PROJECT: ${APP_PROJECT:-kamilora-${REGION}}
+      APP_NETWORK: ${APP_NETWORK:-kamilora-${REGION}-net}
+      # The HA layout's Patroni container keeps the same name as the single one.
+      PG_MONITOR_DSN: postgresql://kamilora_monitor:${PG_MONITOR_PASSWORD:?set PG_MONITOR_PASSWORD in infra/.env.production}@${PG_MONITOR_HOST:-kamilora-${REGION}-postgres}:5432/${POSTGRES_DB}?sslmode=disable
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      # Holds unsent data (a write-ahead log) while the monitoring server is unreachable.
+      - alloy_data:/var/lib/alloy/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+      # Docker keeps container metadata in containerd; cAdvisor needs it for names.
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+      - /run/udev/data:/run/udev/data:ro
+    # cAdvisor reads container stats from cgroups and /dev/kmsg. On cgroup v2
+    # (Ubuntu 22.04+) Docker gives each container a private cgroup namespace,
+    # where only the agent's own cgroup is visible: use the host's.
+    privileged: true
+    cgroup: host
+    networks:
+      - app_net
+    deploy:
+      resources:
+        limits:
+          memory: 400m
+          cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: always
+
+volumes:
+  alloy_data:
+    name: kamilora-${REGION}-alloy
+
+networks:
+  app_net:
+    name: ${APP_NETWORK:-kamilora-${REGION}-net}
+    external: true

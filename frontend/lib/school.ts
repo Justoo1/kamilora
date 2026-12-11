@@ -1,0 +1,695 @@
+/**
+ * School data layer: students, guardians, classes, teachers, academic years
+ * and the curriculum lists. Mirrors `backend/app/api/v1/school/schemas.py`.
+ *
+ * One label map per enum (CB-17): every list, badge and message uses these,
+ * never the raw value.
+ */
+
+import { apiClient } from "@/lib/api-client";
+import { SYNAPSE_CHATTER_EVENT } from "@/lib/use-synapse-events";
+
+const BASE = "/school";
+
+/** Query string from an object, dropping empty values. */
+function qs(params: object): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface Ref {
+  id: string;
+  name: string;
+}
+
+export interface BulkDeleteFailure {
+  id: string;
+  label: string;
+  reason: string;
+}
+
+export interface BulkDeleteResult {
+  deleted: number;
+  failed: BulkDeleteFailure[];
+}
+
+/** Column lengths, for `maxLength` on every input (CB-10). */
+export const MAX_LEN = {
+  yearName: 64,
+  termName: 64,
+  gradeName: 64,
+  subjectName: 128,
+  code: 20,
+  programmeName: 128,
+  department: 128,
+  studentNumber: 32,
+  personName: 100,
+  email: 254,
+  phone: 32,
+  address: 255,
+  city: 100,
+  previousSchool: 200,
+  longText: 5000,
+  className: 64,
+  room: 64,
+  guardianName: 255,
+  jobPosition: 128,
+  enrollmentNotes: 500,
+  schoolType: 64,
+  schoolCode: 32,
+  motto: 200,
+  region: 100,
+  search: 200,
+} as const;
+
+/** Tell an open Chatter panel to reload after a save (CB-25). */
+export function refreshChatter(resModel: string, resId: string) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent(SYNAPSE_CHATTER_EVENT, { detail: { res_model: resModel, res_id: resId } }),
+  );
+}
+
+export const STUDENT_RES_MODEL = "sch_students";
+export const CLASS_RES_MODEL = "sch_classes";
+
+// ── Vocabulary ────────────────────────────────────────────────────────────────
+
+export type Gender = "male" | "female";
+export const GENDER_LABELS: Record<Gender, string> = { male: "Male", female: "Female" };
+
+export type StudentStatus = "active" | "graduated" | "transferred" | "withdrawn";
+export const STUDENT_STATUS_LABELS: Record<StudentStatus, string> = {
+  active: "Active",
+  graduated: "Graduated",
+  transferred: "Transferred",
+  withdrawn: "Withdrawn",
+};
+export const STUDENT_STATUS_TONE: Record<StudentStatus, "good" | "neutral" | "info" | "warn"> = {
+  active: "good",
+  graduated: "info",
+  transferred: "neutral",
+  withdrawn: "warn",
+};
+
+export type GuardianRelationship =
+  | "father"
+  | "mother"
+  | "guardian"
+  | "grandparent"
+  | "sibling"
+  | "other";
+export const RELATIONSHIP_LABELS: Record<GuardianRelationship, string> = {
+  father: "Father",
+  mother: "Mother",
+  guardian: "Guardian",
+  grandparent: "Grandparent",
+  sibling: "Sibling",
+  other: "Other",
+};
+
+export type EnrollmentStatus =
+  | "active"
+  | "promoted"
+  | "repeated"
+  | "moved"
+  | "left"
+  | "completed";
+export const ENROLLMENT_STATUS_LABELS: Record<EnrollmentStatus, string> = {
+  active: "Active",
+  promoted: "Promoted",
+  repeated: "Repeated",
+  moved: "Moved class",
+  left: "Left school",
+  completed: "Completed",
+};
+
+export type YearState = "upcoming" | "active" | "completed";
+export const YEAR_STATE_LABELS: Record<YearState, string> = {
+  upcoming: "Upcoming",
+  active: "In progress",
+  completed: "Completed",
+};
+
+// ── Academic years ────────────────────────────────────────────────────────────
+
+export interface Term {
+  id: string;
+  name: string;
+  sequence: number;
+  start_date: string;
+  end_date: string;
+  is_current: boolean;
+  state: YearState;
+}
+
+export interface AcademicYear {
+  id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_current: boolean;
+  state: YearState;
+  terms: Term[];
+  class_count: number;
+  student_count: number;
+}
+
+export interface TermInput {
+  id?: string | null;
+  name: string;
+  sequence: number;
+  start_date: string;
+  end_date: string;
+}
+
+export interface AcademicYearInput {
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_current?: boolean;
+  terms: TermInput[];
+}
+
+export const fetchAcademicYears = () => apiClient.get<AcademicYear[]>(`${BASE}/academic-years`);
+export const fetchAcademicYear = (id: string) =>
+  apiClient.get<AcademicYear>(`${BASE}/academic-years/${id}`);
+export const createAcademicYear = (body: AcademicYearInput) =>
+  apiClient.post<AcademicYear>(`${BASE}/academic-years`, body);
+export const updateAcademicYear = (id: string, body: Partial<AcademicYearInput>) =>
+  apiClient.patch<AcademicYear>(`${BASE}/academic-years/${id}`, body);
+export const deleteAcademicYear = (id: string) =>
+  apiClient.delete<void>(`${BASE}/academic-years/${id}`);
+export const setCurrentYear = (id: string) =>
+  apiClient.post<AcademicYear>(`${BASE}/academic-years/${id}/set-current`, {});
+export const setCurrentTerm = (termId: string) =>
+  apiClient.post<AcademicYear>(`${BASE}/terms/${termId}/set-current`, {});
+
+// ── Grade levels ──────────────────────────────────────────────────────────────
+
+export interface GradeLevel {
+  id: string;
+  name: string;
+  sequence: number;
+  is_active: boolean;
+  class_count: number;
+}
+
+export interface GradeLevelInput {
+  name: string;
+  sequence: number;
+  is_active: boolean;
+}
+
+export const fetchGradeLevels = (includeInactive = true) =>
+  apiClient.get<GradeLevel[]>(`${BASE}/grade-levels${qs({ include_inactive: includeInactive })}`);
+export const createGradeLevel = (body: GradeLevelInput) =>
+  apiClient.post<GradeLevel>(`${BASE}/grade-levels`, body);
+export const updateGradeLevel = (id: string, body: Partial<GradeLevelInput>) =>
+  apiClient.patch<GradeLevel>(`${BASE}/grade-levels/${id}`, body);
+export const deleteGradeLevel = (id: string) =>
+  apiClient.delete<void>(`${BASE}/grade-levels/${id}`);
+
+// ── Subjects ──────────────────────────────────────────────────────────────────
+
+export interface Subject {
+  id: string;
+  name: string;
+  code: string;
+  description: string | null;
+  is_core: boolean;
+  is_active: boolean;
+  programmes: Ref[];
+  class_count: number;
+}
+
+export interface SubjectInput {
+  name: string;
+  code: string;
+  description: string | null;
+  is_core: boolean;
+  is_active: boolean;
+}
+
+export interface SubjectListParams {
+  q?: string;
+  is_active?: boolean;
+  is_core?: boolean;
+  programme_id?: string;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export const fetchSubjects = (p: SubjectListParams) =>
+  apiClient.get<Page<Subject>>(`${BASE}/subjects${qs(p)}`);
+export const fetchSubject = (id: string) => apiClient.get<Subject>(`${BASE}/subjects/${id}`);
+export const createSubject = (body: SubjectInput) =>
+  apiClient.post<Subject>(`${BASE}/subjects`, body);
+export const updateSubject = (id: string, body: Partial<SubjectInput>) =>
+  apiClient.patch<Subject>(`${BASE}/subjects/${id}`, body);
+export const deleteSubject = (id: string) => apiClient.delete<void>(`${BASE}/subjects/${id}`);
+export const bulkDeleteSubjects = (ids: string[]) =>
+  apiClient.post<BulkDeleteResult>(`${BASE}/subjects/bulk-delete`, { ids });
+/** Every active subject, for pickers (a school has dozens, not thousands). */
+export const fetchSubjectOptions = () =>
+  fetchSubjects({ is_active: true, size: 100 }).then((p) => p.items);
+
+// ── Programmes ────────────────────────────────────────────────────────────────
+
+export interface Programme {
+  id: string;
+  name: string;
+  code: string;
+  department: string | null;
+  description: string | null;
+  is_active: boolean;
+  subjects: Ref[];
+  class_count: number;
+}
+
+export interface ProgrammeInput {
+  name: string;
+  code: string;
+  department: string | null;
+  description: string | null;
+  is_active: boolean;
+  subject_ids: string[];
+}
+
+export const fetchProgrammes = (q?: string) =>
+  apiClient.get<Programme[]>(`${BASE}/programmes${qs({ q })}`);
+export const fetchProgramme = (id: string) =>
+  apiClient.get<Programme>(`${BASE}/programmes/${id}`);
+export const createProgramme = (body: ProgrammeInput) =>
+  apiClient.post<Programme>(`${BASE}/programmes`, body);
+export const updateProgramme = (id: string, body: Partial<ProgrammeInput>) =>
+  apiClient.patch<Programme>(`${BASE}/programmes/${id}`, body);
+export const deleteProgramme = (id: string) =>
+  apiClient.delete<void>(`${BASE}/programmes/${id}`);
+
+// ── Teachers ──────────────────────────────────────────────────────────────────
+
+export interface Teacher {
+  id: string;
+  employee_id: string;
+  name: string;
+  employee_number: string | null;
+  work_email: string | null;
+  department: string | null;
+  is_active: boolean;
+  notes: string | null;
+  class_teacher_of: Ref[];
+  teaches: string[];
+}
+
+export interface EmployeeOption {
+  id: string;
+  name: string;
+  employee_number: string | null;
+  is_teacher: boolean;
+}
+
+export interface TeacherListParams {
+  q?: string;
+  is_active?: boolean;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export const fetchTeachers = (p: TeacherListParams) =>
+  apiClient.get<Page<Teacher>>(`${BASE}/teachers${qs(p)}`);
+export const fetchTeacher = (id: string) => apiClient.get<Teacher>(`${BASE}/teachers/${id}`);
+/** Active teachers, for the class teacher and subject teacher pickers. */
+export const fetchTeacherOptions = () => apiClient.get<Ref[]>(`${BASE}/teachers/options`);
+export const fetchEmployeeOptions = (q?: string) =>
+  apiClient.get<EmployeeOption[]>(`${BASE}/teachers/employee-options${qs({ q, limit: 50 })}`);
+export const createTeacher = (body: { employee_id: string; notes?: string | null }) =>
+  apiClient.post<Teacher>(`${BASE}/teachers`, body);
+export const updateTeacher = (id: string, body: { is_active?: boolean; notes?: string | null }) =>
+  apiClient.patch<Teacher>(`${BASE}/teachers/${id}`, body);
+export const deleteTeacher = (id: string) => apiClient.delete<void>(`${BASE}/teachers/${id}`);
+export const bulkDeleteTeachers = (ids: string[]) =>
+  apiClient.post<BulkDeleteResult>(`${BASE}/teachers/bulk-delete`, { ids });
+
+// ── Students ──────────────────────────────────────────────────────────────────
+
+export interface CurrentClass {
+  enrollment_id: string;
+  class_id: string;
+  name: string;
+  academic_year: string;
+}
+
+export interface GuardianSummary {
+  link_id: string;
+  partner_id: string;
+  name: string;
+  relationship_type: GuardianRelationship;
+  is_primary: boolean;
+  is_emergency_contact: boolean;
+  phone: string | null;
+  mobile: string | null;
+  email: string | null;
+}
+
+export interface EnrollmentHistoryItem {
+  id: string;
+  class_id: string;
+  class_name: string;
+  academic_year: string;
+  grade_level: string;
+  status: EnrollmentStatus;
+  enrolled_on: string;
+  ended_on: string | null;
+  notes: string | null;
+}
+
+export interface StudentListItem {
+  id: string;
+  student_number: string;
+  full_name: string;
+  first_name: string;
+  middle_name: string | null;
+  last_name: string;
+  gender: Gender | null;
+  date_of_birth: string | null;
+  admission_date: string | null;
+  status: StudentStatus;
+  current_class: CurrentClass | null;
+  primary_guardian: string | null;
+}
+
+export interface Student extends StudentListItem {
+  left_on: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  previous_school: string | null;
+  medical_notes: string | null;
+  notes: string | null;
+  guardians: GuardianSummary[];
+  enrollments: EnrollmentHistoryItem[];
+}
+
+export interface StudentInput {
+  student_number?: string | null;
+  first_name: string;
+  middle_name: string | null;
+  last_name: string;
+  gender: Gender | null;
+  date_of_birth: string | null;
+  admission_date: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  city: string | null;
+  previous_school: string | null;
+  medical_notes: string | null;
+  notes: string | null;
+  /** Create only: enrol straight into this class. */
+  class_id?: string | null;
+  /** Update only. */
+  status?: StudentStatus;
+  left_on?: string | null;
+}
+
+export interface StudentListParams {
+  q?: string;
+  status?: StudentStatus;
+  gender?: Gender;
+  class_id?: string;
+  grade_level_id?: string;
+  without_class?: boolean;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface StudentOption {
+  id: string;
+  student_number: string;
+  full_name: string;
+  current_class: string | null;
+}
+
+export const fetchStudents = (p: StudentListParams) =>
+  apiClient.get<Page<StudentListItem>>(`${BASE}/students${qs(p)}`);
+export const fetchStudent = (id: string) => apiClient.get<Student>(`${BASE}/students/${id}`);
+export const fetchStudentOptions = (p: { q?: string; not_in_year_id?: string; limit?: number }) =>
+  apiClient.get<StudentOption[]>(`${BASE}/students/options${qs(p)}`);
+export const createStudent = (body: StudentInput) =>
+  apiClient.post<Student>(`${BASE}/students`, body);
+export const updateStudent = (id: string, body: Partial<StudentInput>) =>
+  apiClient.patch<Student>(`${BASE}/students/${id}`, body);
+export const deleteStudent = (id: string) => apiClient.delete<void>(`${BASE}/students/${id}`);
+export const bulkDeleteStudents = (ids: string[]) =>
+  apiClient.post<BulkDeleteResult>(`${BASE}/students/bulk-delete`, { ids });
+
+export interface ImportRow {
+  row_number: number;
+  action: "create" | "error";
+  label: string;
+  errors: string[];
+}
+
+export interface ImportOutcome {
+  total_rows: number;
+  created: number;
+  error_count: number;
+  rows: ImportRow[];
+}
+
+export const STUDENT_IMPORT_TEMPLATE_PATH = `${BASE}/students/import/template`;
+export const downloadStudentImportTemplate = () =>
+  apiClient.getBlob(STUDENT_IMPORT_TEMPLATE_PATH);
+export function checkStudentImport(file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return apiClient.postForm<ImportOutcome>(`${BASE}/students/import/check`, form);
+}
+export function importStudents(file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  return apiClient.postForm<ImportOutcome>(`${BASE}/students/import`, form);
+}
+
+// ── Guardians ─────────────────────────────────────────────────────────────────
+
+export interface NewGuardianContact {
+  name: string;
+  phone: string | null;
+  mobile: string | null;
+  email: string | null;
+  address_line1: string | null;
+  city: string | null;
+  job_position: string | null;
+}
+
+export interface GuardianLinkInput {
+  partner_id?: string | null;
+  contact?: NewGuardianContact | null;
+  relationship_type: GuardianRelationship;
+  is_primary: boolean;
+  is_emergency_contact: boolean;
+}
+
+export interface GuardianListItem {
+  partner_id: string;
+  name: string;
+  phone: string | null;
+  mobile: string | null;
+  email: string | null;
+  students: Ref[];
+}
+
+export const fetchGuardians = (p: { q?: string; sort?: string; page?: number; size?: number }) =>
+  apiClient.get<Page<GuardianListItem>>(`${BASE}/guardians${qs(p)}`);
+export const addGuardian = (studentId: string, body: GuardianLinkInput) =>
+  apiClient.post<GuardianSummary[]>(`${BASE}/students/${studentId}/guardians`, body);
+export const updateGuardian = (
+  studentId: string,
+  linkId: string,
+  body: Partial<Pick<GuardianLinkInput, "relationship_type" | "is_primary" | "is_emergency_contact">>,
+) => apiClient.patch<GuardianSummary[]>(`${BASE}/students/${studentId}/guardians/${linkId}`, body);
+export const removeGuardian = (studentId: string, linkId: string) =>
+  apiClient.delete<GuardianSummary[]>(`${BASE}/students/${studentId}/guardians/${linkId}`);
+
+// ── Classes ───────────────────────────────────────────────────────────────────
+
+export interface ClassSubject {
+  id: string;
+  subject: Ref;
+  subject_code: string;
+  is_core: boolean;
+  teacher: Ref | null;
+  periods_per_week: number | null;
+}
+
+export interface ClassListItem {
+  id: string;
+  name: string;
+  academic_year: Ref;
+  academic_year_is_current: boolean;
+  grade_level: Ref;
+  programme: Ref | null;
+  class_teacher: Ref | null;
+  capacity: number | null;
+  room: string | null;
+  student_count: number;
+}
+
+export interface SchoolClass extends ClassListItem {
+  subjects: ClassSubject[];
+}
+
+export interface ClassInput {
+  name: string;
+  academic_year_id: string;
+  grade_level_id: string;
+  programme_id: string | null;
+  class_teacher_id: string | null;
+  capacity: number | null;
+  room: string | null;
+}
+
+export interface ClassSubjectInput {
+  subject_id: string;
+  teacher_id: string | null;
+  periods_per_week: number | null;
+}
+
+export interface ClassListParams {
+  q?: string;
+  academic_year_id?: string;
+  grade_level_id?: string;
+  programme_id?: string;
+  class_teacher_id?: string;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export interface ClassOption {
+  id: string;
+  name: string;
+  academic_year: string;
+  grade_level: string;
+  student_count: number;
+  capacity: number | null;
+}
+
+export interface ClassStudent {
+  enrollment_id: string;
+  student_id: string;
+  student_number: string;
+  full_name: string;
+  gender: Gender | null;
+  status: EnrollmentStatus;
+  enrolled_on: string;
+  ended_on: string | null;
+}
+
+export const fetchClasses = (p: ClassListParams) =>
+  apiClient.get<Page<ClassListItem>>(`${BASE}/classes${qs(p)}`);
+export const fetchClass = (id: string) => apiClient.get<SchoolClass>(`${BASE}/classes/${id}`);
+export const fetchClassOptions = (p: { academic_year_id?: string; q?: string; limit?: number }) =>
+  apiClient.get<ClassOption[]>(`${BASE}/classes/options${qs(p)}`);
+export const createClass = (body: ClassInput) =>
+  apiClient.post<SchoolClass>(`${BASE}/classes`, body);
+export const updateClass = (id: string, body: Partial<Omit<ClassInput, "academic_year_id">>) =>
+  apiClient.patch<SchoolClass>(`${BASE}/classes/${id}`, body);
+export const deleteClass = (id: string) => apiClient.delete<void>(`${BASE}/classes/${id}`);
+export const bulkDeleteClasses = (ids: string[]) =>
+  apiClient.post<BulkDeleteResult>(`${BASE}/classes/bulk-delete`, { ids });
+export const setClassSubjects = (id: string, rows: ClassSubjectInput[]) =>
+  apiClient.put<SchoolClass>(`${BASE}/classes/${id}/subjects`, rows);
+export const fetchClassStudents = (id: string, includePast = false) =>
+  apiClient.get<ClassStudent[]>(
+    `${BASE}/classes/${id}/students${qs({ include_past: includePast || undefined })}`,
+  );
+
+export interface EnrollmentResult {
+  enrolled: number;
+  failed: BulkDeleteFailure[];
+}
+
+export const enrollStudents = (
+  classId: string,
+  body: { student_ids: string[]; enrolled_on?: string | null },
+) => apiClient.post<EnrollmentResult>(`${BASE}/classes/${classId}/enrollments`, body);
+
+export type PromotionAction = "promote" | "repeat" | "complete";
+export const PROMOTION_ACTION_LABELS: Record<PromotionAction, string> = {
+  promote: "Promote to next class",
+  repeat: "Repeat the year",
+  complete: "Completed the school (graduate)",
+};
+
+export interface PromotionResult {
+  moved: number;
+  failed: BulkDeleteFailure[];
+}
+
+export const promoteClass = (
+  classId: string,
+  body: {
+    action: PromotionAction;
+    student_ids: string[];
+    target_class_id?: string | null;
+    effective_on?: string | null;
+  },
+) => apiClient.post<PromotionResult>(`${BASE}/classes/${classId}/promote`, body);
+
+export const endEnrollment = (id: string, body: { ended_on?: string | null; notes?: string | null }) =>
+  apiClient.post<void>(`${BASE}/enrollments/${id}/end`, body);
+export const moveEnrollment = (
+  id: string,
+  body: { target_class_id: string; moved_on?: string | null },
+) => apiClient.post<void>(`${BASE}/enrollments/${id}/move`, body);
+export const deleteEnrollment = (id: string) =>
+  apiClient.delete<void>(`${BASE}/enrollments/${id}`);
+
+// ── Profile and dashboard ─────────────────────────────────────────────────────
+
+export interface SchoolProfile {
+  school_type: string | null;
+  school_code: string | null;
+  motto: string | null;
+  region: string | null;
+  district: string | null;
+  established_year: number | null;
+}
+
+export const fetchSchoolProfile = () => apiClient.get<SchoolProfile>(`${BASE}/profile`);
+export const saveSchoolProfile = (body: SchoolProfile) =>
+  apiClient.put<SchoolProfile>(`${BASE}/profile`, body);
+
+export interface SchoolDashboard {
+  current_year: Ref | null;
+  current_term: Ref | null;
+  active_students: number;
+  students_in_classes: number;
+  students_without_class: number;
+  class_count: number;
+  teacher_count: number;
+  by_gender: { male: number; female: number; unspecified: number };
+  by_grade_level: { id: string; name: string; classes: number; students: number }[];
+}
+
+export const fetchSchoolDashboard = () => apiClient.get<SchoolDashboard>(`${BASE}/dashboard`);

@@ -1,0 +1,34 @@
+{% extends "employee_base.html" %}
+
+{% block content %}
+<style>
+  /* Landscape so long training titles fit; merges with base.html's @page
+     rule, so margins and the footer boxes are kept. */
+  @page { size: A4 landscape; }
+</style>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th>Training</th>
+      <th>Date Attended</th>
+      <th>Name of Trainer</th>
+      <th>Proctor's Name</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in sessions %}
+    <tr>
+      <td>{{ s.training.name if s.training else "—" }}</td>
+      <td>{{ s.date_attended | format_date(company.date_format) if s.date_attended else "" }}</td>
+      <td>{{ s.trainer_name or "" }}</td>
+      <td>{{ name_of(s.reviewer) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not sessions %}
+<p class="muted" style="text-align:center; padding:14pt;">No training sessions attended.</p>
+{% endif %}
+
+{% include "hr/_signatures.html" %}
+{% endblock %}

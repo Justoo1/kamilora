@@ -1,0 +1,45 @@
+# Local test cluster: two database nodes, three etcd voters, HAProxy.
+# Used by test/failover-test.sh, never deployed. All passwords are throwaway.
+name: kamilora-hatest
+
+x-etcd: &etcd
+  image: quay.io/coreos/etcd:v3.5.17
+x-etcd-cmd: &etcd-cluster "etcd-a=http://etcd-a:2380,etcd-b=http://etcd-b:2380,etcd-w=http://etcd-w:2380"
+
+x-db: &db
+  image: kamilora-patroni:test
+  depends_on: [etcd-a, etcd-b, etcd-w]
+x-db-env: &db-env
+  HA_SCOPE: kamilora-test
+  HA_ETCD_HOSTS: etcd-a:2379,etcd-b:2379,etcd-w:2379
+  HA_PEER_CIDR: 172.16.0.0/12
+  PATRONI_RESTAPI_PASSWORD: test-rest
+  PG_SUPERUSER_PASSWORD: test-super
+  PG_REPLICATION_PASSWORD: test-repl
+  PG_REWIND_PASSWORD: test-rewind
+  POSTGRES_USER: kamilora_user
+  POSTGRES_PASSWORD: kamilora_pass
+  POSTGRES_DB: kamilora_db
+
+services:
+  etcd-a:
+    <<: *etcd
+    command: [etcd, --name, etcd-a, --data-dir, /etcd-data, --listen-client-urls, "http://0.0.0.0:2379", --advertise-client-urls, "http://etcd-a:2379", --listen-peer-urls, "http://0.0.0.0:2380", --initial-advertise-peer-urls, "http://etcd-a:2380", --initial-cluster, *etcd-cluster, --initial-cluster-state, new, --initial-cluster-token, kamilora-test]
+  etcd-b:
+    <<: *etcd
+    command: [etcd, --name, etcd-b, --data-dir, /etcd-data, --listen-client-urls, "http://0.0.0.0:2379", --advertise-client-urls, "http://etcd-b:2379", --listen-peer-urls, "http://0.0.0.0:2380", --initial-advertise-peer-urls, "http://etcd-b:2380", --initial-cluster, *etcd-cluster, --initial-cluster-state, new, --initial-cluster-token, kamilora-test]
+  etcd-w:
+    <<: *etcd
+    command: [etcd, --name, etcd-w, --data-dir, /etcd-data, --listen-client-urls, "http://0.0.0.0:2379", --advertise-client-urls, "http://etcd-w:2379", --listen-peer-urls, "http://0.0.0.0:2380", --initial-advertise-peer-urls, "http://etcd-w:2380", --initial-cluster, *etcd-cluster, --initial-cluster-state, new, --initial-cluster-token, kamilora-test]
+  db-a:
+    <<: *db
+    hostname: db-a
+    environment: { <<: *db-env, HA_NODE_NAME: db-a, HA_NODE_IP: db-a }
+  db-b:
+    <<: *db
+    hostname: db-b
+    environment: { <<: *db-env, HA_NODE_NAME: db-b, HA_NODE_IP: db-b }
+  postgres:
+    image: haproxy:3.0-alpine
+    environment: { HA_NODE_A_IP: db-a, HA_NODE_B_IP: db-b }
+    volumes: ["../haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"]

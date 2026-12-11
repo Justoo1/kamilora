@@ -1,0 +1,65 @@
+/* Scoped FullCalendar skin — maps FullCalendar's own CSS custom properties
+   onto Kamilora's shadcn/Tailwind design tokens so it matches the rest of the app
+   in both light and dark mode. Scoped under .kamilora-calendar so it never leaks
+   into other pages. */
+
+.kamilora-calendar {
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: var(--background);
+  --fc-neutral-bg-color: var(--muted);
+  --fc-neutral-text-color: var(--muted-foreground);
+  --fc-list-event-hover-bg-color: var(--accent);
+  --fc-today-bg-color: color-mix(in oklab, var(--primary) 8%, transparent);
+  --fc-event-bg-color: var(--primary);
+  --fc-event-border-color: var(--primary);
+  --fc-event-text-color: var(--primary-foreground);
+  --fc-button-text-color: var(--foreground);
+  --fc-button-bg-color: transparent;
+  --fc-button-border-color: var(--border);
+  --fc-button-hover-bg-color: var(--muted);
+  --fc-button-hover-border-color: var(--border);
+  --fc-button-active-bg-color: var(--muted);
+  --fc-small-font-size: 0.75rem;
+  font-family: var(--font-sans);
+  color: var(--foreground);
+}
+
+.kamilora-calendar .fc-toolbar {
+  display: none; /* the app's own view-switcher toolbar replaces FullCalendar's */
+}
+
+.kamilora-calendar .fc-scrollgrid,
+.kamilora-calendar table {
+  border-color: var(--border);
+}
+
+.kamilora-calendar .fc-col-header-cell-cushion,
+.kamilora-calendar .fc-daygrid-day-number,
+.kamilora-calendar .fc-timegrid-slot-label-cushion {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.kamilora-calendar .fc-day-today {
+  background: color-mix(in oklab, var(--primary) 6%, transparent) !important;
+}
+
+.kamilora-calendar .fc-event {
+  border-radius: 0.375rem;
+  border-width: 1px;
+  padding: 1px 4px;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.kamilora-calendar .fc-daygrid-event-dot {
+  border-color: var(--primary);
+}
+
+.kamilora-calendar .fc-list-day-cushion {
+  background: var(--muted);
+}
+
+.kamilora-calendar .fc-highlight {
+  background: color-mix(in oklab, var(--primary) 16%, transparent);
+}

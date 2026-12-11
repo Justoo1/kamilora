@@ -1,0 +1,24 @@
+{#-
+  DocuSign-style signature stamp: a "Digitally signed by:" label, the signature image
+  (drawn or typed: SignaturePad's Type mode rasterizes the name to a PNG, so
+  both arrive the same way), and the signature's ID underneath, inside an
+  open bracket. The ID is the signature record's UUID, so a printed signature
+  can be traced to the record that holds it. Styles: .sig-stamp in base.html.
+
+    {% from "_signature_stamp.html" import signature_stamp %}
+    {{ signature_stamp(sig.image, sig.id) }}
+
+  A signature with no image (PIN-only e-signature) still gets the bracket,
+  label and ID.
+-#}
+{% macro signature_stamp(image, signature_id, max_width="120pt", max_height="44pt") -%}
+<div class="sig-stamp">
+  <div class="sig-stamp-label">Digitally signed by:</div>
+  {%- if image %}
+  <img src="{{ image }}" alt="" style="max-width:{{ max_width }}; max-height:{{ max_height }};">
+  {%- endif %}
+  {%- if signature_id %}
+  <div class="sig-stamp-id">{{ signature_id | string | upper }}</div>
+  {%- endif %}
+</div>
+{%- endmacro %}

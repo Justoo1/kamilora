@@ -1,0 +1,166 @@
+# High-availability database layer, layered ON TOP of docker-compose.prod.yml:
+#
+#   REGION=us docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.ha.yml \
+#     --env-file infra/.env.production up -d
+#
+# Never by hand in practice: `make prod-*` and the deploy workflow add this file
+# automatically when infra/.env.production says HA_ENABLED=true. See
+# infra/ha/README.md for the move onto it and docs/BACKUP_AND_FAILOVER_PLAN.md §6.
+#
+# What changes compared with docker-compose.prod.yml:
+#   postgres  is now HAProxy (container kamilora-<region>-pgproxy). It keeps the
+#             service name, so DATABASE_URL (…@postgres:5432/…) is unchanged,
+#             and it only ever forwards to the current Patroni leader.
+#   db        PostgreSQL 16 under Patroni (container kamilora-<region>-postgres, the
+#             old name, so `docker exec kamilora-<region>-postgres psql …` and the
+#             backup scripts keep working). New volume kamilora-<region>-pgdata-ha;
+#             the old kamilora-<region>-pgdata volume is left untouched.
+#   etcd      this VM's vote in the region's 3-member etcd cluster.
+#
+# db and etcd publish their ports on HA_NODE_IP (this VM's LAN address) for the
+# region's other nodes. Docker-published ports bypass ufw: restrict them with
+# infra/ha/scripts/firewall.sh.
+#
+# The app (backend, frontend, Celery) must run on exactly ONE VM of the region:
+# the one whose database is leader. So here it never restarts by itself
+# (restart: "no", also after a reboot); the role-watcher
+# (scripts/role-watcher.sh, systemd kamilora-ha-watcher@<region>) starts it on the
+# leader, restarts it there if it stops, and stops it everywhere else. Without
+# this, a rebooted former leader would bring its Celery beat back next to the
+# new leader's and run every scheduled job twice.
+
+# Container logs are capped (5 × 10 MB per container) so they can never fill
+# a region VM's disk. Docker's default keeps every line forever.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+
+  postgres:
+    image: haproxy:3.0-alpine
+    container_name: kamilora-${REGION}-pgproxy
+    environment: !override
+      HA_NODE_A_IP: ${HA_NODE_A_IP:?set HA_NODE_A_IP in .env.production}
+      HA_NODE_B_IP: ${HA_NODE_B_IP:?set HA_NODE_B_IP in .env.production}
+    volumes: !override
+      - ./ha/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    # Healthy once HAProxy sees a leader, so the backend (depends_on: postgres
+    # healthy) starts only when there is a database to write to.
+    healthcheck: !override
+      test: ["CMD-SHELL", "wget -qO- 'http://127.0.0.1:8404/;csv' | grep -E '^postgres,node-' | grep -q ',UP,'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+    deploy: !override
+      resources:
+        limits:
+          memory: 64m
+
+  db:
+    build:
+      context: ha
+      dockerfile: patroni.Dockerfile
+    image: kamilora-patroni:${REGION}
+    container_name: kamilora-${REGION}-postgres
+    environment:
+      HA_SCOPE: kamilora-${REGION}
+      HA_NODE_NAME: ${HA_NODE_NAME:?set HA_NODE_NAME in .env.production}
+      HA_NODE_IP: ${HA_NODE_IP:?set HA_NODE_IP in .env.production}
+      HA_ETCD_HOSTS: ${HA_ETCD_HOSTS:?set HA_ETCD_HOSTS in .env.production}
+      HA_PEER_CIDR: ${HA_PEER_CIDR:?set HA_PEER_CIDR in .env.production}
+      HA_ARCHIVE_COMMAND: ${HA_ARCHIVE_COMMAND:-/bin/true}
+      HA_WATCHDOG_MODE: ${HA_WATCHDOG_MODE:-off}
+      PATRONI_RESTAPI_PASSWORD: ${PATRONI_RESTAPI_PASSWORD:?set PATRONI_RESTAPI_PASSWORD}
+      PG_SUPERUSER_PASSWORD: ${PG_SUPERUSER_PASSWORD:?set PG_SUPERUSER_PASSWORD}
+      PG_REPLICATION_PASSWORD: ${PG_REPLICATION_PASSWORD:?set PG_REPLICATION_PASSWORD}
+      PG_REWIND_PASSWORD: ${PG_REWIND_PASSWORD:?set PG_REWIND_PASSWORD}
+      # The application's role and database, created on first bootstrap.
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${HA_NODE_IP}:5432:5432"
+      - "${HA_NODE_IP}:8008:8008"
+    volumes:
+      - pgdata_ha:/var/lib/postgresql/data
+    # Patroni's watchdog (HA_WATCHDOG_MODE=automatic) reboots this VM if Patroni
+    # hangs while leader. Set HA_WATCHDOG_DEVICE=/dev/watchdog once the host has
+    # one (README, "Watchdog"); the /dev/null default gives Patroni nothing to
+    # open, and it carries on without.
+    devices:
+      - "${HA_WATCHDOG_DEVICE:-/dev/null}:/dev/watchdog"
+    depends_on:
+      - etcd
+    # Patroni needs time to hand over or shut postgres down cleanly.
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    networks:
+      - app_net
+    logging: *logging
+    restart: always
+
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.17
+    container_name: kamilora-${REGION}-etcd
+    command:
+      - etcd
+      - --name=${HA_NODE_NAME}
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://${HA_NODE_IP}:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://${HA_NODE_IP}:2380
+      - --initial-cluster=${HA_ETCD_INITIAL_CLUSTER:?set HA_ETCD_INITIAL_CLUSTER in .env.production}
+      - --initial-cluster-state=${HA_ETCD_CLUSTER_STATE:-new}
+      - --initial-cluster-token=kamilora-${REGION}
+    ports:
+      - "${HA_NODE_IP}:2379:2379"
+      - "${HA_NODE_IP}:2380:2380"
+    volumes:
+      - etcd_data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+    networks:
+      - app_net
+    logging: *logging
+    restart: always
+
+  # ── The app: started and stopped only by the role-watcher (see above) ──
+  backend:
+    restart: "no"
+  frontend:
+    restart: "no"
+  celery-beat:
+    restart: "no"
+  celery-worker:
+    restart: "no"
+    deploy:
+      restart_policy: !reset {}
+  celery-worker-env:
+    restart: "no"
+    deploy:
+      restart_policy: !reset {}
+  celery-worker-ai:
+    restart: "no"
+    deploy:
+      restart_policy: !reset {}
+
+volumes:
+  pgdata_ha:
+    name: kamilora-${REGION}-pgdata-ha
+  etcd_data:
+    name: kamilora-${REGION}-etcd

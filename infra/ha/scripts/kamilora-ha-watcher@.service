@@ -1,0 +1,17 @@
+# Runs the app and the Cloudflare tunnel only while this VM's database is the
+# region's leader (scripts/role-watcher.sh). One per region VM:
+#   sudo cp infra/ha/scripts/kamilora-ha-watcher@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now kamilora-ha-watcher@us
+[Unit]
+Description=Kamilora HA role-watcher (%i): the app runs only on the database leader
+Wants=network-online.target
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+ExecStart=/opt/kamilora/%i/repo/infra/ha/scripts/role-watcher.sh %i
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

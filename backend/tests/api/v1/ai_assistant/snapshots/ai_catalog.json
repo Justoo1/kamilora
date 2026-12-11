@@ -1,0 +1,2105 @@
+{
+  "denied_modules": [
+    "ai_assistant",
+    "auth",
+    "chatter",
+    "company",
+    "security_groups",
+    "synapse",
+    "user_profiles",
+    "users",
+    "voice_calls"
+  ],
+  "modules": {
+    "calendar": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list calendar",
+          "route": "GET /calendar/",
+          "permission": "calendar:read",
+          "search": "q",
+          "filters": [
+            "user_ids",
+            "start",
+            "end",
+            "res_model",
+            "res_id",
+            "organizer_only",
+            "include_all"
+          ]
+        },
+        {
+          "op": "get calendar",
+          "route": "GET /calendar/{event_id}",
+          "permission": "calendar:read"
+        },
+        {
+          "op": "list my_invitations",
+          "route": "GET /calendar/my-invitations",
+          "permission": "calendar:read",
+          "search": null,
+          "filters": []
+        }
+      ]
+    },
+    "chem_inventory": {
+      "access": "read",
+      "data_class": "gxp",
+      "operations": [
+        {
+          "op": "list chemicals",
+          "route": "GET /chem_inventory/chemicals",
+          "permission": "chem_inventory:read",
+          "search": "q",
+          "filters": [
+            "active",
+            "sort"
+          ]
+        },
+        {
+          "op": "get chemicals",
+          "route": "GET /chem_inventory/chemicals/{chemical_id}",
+          "permission": "chem_inventory:read"
+        },
+        {
+          "op": "list containers",
+          "route": "GET /chem_inventory/containers",
+          "permission": "chem_inventory:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list fates",
+          "route": "GET /chem_inventory/fates",
+          "permission": "chem_inventory:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list receipt_conditions",
+          "route": "GET /chem_inventory/receipt-conditions",
+          "permission": "chem_inventory:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list storage_conditions",
+          "route": "GET /chem_inventory/storage-conditions",
+          "permission": "chem_inventory:read",
+          "search": null,
+          "filters": []
+        }
+      ]
+    },
+    "consultant_management": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list consultant_management",
+          "route": "GET /consultant_management/",
+          "permission": "consultant_management:read",
+          "search": "q",
+          "filters": [
+            "status",
+            "manager_id",
+            "partner_id",
+            "tag_id",
+            "sort"
+          ]
+        },
+        {
+          "op": "get consultant_management",
+          "route": "GET /consultant_management/{consultant_id}",
+          "permission": "consultant_management:read"
+        },
+        {
+          "op": "list linkable_users",
+          "route": "GET /consultant_management/linkable-users",
+          "permission": "consultant_management:update",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list tags",
+          "route": "GET /consultant_management/tags",
+          "permission": "consultant_tags:read",
+          "search": "q",
+          "filters": []
+        }
+      ]
+    },
+    "crm": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list opportunities",
+          "route": "GET /crm/opportunities",
+          "permission": "crm:read",
+          "search": "search",
+          "filters": [
+            "state",
+            "stage_id",
+            "mine",
+            "unassigned",
+            "salesperson_id",
+            "team_id",
+            "partner_id",
+            "tag_id",
+            "priority_min",
+            "sort"
+          ]
+        },
+        {
+          "op": "get opportunities",
+          "route": "GET /crm/opportunities/{opportunity_id}",
+          "permission": "crm:read"
+        },
+        {
+          "op": "list stages",
+          "route": "GET /crm/stages",
+          "permission": "crm:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list targets",
+          "route": "GET /crm/targets",
+          "permission": "crm:read",
+          "search": null,
+          "filters": [
+            "month"
+          ]
+        },
+        {
+          "op": "list teams",
+          "route": "GET /crm/teams",
+          "permission": "crm:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        }
+      ]
+    },
+    "deviation_tracker": {
+      "access": "read",
+      "data_class": "gxp",
+      "operations": [
+        {
+          "op": "list capas",
+          "route": "GET /deviation_tracker/capas",
+          "permission": "deviation_tracker:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "sort",
+            "deviation_id"
+          ]
+        },
+        {
+          "op": "get capas",
+          "route": "GET /deviation_tracker/capas/{capa_id}",
+          "permission": "deviation_tracker:read"
+        },
+        {
+          "op": "list categories",
+          "route": "GET /deviation_tracker/categories",
+          "permission": "deviation_tracker:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get categories",
+          "route": "GET /deviation_tracker/categories/{category_id}",
+          "permission": "deviation_tracker:read"
+        },
+        {
+          "op": "list deviations",
+          "route": "GET /deviation_tracker/deviations",
+          "permission": "deviation_tracker:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "severity",
+            "functional_area",
+            "department_impacted",
+            "category_id",
+            "include_inactive",
+            "active_only",
+            "overdue_only",
+            "date_from",
+            "date_to",
+            "sort"
+          ]
+        },
+        {
+          "op": "get deviations",
+          "route": "GET /deviation_tracker/deviations/{deviation_id}",
+          "permission": "deviation_tracker:read"
+        },
+        {
+          "op": "list glp_subsections",
+          "route": "GET /deviation_tracker/glp-subsections",
+          "permission": "deviation_tracker:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get glp_subsections",
+          "route": "GET /deviation_tracker/glp-subsections/{glp_subsection_id}",
+          "permission": "deviation_tracker:read"
+        }
+      ]
+    },
+    "document_library": {
+      "access": "read",
+      "data_class": "gxp",
+      "operations": [
+        {
+          "op": "list documents",
+          "route": "GET /document_library/documents",
+          "permission": "document_library:read",
+          "search": "q",
+          "filters": [
+            "folder_id",
+            "recursive",
+            "tag_id",
+            "state",
+            "sort"
+          ]
+        },
+        {
+          "op": "get documents",
+          "route": "GET /document_library/documents/{document_id}",
+          "permission": "document_library:read"
+        },
+        {
+          "op": "get folders",
+          "route": "GET /document_library/folders/{folder_id}",
+          "permission": "document_library:read"
+        },
+        {
+          "op": "list tag_categories",
+          "route": "GET /document_library/tag-categories",
+          "permission": "document_library:read",
+          "search": null,
+          "filters": []
+        }
+      ]
+    },
+    "document_management": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list templates",
+          "route": "GET /document_management/templates",
+          "permission": "document_management:read",
+          "search": null,
+          "filters": [
+            "entity"
+          ]
+        },
+        {
+          "op": "get templates",
+          "route": "GET /document_management/templates/{template_id}",
+          "permission": "document_management:read"
+        }
+      ]
+    },
+    "environmental": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list alarms",
+          "route": "GET /environmental/alarms",
+          "permission": "environmental:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "device_id",
+            "metric",
+            "severity",
+            "date_from",
+            "date_to",
+            "open_only",
+            "sort"
+          ]
+        },
+        {
+          "op": "get alarms",
+          "route": "GET /environmental/alarms/{alarm_id}",
+          "permission": "environmental:read"
+        },
+        {
+          "op": "list devices",
+          "route": "GET /environmental/devices",
+          "permission": "environmental:read",
+          "search": "q",
+          "filters": [
+            "search",
+            "status",
+            "vendor",
+            "room_id",
+            "poll_enabled",
+            "sort"
+          ]
+        },
+        {
+          "op": "get devices",
+          "route": "GET /environmental/devices/{device_id}",
+          "permission": "environmental:read"
+        },
+        {
+          "op": "list thresholds",
+          "route": "GET /environmental/thresholds",
+          "permission": "environmental:read",
+          "search": "q",
+          "filters": [
+            "metric",
+            "scope",
+            "device_id",
+            "room_id",
+            "is_active",
+            "sort"
+          ]
+        },
+        {
+          "op": "get thresholds",
+          "route": "GET /environmental/thresholds/{threshold_id}",
+          "permission": "environmental:read"
+        }
+      ]
+    },
+    "facility": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list amenities",
+          "route": "GET /facility/amenities",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get amenities",
+          "route": "GET /facility/amenities/{amenity_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "get child_tasks",
+          "route": "GET /facility/child-tasks/{child_task_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "list floors",
+          "route": "GET /facility/floors",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get floors",
+          "route": "GET /facility/floors/{floor_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "list reservations",
+          "route": "GET /facility/reservations",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "partner_id",
+            "date_from",
+            "date_to",
+            "room_id",
+            "sort"
+          ]
+        },
+        {
+          "op": "get reservations",
+          "route": "GET /facility/reservations/{reservation_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "list room_screens",
+          "route": "GET /facility/room-screens",
+          "permission": "facility:manage_config",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list room_types",
+          "route": "GET /facility/room-types",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get room_types",
+          "route": "GET /facility/room-types/{room_type_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "list rooms",
+          "route": "GET /facility/rooms",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": [
+            "floor_id",
+            "room_type_id",
+            "status",
+            "amenity_id"
+          ]
+        },
+        {
+          "op": "get rooms",
+          "route": "GET /facility/rooms/{room_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "get schedule_details",
+          "route": "GET /facility/schedule-details/{schedule_detail_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "get schedule_groups",
+          "route": "GET /facility/schedule-groups/{group_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "list services",
+          "route": "GET /facility/services",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get services",
+          "route": "GET /facility/services/{service_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "list skills",
+          "route": "GET /facility/skills",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": []
+        },
+        {
+          "op": "list species",
+          "route": "GET /facility/species",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": []
+        },
+        {
+          "op": "list task_types",
+          "route": "GET /facility/task-types",
+          "permission": "facility:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get task_types",
+          "route": "GET /facility/task-types/{task_type_id}",
+          "permission": "facility:read"
+        },
+        {
+          "op": "get tasks",
+          "route": "GET /facility/tasks/{task_id}",
+          "permission": "facility:read"
+        }
+      ]
+    },
+    "hr": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list activity_types",
+          "route": "GET /hr/activity-types",
+          "permission": "hr_configuration:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "get activity_types",
+          "route": "GET /hr/activity-types/{activity_type_id}",
+          "permission": "hr_configuration:read"
+        },
+        {
+          "op": "list curriculum_skills",
+          "route": "GET /hr/curriculum-skills",
+          "permission": "hr_training_config:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "get curriculum_skills",
+          "route": "GET /hr/curriculum-skills/{skill_id}",
+          "permission": "hr_training_config:read"
+        },
+        {
+          "op": "get curriculum",
+          "route": "GET /hr/curriculum/{record_id}",
+          "permission": "hr_training:read"
+        },
+        {
+          "op": "list departments",
+          "route": "GET /hr/departments",
+          "permission": "hr_departments:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "get departments",
+          "route": "GET /hr/departments/{department_id}",
+          "permission": "hr_departments:read"
+        },
+        {
+          "op": "list employees",
+          "route": "GET /hr/employees",
+          "permission": "hr_employees:read",
+          "search": "q",
+          "filters": [
+            "status",
+            "department_id",
+            "employment_type",
+            "manager_id",
+            "sort",
+            "include_inactive",
+            "filter",
+            "group_by"
+          ]
+        },
+        {
+          "op": "get handson",
+          "route": "GET /hr/handson/{record_id}",
+          "permission": "hr_training:read"
+        },
+        {
+          "op": "list job_positions",
+          "route": "GET /hr/job-positions",
+          "permission": "hr_configuration:read",
+          "search": "q",
+          "filters": [
+            "department_id",
+            "sort"
+          ]
+        },
+        {
+          "op": "get job_positions",
+          "route": "GET /hr/job-positions/{job_position_id}",
+          "permission": "hr_configuration:read"
+        },
+        {
+          "op": "list job_titles",
+          "route": "GET /hr/job-titles",
+          "permission": "hr_configuration:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "get job_titles",
+          "route": "GET /hr/job-titles/{job_title_id}",
+          "permission": "hr_configuration:read"
+        },
+        {
+          "op": "list leaves",
+          "route": "GET /hr/leaves",
+          "permission": "hr_time_off:read",
+          "search": "q",
+          "filters": [
+            "employee_id",
+            "leave_status",
+            "sort"
+          ]
+        },
+        {
+          "op": "get leaves",
+          "route": "GET /hr/leaves/{leave_id}",
+          "permission": "hr_time_off:read"
+        },
+        {
+          "op": "get sessions",
+          "route": "GET /hr/sessions/{record_id}",
+          "permission": "hr_training:read"
+        },
+        {
+          "op": "list species",
+          "route": "GET /hr/species",
+          "permission": "hr_training_config:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "get species",
+          "route": "GET /hr/species/{species_id}",
+          "permission": "hr_training_config:read"
+        },
+        {
+          "op": "list training_skills",
+          "route": "GET /hr/training-skills",
+          "permission": "hr_training_config:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "get training_skills",
+          "route": "GET /hr/training-skills/{skill_id}",
+          "permission": "hr_training_config:read"
+        },
+        {
+          "op": "list trainings",
+          "route": "GET /hr/trainings",
+          "permission": "hr_training_config:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "get trainings",
+          "route": "GET /hr/trainings/{training_id}",
+          "permission": "hr_training_config:read"
+        },
+        {
+          "op": "list work_locations",
+          "route": "GET /hr/work-locations",
+          "permission": "hr_configuration:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "get work_locations",
+          "route": "GET /hr/work-locations/{work_location_id}",
+          "permission": "hr_configuration:read"
+        }
+      ]
+    },
+    "inventory": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list counts",
+          "route": "GET /inventory/counts",
+          "permission": "inventory:read",
+          "search": null,
+          "filters": [
+            "state",
+            "location_id"
+          ]
+        },
+        {
+          "op": "get counts",
+          "route": "GET /inventory/counts/{count_id}",
+          "permission": "inventory:read"
+        },
+        {
+          "op": "list deliveries",
+          "route": "GET /inventory/deliveries",
+          "permission": "inventory:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "partner_id",
+            "picking_type_id",
+            "view"
+          ]
+        },
+        {
+          "op": "get deliveries",
+          "route": "GET /inventory/deliveries/{picking_id}",
+          "permission": "inventory:read"
+        },
+        {
+          "op": "list internal_transfers",
+          "route": "GET /inventory/internal-transfers",
+          "permission": "inventory:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "partner_id",
+            "picking_type_id",
+            "view"
+          ]
+        },
+        {
+          "op": "get internal_transfers",
+          "route": "GET /inventory/internal-transfers/{picking_id}",
+          "permission": "inventory:read"
+        },
+        {
+          "op": "list locations",
+          "route": "GET /inventory/locations",
+          "permission": "inventory:read",
+          "search": "q",
+          "filters": [
+            "usage",
+            "include_shared",
+            "storage_only"
+          ]
+        },
+        {
+          "op": "get locations",
+          "route": "GET /inventory/locations/{loc_id}",
+          "permission": "inventory:read"
+        },
+        {
+          "op": "list lots",
+          "route": "GET /inventory/lots",
+          "permission": "inventory:read",
+          "search": "q",
+          "filters": [
+            "product_id",
+            "location_id",
+            "in_stock_only",
+            "expiring_within_days",
+            "expiring_only"
+          ]
+        },
+        {
+          "op": "get lots",
+          "route": "GET /inventory/lots/{lot_id}",
+          "permission": "inventory:read"
+        },
+        {
+          "op": "list moves",
+          "route": "GET /inventory/moves",
+          "permission": "inventory:read",
+          "search": "q",
+          "filters": [
+            "product_id",
+            "location_id",
+            "location_dest_id",
+            "picking_type_id",
+            "state",
+            "date_from",
+            "date_to"
+          ]
+        },
+        {
+          "op": "list picking_types",
+          "route": "GET /inventory/picking-types",
+          "permission": "inventory:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "get picking_types",
+          "route": "GET /inventory/picking-types/{type_id}",
+          "permission": "inventory:read"
+        },
+        {
+          "op": "list quants",
+          "route": "GET /inventory/quants",
+          "permission": "inventory:read",
+          "search": "q",
+          "filters": [
+            "location_id",
+            "product_id"
+          ]
+        },
+        {
+          "op": "list receipts",
+          "route": "GET /inventory/receipts",
+          "permission": "inventory:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "partner_id",
+            "picking_type_id",
+            "view"
+          ]
+        },
+        {
+          "op": "get receipts",
+          "route": "GET /inventory/receipts/{picking_id}",
+          "permission": "inventory:read"
+        },
+        {
+          "op": "list reorder_rules",
+          "route": "GET /inventory/reorder-rules",
+          "permission": "inventory:read",
+          "search": "q",
+          "filters": [
+            "below_only",
+            "location_id",
+            "product_id"
+          ]
+        },
+        {
+          "op": "get reorder_rules",
+          "route": "GET /inventory/reorder-rules/{rule_id}",
+          "permission": "inventory:read"
+        },
+        {
+          "op": "list stock_alerts",
+          "route": "GET /inventory/stock-alerts",
+          "permission": "inventory:read",
+          "search": null,
+          "filters": [
+            "product_id"
+          ]
+        },
+        {
+          "op": "list warehouses",
+          "route": "GET /inventory/warehouses",
+          "permission": "inventory:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "get warehouses",
+          "route": "GET /inventory/warehouses/{warehouse_id}",
+          "permission": "inventory:read"
+        }
+      ]
+    },
+    "maintenance": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list categories",
+          "route": "GET /maintenance/categories",
+          "permission": "maintenance:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list equipment",
+          "route": "GET /maintenance/equipment",
+          "permission": "maintenance:read",
+          "search": "search",
+          "filters": [
+            "category_id",
+            "owner_user_id",
+            "technician_user_id",
+            "team_id",
+            "use_in_pharmacy",
+            "status",
+            "calibration_due_before",
+            "sort"
+          ]
+        },
+        {
+          "op": "get equipment",
+          "route": "GET /maintenance/equipment/{equipment_id}",
+          "permission": "maintenance:read"
+        },
+        {
+          "op": "list requests",
+          "route": "GET /maintenance/requests",
+          "permission": "maintenance:read",
+          "search": null,
+          "filters": [
+            "mine",
+            "to_do",
+            "blocked",
+            "ready",
+            "high_priority",
+            "unscheduled",
+            "cancelled",
+            "equipment_id",
+            "category_id",
+            "team_id",
+            "technician_user_id",
+            "stage_id",
+            "maintenance_type",
+            "sort"
+          ]
+        },
+        {
+          "op": "get requests",
+          "route": "GET /maintenance/requests/{request_id}",
+          "permission": "maintenance:read"
+        },
+        {
+          "op": "list stages",
+          "route": "GET /maintenance/stages",
+          "permission": "maintenance:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list teams",
+          "route": "GET /maintenance/teams",
+          "permission": "maintenance:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        }
+      ]
+    },
+    "partners": {
+      "access": "read_write",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list partners",
+          "route": "GET /partners/",
+          "permission": "partners:read",
+          "search": "q",
+          "filters": [
+            "type",
+            "is_customer",
+            "is_vendor",
+            "is_active",
+            "include_inactive",
+            "country",
+            "tag_id",
+            "sort"
+          ]
+        },
+        {
+          "op": "get partners",
+          "route": "GET /partners/{partner_id}",
+          "permission": "partners:read"
+        },
+        {
+          "op": "create partners",
+          "route": "POST /partners/",
+          "permission": "partners:create",
+          "fields": [
+            "partner_type",
+            "name",
+            "ref",
+            "is_customer",
+            "is_vendor",
+            "parent_id",
+            "job_position",
+            "email",
+            "phone",
+            "mobile",
+            "website",
+            "address_line1",
+            "address_line2",
+            "city",
+            "state",
+            "postal_code",
+            "country",
+            "currency",
+            "tax_id",
+            "payment_terms",
+            "user_id",
+            "notes",
+            "pricelist_id"
+          ],
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "op": "update partners",
+          "route": "PUT /partners/{partner_id}",
+          "permission": "partners:update",
+          "fields": [
+            "partner_type",
+            "name",
+            "ref",
+            "is_customer",
+            "is_vendor",
+            "parent_id",
+            "job_position",
+            "email",
+            "phone",
+            "mobile",
+            "website",
+            "address_line1",
+            "address_line2",
+            "city",
+            "state",
+            "postal_code",
+            "country",
+            "currency",
+            "tax_id",
+            "payment_terms",
+            "user_id",
+            "notes",
+            "pricelist_id"
+          ],
+          "required": []
+        },
+        {
+          "op": "list tags",
+          "route": "GET /partners/tags",
+          "permission": "partner_tags:read | partners:read",
+          "search": "q",
+          "filters": []
+        },
+        {
+          "op": "create tags",
+          "route": "POST /partners/tags",
+          "permission": "partner_tags:create",
+          "fields": [
+            "name",
+            "color"
+          ],
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
+    "products": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list products",
+          "route": "GET /products",
+          "permission": "products:read | inventory:read",
+          "search": "q",
+          "filters": [
+            "type",
+            "categ_id",
+            "sale_ok",
+            "purchase_ok",
+            "include_archived",
+            "archived_only",
+            "sort",
+            "group_by",
+            "group_key"
+          ]
+        },
+        {
+          "op": "get products",
+          "route": "GET /products/{template_id}",
+          "permission": "products:read | inventory:read"
+        },
+        {
+          "op": "list attributes",
+          "route": "GET /products/attributes",
+          "permission": "products:read | inventory:read",
+          "search": null,
+          "filters": [
+            "include_archived"
+          ]
+        },
+        {
+          "op": "get attributes",
+          "route": "GET /products/attributes/{attr_id}",
+          "permission": "products:read | inventory:read"
+        },
+        {
+          "op": "list categories",
+          "route": "GET /products/categories",
+          "permission": "products:read | inventory:read",
+          "search": "q",
+          "filters": [
+            "include_archived"
+          ]
+        },
+        {
+          "op": "get categories",
+          "route": "GET /products/categories/{cat_id}",
+          "permission": "products:read | inventory:read"
+        },
+        {
+          "op": "list groups",
+          "route": "GET /products/groups",
+          "permission": "products:read | inventory:read",
+          "search": "q",
+          "filters": [
+            "by",
+            "type",
+            "categ_id",
+            "sale_ok",
+            "purchase_ok",
+            "include_archived",
+            "archived_only"
+          ]
+        },
+        {
+          "op": "list packaging",
+          "route": "GET /products/packaging",
+          "permission": "products:read | inventory:read",
+          "search": null,
+          "filters": [
+            "product_id",
+            "include_archived"
+          ]
+        },
+        {
+          "op": "get packaging",
+          "route": "GET /products/packaging/{packaging_id}",
+          "permission": "products:read | inventory:read"
+        },
+        {
+          "op": "list pricelists",
+          "route": "GET /products/pricelists",
+          "permission": "products:read | inventory:read",
+          "search": null,
+          "filters": [
+            "include_archived"
+          ]
+        },
+        {
+          "op": "get pricelists",
+          "route": "GET /products/pricelists/{pricelist_id}",
+          "permission": "products:read | inventory:read"
+        },
+        {
+          "op": "list pricing",
+          "route": "GET /products/pricing",
+          "permission": "products:read | inventory:read",
+          "search": null,
+          "filters": [
+            "product_ids",
+            "pricelist_id",
+            "quantity",
+            "partner_id",
+            "date",
+            "uom_id"
+          ]
+        },
+        {
+          "op": "list suppliers",
+          "route": "GET /products/suppliers",
+          "permission": "products:read | inventory:read",
+          "search": null,
+          "filters": [
+            "product_tmpl_id",
+            "product_id",
+            "partner_id",
+            "include_archived"
+          ]
+        },
+        {
+          "op": "get suppliers",
+          "route": "GET /products/suppliers/{supplier_id}",
+          "permission": "products:read | inventory:read"
+        },
+        {
+          "op": "get variants",
+          "route": "GET /products/variants/{variant_id}",
+          "permission": "products:read | inventory:read"
+        }
+      ]
+    },
+    "pt_costing": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list cost_estimates",
+          "route": "GET /pt_costing/cost-estimates",
+          "permission": "pt_costing:read",
+          "search": "search",
+          "filters": [
+            "state",
+            "cost_type_id"
+          ]
+        },
+        {
+          "op": "get cost_estimates",
+          "route": "GET /pt_costing/cost-estimates/{estimate_id}",
+          "permission": "pt_costing:read"
+        },
+        {
+          "op": "list cost_types",
+          "route": "GET /pt_costing/cost-types",
+          "permission": "pt_costing:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list direct_costs",
+          "route": "GET /pt_costing/direct-costs",
+          "permission": "pt_costing:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list phases",
+          "route": "GET /pt_costing/phases",
+          "permission": "pt_costing:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list pk_expenses",
+          "route": "GET /pt_costing/pk-expenses",
+          "permission": "pt_costing:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list pk_models",
+          "route": "GET /pt_costing/pk-models",
+          "permission": "pt_costing:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list pk_productions",
+          "route": "GET /pt_costing/pk-productions",
+          "permission": "pt_costing:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list pk_samples",
+          "route": "GET /pt_costing/pk-samples",
+          "permission": "pt_costing:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list tasks",
+          "route": "GET /pt_costing/tasks",
+          "permission": "pt_costing:read",
+          "search": null,
+          "filters": []
+        }
+      ]
+    },
+    "qadm": {
+      "access": "read",
+      "data_class": "gxp",
+      "operations": [
+        {
+          "op": "list audit_types",
+          "route": "GET /qadm/audit-types",
+          "permission": "qadm:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get audit_types",
+          "route": "GET /qadm/audit-types/{audit_type_id}",
+          "permission": "qadm:read"
+        },
+        {
+          "op": "list audits",
+          "route": "GET /qadm/audits",
+          "permission": "qadm:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "sort"
+          ]
+        },
+        {
+          "op": "get audits",
+          "route": "GET /qadm/audits/{audit_id}",
+          "permission": "qadm:read"
+        },
+        {
+          "op": "list capas",
+          "route": "GET /qadm/capas",
+          "permission": "qadm:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "sort"
+          ]
+        },
+        {
+          "op": "get capas",
+          "route": "GET /qadm/capas/{capa_id}",
+          "permission": "qadm:read"
+        },
+        {
+          "op": "list deviations",
+          "route": "GET /qadm/deviations",
+          "permission": "qadm:read",
+          "search": "q",
+          "filters": [
+            "record_type",
+            "state",
+            "sort"
+          ]
+        },
+        {
+          "op": "get deviations",
+          "route": "GET /qadm/deviations/{deviation_id}",
+          "permission": "qadm:read"
+        },
+        {
+          "op": "list document_format_types",
+          "route": "GET /qadm/document-format-types",
+          "permission": "qadm:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get document_format_types",
+          "route": "GET /qadm/document-format-types/{format_type_id}",
+          "permission": "qadm:read"
+        },
+        {
+          "op": "list document_formats",
+          "route": "GET /qadm/document-formats",
+          "permission": "qadm:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "sort"
+          ]
+        },
+        {
+          "op": "get document_formats",
+          "route": "GET /qadm/document-formats/{production_id}",
+          "permission": "qadm:read"
+        },
+        {
+          "op": "get findings",
+          "route": "GET /qadm/findings/{finding_id}",
+          "permission": "qadm:read"
+        },
+        {
+          "op": "list in_life_audit_types",
+          "route": "GET /qadm/in-life-audit-types",
+          "permission": "qadm:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get in_life_audit_types",
+          "route": "GET /qadm/in-life-audit-types/{in_life_audit_type_id}",
+          "permission": "qadm:read"
+        },
+        {
+          "op": "get rooms",
+          "route": "GET /qadm/rooms/{room_id}",
+          "permission": "qadm:read"
+        }
+      ]
+    },
+    "school": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list academic_years",
+          "route": "GET /school/academic-years",
+          "permission": "school:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "get academic_years",
+          "route": "GET /school/academic-years/{year_id}",
+          "permission": "school:read"
+        },
+        {
+          "op": "list classes",
+          "route": "GET /school/classes",
+          "permission": "school:read",
+          "search": "q",
+          "filters": [
+            "academic_year_id",
+            "grade_level_id",
+            "programme_id",
+            "class_teacher_id",
+            "sort"
+          ]
+        },
+        {
+          "op": "get classes",
+          "route": "GET /school/classes/{class_id}",
+          "permission": "school:read"
+        },
+        {
+          "op": "list grade_levels",
+          "route": "GET /school/grade-levels",
+          "permission": "school:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list guardians",
+          "route": "GET /school/guardians",
+          "permission": "school:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "list programmes",
+          "route": "GET /school/programmes",
+          "permission": "school:read",
+          "search": "q",
+          "filters": []
+        },
+        {
+          "op": "get programmes",
+          "route": "GET /school/programmes/{programme_id}",
+          "permission": "school:read"
+        },
+        {
+          "op": "list students",
+          "route": "GET /school/students",
+          "permission": "school:read",
+          "search": "q",
+          "filters": [
+            "status",
+            "gender",
+            "class_id",
+            "grade_level_id",
+            "without_class",
+            "sort"
+          ]
+        },
+        {
+          "op": "get students",
+          "route": "GET /school/students/{student_id}",
+          "permission": "school:read"
+        },
+        {
+          "op": "list subjects",
+          "route": "GET /school/subjects",
+          "permission": "school:read",
+          "search": "q",
+          "filters": [
+            "is_active",
+            "is_core",
+            "programme_id",
+            "sort"
+          ]
+        },
+        {
+          "op": "get subjects",
+          "route": "GET /school/subjects/{subject_id}",
+          "permission": "school:read"
+        },
+        {
+          "op": "list teachers",
+          "route": "GET /school/teachers",
+          "permission": "school:read",
+          "search": "q",
+          "filters": [
+            "is_active",
+            "sort"
+          ]
+        },
+        {
+          "op": "get teachers",
+          "route": "GET /school/teachers/{teacher_id}",
+          "permission": "school:read"
+        }
+      ]
+    },
+    "sequences": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list sequences",
+          "route": "GET /sequences/",
+          "permission": "sequences:read",
+          "search": null,
+          "filters": [
+            "code"
+          ]
+        },
+        {
+          "op": "get sequences",
+          "route": "GET /sequences/{sequence_id}",
+          "permission": "sequences:read"
+        }
+      ]
+    },
+    "sop_tracker": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list document_types",
+          "route": "GET /sop_tracker/document_types/",
+          "permission": "sop_tracker:(any)",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "get document_types",
+          "route": "GET /sop_tracker/document_types/{type_id}",
+          "permission": "sop_tracker:(any)"
+        },
+        {
+          "op": "list documents",
+          "route": "GET /sop_tracker/documents/",
+          "permission": "sop_tracker:(any)",
+          "search": "q",
+          "filters": [
+            "type_id",
+            "owner_id",
+            "active",
+            "is_internal",
+            "review_status",
+            "sort",
+            "custom_filter"
+          ]
+        },
+        {
+          "op": "get documents",
+          "route": "GET /sop_tracker/documents/{document_id}",
+          "permission": "sop_tracker:(any)"
+        },
+        {
+          "op": "list reading_groups",
+          "route": "GET /sop_tracker/reading_groups/",
+          "permission": "sop_tracker:manage_readings",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "get reading_groups",
+          "route": "GET /sop_tracker/reading_groups/{reading_group_id}",
+          "permission": "sop_tracker:manage_readings"
+        },
+        {
+          "op": "get readings",
+          "route": "GET /sop_tracker/readings/{reading_id}",
+          "permission": "sop_tracker:(any)"
+        },
+        {
+          "op": "get versions",
+          "route": "GET /sop_tracker/versions/{version_id}",
+          "permission": "sop_tracker:(any)"
+        },
+        {
+          "op": "list word_exceptions",
+          "route": "GET /sop_tracker/word_exceptions/",
+          "permission": "sop_tracker:configure",
+          "search": null,
+          "filters": []
+        }
+      ]
+    },
+    "study_radar": {
+      "access": "read",
+      "data_class": "gxp",
+      "operations": [
+        {
+          "op": "list activities",
+          "route": "GET /study_radar/activities",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": [
+            "status_id",
+            "default_only",
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get activities",
+          "route": "GET /study_radar/activities/{activity_id}",
+          "permission": "study_radar:read"
+        },
+        {
+          "op": "list advances",
+          "route": "GET /study_radar/advances",
+          "permission": "study_radar:view_financials",
+          "search": null,
+          "filters": [
+            "study_id",
+            "partner_id",
+            "status",
+            "open_only"
+          ]
+        },
+        {
+          "op": "get advances",
+          "route": "GET /study_radar/advances/{advance_id}",
+          "permission": "study_radar:view_financials"
+        },
+        {
+          "op": "list assumptions",
+          "route": "GET /study_radar/assumptions",
+          "permission": "study_radar:view_financials",
+          "search": null,
+          "filters": [
+            "study_id",
+            "study_type_id",
+            "defaults_only"
+          ]
+        },
+        {
+          "op": "list change_orders",
+          "route": "GET /study_radar/change-orders",
+          "permission": "study_radar:view_financials",
+          "search": null,
+          "filters": [
+            "study_id",
+            "status"
+          ]
+        },
+        {
+          "op": "get change_orders",
+          "route": "GET /study_radar/change-orders/{change_order_id}",
+          "permission": "study_radar:view_financials"
+        },
+        {
+          "op": "list data_quality",
+          "route": "GET /study_radar/data-quality",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list date_months",
+          "route": "GET /study_radar/date-months",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list invoice_schedule_templates",
+          "route": "GET /study_radar/invoice-schedule-templates",
+          "permission": "study_radar:view_financials",
+          "search": null,
+          "filters": [
+            "study_type_id",
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list milestone_templates",
+          "route": "GET /study_radar/milestone-templates",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": [
+            "study_type_id",
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get milestone_templates",
+          "route": "GET /study_radar/milestone-templates/{template_id}",
+          "permission": "study_radar:read"
+        },
+        {
+          "op": "list pps_programs",
+          "route": "GET /study_radar/pps-programs",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list reference_values",
+          "route": "GET /study_radar/reference-values",
+          "permission": "study_radar:read",
+          "search": "q",
+          "filters": [
+            "domain",
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get reference_values",
+          "route": "GET /study_radar/reference-values/{value_id}",
+          "permission": "study_radar:read"
+        },
+        {
+          "op": "list saved_views",
+          "route": "GET /study_radar/saved-views",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": [
+            "screen_key"
+          ]
+        },
+        {
+          "op": "list species_strains",
+          "route": "GET /study_radar/species-strains",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": [
+            "species_id",
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list statuses",
+          "route": "GET /study_radar/statuses",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "get statuses",
+          "route": "GET /study_radar/statuses/{status_id}",
+          "permission": "study_radar:read"
+        },
+        {
+          "op": "list studies",
+          "route": "GET /study_radar/studies",
+          "permission": "study_radar:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "status_id",
+            "study_director_id",
+            "study_coordinator_id",
+            "sponsor_id",
+            "is_glp",
+            "include_archived",
+            "include_inactive",
+            "sort"
+          ]
+        },
+        {
+          "op": "get studies",
+          "route": "GET /study_radar/studies/{study_id}",
+          "permission": "study_radar:read"
+        },
+        {
+          "op": "list study_programs",
+          "route": "GET /study_radar/study-programs",
+          "permission": "study_radar:read",
+          "search": null,
+          "filters": [
+            "client_partner_id",
+            "include_inactive"
+          ]
+        }
+      ]
+    },
+    "substance_tracker": {
+      "access": "read",
+      "data_class": "gxp",
+      "operations": [
+        {
+          "op": "list reference_values",
+          "route": "GET /substance_tracker/reference-values",
+          "permission": "substance_tracker:read",
+          "search": "q",
+          "filters": [
+            "domain",
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list substances",
+          "route": "GET /substance_tracker/substances",
+          "permission": "substance_tracker:read",
+          "search": "q",
+          "filters": [
+            "kind",
+            "study_id",
+            "storage_location_id",
+            "expiring_before",
+            "disposed",
+            "include_inactive",
+            "sort"
+          ]
+        },
+        {
+          "op": "get substances",
+          "route": "GET /substance_tracker/substances/{substance_id}",
+          "permission": "substance_tracker:read"
+        }
+      ]
+    },
+    "supply_ordering": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list animal_orders",
+          "route": "GET /supply_ordering/animal-orders",
+          "permission": "supply_ordering:read",
+          "search": "q",
+          "filters": [
+            "state"
+          ]
+        },
+        {
+          "op": "get animal_orders",
+          "route": "GET /supply_ordering/animal-orders/{order_id}",
+          "permission": "supply_ordering:read"
+        },
+        {
+          "op": "list item_requests",
+          "route": "GET /supply_ordering/item-requests",
+          "permission": "supply_ordering:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "requester_id",
+            "vendor_id",
+            "study_id",
+            "product_id",
+            "active",
+            "all",
+            "mine",
+            "date_from",
+            "date_to",
+            "purchase_order_id"
+          ]
+        },
+        {
+          "op": "get item_requests",
+          "route": "GET /supply_ordering/item-requests/{request_id}",
+          "permission": "supply_ordering:read"
+        },
+        {
+          "op": "list study_expenses",
+          "route": "GET /supply_ordering/study-expenses",
+          "permission": "supply_ordering:read",
+          "search": "q",
+          "filters": []
+        },
+        {
+          "op": "get study_expenses",
+          "route": "GET /supply_ordering/study-expenses/{study_id}",
+          "permission": "supply_ordering:read"
+        }
+      ]
+    },
+    "test_management": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list colony_statuses",
+          "route": "GET /test_management/colony-statuses",
+          "permission": "test_management:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list exam_parts",
+          "route": "GET /test_management/exam-parts",
+          "permission": "test_management:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list locations",
+          "route": "GET /test_management/locations",
+          "permission": "test_management:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list procedure_types",
+          "route": "GET /test_management/procedure-types",
+          "permission": "test_management:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list species_policies",
+          "route": "GET /test_management/species-policies",
+          "permission": "test_management:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list strains",
+          "route": "GET /test_management/strains",
+          "permission": "test_management:read",
+          "search": null,
+          "filters": [
+            "species_id",
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list test_system_products",
+          "route": "GET /test_management/test-system-products",
+          "permission": "test_management:configure",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list test_systems",
+          "route": "GET /test_management/test-systems",
+          "permission": "test_management:read",
+          "search": "q",
+          "filters": [
+            "arrived_from",
+            "arrived_to",
+            "species_id",
+            "sex",
+            "include_archived",
+            "archived_only",
+            "alive_only",
+            "available_only",
+            "dead_only",
+            "sort",
+            "due_within_days",
+            "on"
+          ]
+        },
+        {
+          "op": "get test_systems",
+          "route": "GET /test_management/test-systems/{test_system_id}",
+          "permission": "test_management:read"
+        },
+        {
+          "op": "list vaccines",
+          "route": "GET /test_management/vaccines",
+          "permission": "test_management:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        }
+      ]
+    },
+    "veterinary": {
+      "access": "read",
+      "data_class": "gxp",
+      "operations": [
+        {
+          "op": "list care_types",
+          "route": "GET /veterinary/care-types",
+          "permission": "veterinary:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list cases",
+          "route": "GET /veterinary/cases",
+          "permission": "veterinary:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "priority",
+            "care_type_id",
+            "assigned_to",
+            "requested_by",
+            "overdue",
+            "unassigned",
+            "animal_id",
+            "study_id",
+            "date_from",
+            "date_to",
+            "sort"
+          ]
+        },
+        {
+          "op": "get cases",
+          "route": "GET /veterinary/cases/{case_id}",
+          "permission": "veterinary:read"
+        },
+        {
+          "op": "list clinical_signs",
+          "route": "GET /veterinary/clinical-signs",
+          "permission": "veterinary:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list endpoint_watch",
+          "route": "GET /veterinary/endpoint-watch",
+          "permission": "veterinary:read",
+          "search": "q",
+          "filters": []
+        },
+        {
+          "op": "list observations",
+          "route": "GET /veterinary/observations",
+          "permission": "veterinary:read",
+          "search": "q",
+          "filters": [
+            "status",
+            "severity",
+            "animal_id",
+            "date_from",
+            "date_to",
+            "sort"
+          ]
+        },
+        {
+          "op": "get observations",
+          "route": "GET /veterinary/observations/{obs_id}",
+          "permission": "veterinary:read"
+        },
+        {
+          "op": "list round_rooms",
+          "route": "GET /veterinary/round-rooms",
+          "permission": "veterinary:read",
+          "search": "q",
+          "filters": []
+        },
+        {
+          "op": "list rounds",
+          "route": "GET /veterinary/rounds",
+          "permission": "veterinary:read",
+          "search": "q",
+          "filters": [
+            "day"
+          ]
+        },
+        {
+          "op": "get rounds",
+          "route": "GET /veterinary/rounds/{round_id}",
+          "permission": "veterinary:read"
+        }
+      ]
+    }
+  }
+}

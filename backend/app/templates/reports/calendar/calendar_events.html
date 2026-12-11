@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 15%; }
+  .stat-row { display: flex; gap: 8pt; margin-bottom: 14pt; }
+  .stat-box { flex: 1; text-align: center; padding: 9pt 6pt; border-radius: 4pt; background: #f1f5f9; }
+  .stat-box .stat-num { font-size: 16pt; font-weight: bold; display: block; color: {{ company.primary_color }}; }
+  .stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+  .day-block { margin-bottom: 12pt; page-break-inside: avoid; }
+  .day-heading {
+    font-size: 9.5pt;
+    font-weight: bold;
+    color: #fff;
+    background: {{ company.primary_color }};
+    padding: 3.5pt 6pt;
+    border-radius: 3pt 3pt 0 0;
+  }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Period:</td>
+    <td style="width:35%">
+      {{ meta.date_from | format_date(company.date_format) }}
+      &ndash;
+      {{ meta.date_to | format_date(company.date_format) }}
+    </td>
+    <td class="label">Generated on:</td>
+    <td>{{ report.print_date | format_date(company.date_format) }}</td>
+  </tr>
+  <tr>
+    <td class="label">Calendar:</td>
+    <td colspan="3">{{ meta.filter_user }}</td>
+  </tr>
+</table>
+
+<div class="stat-row">
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.events }}</span>
+    <span class="stat-label">Events</span>
+  </div>
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.days }}</span>
+    <span class="stat-label">Days With Events</span>
+  </div>
+</div>
+
+{% for day in days %}
+<div class="day-block">
+  <div class="day-heading">{{ day.date | format_date(company.date_format) }}</div>
+  <table class="report-table" style="margin-bottom:0">
+    <thead>
+      <tr>
+        <th style="width:16%">Time</th>
+        <th style="width:28%">Event</th>
+        <th style="width:26%">Attendees</th>
+        <th class="num" style="width:12%">Duration</th>
+        <th style="width:18%">Location</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for event in day.events %}
+      <tr>
+        <td class="mono">{{ event.start_at.strftime("%H:%M") }}&ndash;{{ event.end_at.strftime("%H:%M") }}</td>
+        <td>{{ event.title }}</td>
+        <td>{{ event.attendees | join(", ") if event.attendees else "—" }}</td>
+        <td class="num">{{ event.duration_minutes }} min</td>
+        <td>{{ event.location or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+
+{% if not days %}
+<p class="muted" style="text-align:center; padding:20pt;">
+  No calendar events in the selected period.
+</p>
+{% endif %}
+{% endblock %}

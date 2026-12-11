@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 16%; }
+  .section-label { font-size: 10pt; font-weight: bold; margin: 14pt 0 6pt; }
+  .narrative-block { font-size: 8.5pt; margin-bottom: 10pt; white-space: pre-wrap; }
+  .narrative-block .field-label { font-weight: bold; display: block; margin-bottom: 2pt; color: #334155; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">CAPA Number:</td>
+    <td class="mono">{{ capa.capa_number }}</td>
+    <td class="label">Source:</td>
+    <td>{{ capa.source_type }}</td>
+  </tr>
+  <tr>
+    <td class="label">State:</td>
+    <td>{{ capa.state }}</td>
+    <td class="label">Owner:</td>
+    <td>{{ capa.owner_name }}</td>
+  </tr>
+  <tr>
+    <td class="label">Due Date:</td>
+    <td>{{ capa.due_date | format_date(company.date_format) }}</td>
+    <td class="label">Closed:</td>
+    <td>{{ capa.closed_at | format_date(company.date_format) }}</td>
+  </tr>
+</table>
+
+<div class="section-label">Problem Description</div>
+<div class="narrative-block">{{ capa.problem_description }}</div>
+
+<div class="section-label">Root Cause Analysis</div>
+<div class="narrative-block">
+  <span class="field-label">Method: {{ capa.root_cause_method }}</span>
+  {{ capa.root_cause_summary or "—" }}
+</div>
+
+<div class="section-label">Corrective / Preventive Action Plan</div>
+<div class="narrative-block">
+  <span class="field-label">Corrective Action</span>
+  {{ capa.corrective_action_plan or "—" }}
+</div>
+<div class="narrative-block">
+  <span class="field-label">Preventive Action</span>
+  {{ capa.preventive_action_plan or "—" }}
+</div>
+
+<div class="section-label">Implementation</div>
+<div class="narrative-block">
+  <span class="field-label">
+    Implemented: {{ capa.implemented_at | format_date(company.date_format) }}
+  </span>
+  {{ capa.implementation_notes or "—" }}
+</div>
+
+<div class="section-label">Effectiveness Check</div>
+<div class="narrative-block">
+  <span class="field-label">
+    Outcome: {{ capa.effectiveness_check_outcome }} — Due
+    {{ capa.effectiveness_check_due_date | format_date(company.date_format) }}
+  </span>
+  {{ capa.effectiveness_check_notes or "—" }}
+</div>
+
+{% if history %}
+<div class="section-label">Lifecycle History</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:16%">Date</th>
+      <th style="width:14%">Action</th>
+      <th style="width:16%">From</th>
+      <th style="width:16%">To</th>
+      <th style="width:16%">By</th>
+      <th>Reason</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for h in history %}
+    <tr>
+      <td>{{ h.created_at | format_date(company.date_format) }}</td>
+      <td>{{ h.action }}</td>
+      <td>{{ h.from_state }}</td>
+      <td>{{ h.to_state }}</td>
+      <td>{{ h.actor_name }}</td>
+      <td>{{ h.reason or "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if signatures %}
+<div class="section-label">Electronic Signatures</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:40%">Attestation</th>
+      <th style="width:25%">Signed By</th>
+      <th style="width:20%">Date</th>
+      <th>Reason</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in signatures %}
+    <tr>
+      <td>{{ s.signed_meaning }}</td>
+      <td>{{ s.signer_name }}<div class="sig-stamp-id">{{ s.id | string | upper }}</div></td>
+      <td>{{ s.signed_at | format_date(company.date_format) }}</td>
+      <td>{{ s.reason or "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% set state_labels = {
+  'draft': 'Sale Quotation',
+  'sent':  'Sale Quotation',
+  'sale':  'Sale Order',
+  'cancel': 'Cancelled Order',
+} %}
+
+{% set CURRENCY_SYMBOLS = {
+  "USD": "$", "EUR": "€", "GBP": "£", "AUD": "A$",
+  "CAD": "C$", "AED": "AED ", "KES": "KSh ", "GHS": "GHS ",
+} %}
+{% set cur = order.currency %}
+{% set sym = CURRENCY_SYMBOLS.get(cur, cur ~ " ") %}
+
+{% block extra_style %}
+/* Scoped to this template only — the orange letterhead footer bar matches
+   this company's own quotation format rather than the generic footer every
+   other report in the system uses. */
+@page {
+  /* The bottom-left/center/right margin boxes jointly span the full page
+     width (21cm on A4) — sizing each to an explicit third of that, rather
+     than leaving width:auto (which shrinks each box to fit its own text),
+     is what makes the background tile into one continuous bar instead of
+     three separate patches with white gaps between them. */
+  @bottom-left {
+    content: "Website: {{ company.website or '' }}";
+    background-color: {{ company.primary_color }};
+    color: #ffffff;
+    font-size: 7.5pt;
+    /* 7cm content + 1.5cm left padding = 8.5cm rendered. Together with
+       bottom-center's 3cm and bottom-right's 9.5cm (8cm + 1.5cm padding)
+       that's 21cm — the full A4 width — so the three boxes tile edge to
+       edge with no gap. Padding adds to width in the content-box model, so
+       it must come out of the content width, not sit on top of it, or the
+       boxes stop summing to the page width and either leave a gap or
+       overlap (the latter once rendered the page number interleaved with
+       "Phone" instead of after it). The full "https://" URL needs the
+       extra room bottom-right doesn't, hence the uneven split. */
+    width: 7cm;
+    padding: 6pt 0 0 1.5cm;
+  }
+  @bottom-center {
+    content: "Page: " counter(page) " / " counter(pages);
+    background-color: {{ company.primary_color }};
+    color: #ffffff;
+    font-size: 7.5pt;
+    width: 3cm;
+    padding-top: 6pt;
+  }
+  @bottom-right {
+    /* Phone and Email on their own lines — on one line they're wider than
+       any width we can give this box without starving the other two, which
+       is exactly what caused the overlap this replaces: content wider than
+       its declared width overflows into the box next to it. */
+    content: "Phone: {{ company.phone or '' }}" "\A" "Email: {{ company.email or '' }}";
+    white-space: pre-line;
+    background-color: {{ company.primary_color }};
+    color: #ffffff;
+    font-size: 7.5pt;
+    width: 8cm;
+    padding: 6pt 1.5cm 0 0;
+  }
+}
+.so-top-band { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10pt; }
+.so-company-block { font-size:8.5pt; color:#334155; line-height:1.4; }
+.so-locations { text-align:right; font-size:8pt; color:#475569; line-height:1.5; }
+.so-locations .label { font-weight:bold; color:#0f172a; }
+.so-quote-title { text-align:right; font-size:16pt; font-weight:bold; color:#0f172a; margin-bottom:14pt; }
+.so-info-row { display:flex; justify-content:space-between; gap:16pt; padding-bottom:10pt; border-bottom:1pt solid #e2e8f0; margin-bottom:12pt; }
+.so-info-col { font-size:8.5pt; color:#334155; flex:1; line-height:1.4; }
+.so-info-col .label { font-size:7.5pt; text-transform:uppercase; color:#94a3b8; margin-bottom:1pt; }
+.so-total { font-size:18pt; font-weight:bold; color:{{ company.primary_color }}; }
+.so-legal { font-size:8pt; color:#334155; }
+.so-legal p { margin-top:4pt; text-align:justify; }
+.so-legal h4 { font-size:8.5pt; text-transform:uppercase; margin-top:11pt; margin-bottom:3pt; color:#0f172a; }
+.so-legal ul { margin-left:12pt; margin-top:3pt; }
+.so-legal li { margin-bottom:2pt; }
+.so-divider { border-top:1pt dashed #cbd5e1; margin:12pt 0; }
+.so-sign-line { display:inline-block; border-bottom:1pt solid #334155; width:220pt; margin-left:6pt; }
+/* Notes is a rich-text field (TipTap HTML) — matches the plain styling other
+   reports already use for their own rich-text blocks (deviation_report.html,
+   sop_version.html). */
+.rich-block { font-size: 8.5pt; line-height: 1.5; color:#334155; }
+.rich-block p { margin: 0 0 5pt; }
+.rich-block ul, .rich-block ol { margin: 3pt 0; padding-left: 14pt; }
+.rich-block h2 { font-size: 10pt; margin: 6pt 0 3pt; }
+.rich-block h3 { font-size: 9pt; margin: 5pt 0 3pt; }
+.rich-block blockquote { margin: 4pt 0; padding-left: 8pt; border-left: 2pt solid #cbd5e1; color: #475569; }
+.rich-block table { border-collapse: collapse; margin: 4pt 0; font-size: 8pt; width: 100%; table-layout: fixed; }
+.rich-block td, .rich-block th { border: 0.5pt solid #cbd5e1; padding: 2pt 5pt; word-wrap: break-word; }
+.rich-block th { background: #f1f5f9; font-weight: bold; }
+{% endblock %}
+
+{% block company_header %}
+<div class="so-top-band">
+  <div class="so-company-block">
+    {% if company.logo_b64 %}
+    <img src="{{ company.logo_b64 }}" class="company-logo" alt="" style="margin-bottom:4pt;">
+    <div class="bold">{{ company.name }}</div>
+    {% else %}
+    <div class="company-name-text" style="margin-bottom:2pt;">{{ company.name }}</div>
+    {% endif %}
+    {% if company.address_line1 %}<div>{{ company.address_line1 }}</div>{% endif %}
+    {% if company.city or company.state or company.postal_code %}
+    <div>
+      {{ company.city }}{% if company.state %} {{ company.state }}{% endif %}{% if company.postal_code %} {{ company.postal_code }}{% endif %}
+    </div>
+    {% endif %}
+    {% if company.country %}<div>{{ company.country }}</div>{% endif %}
+  </div>
+  <div class="so-locations">
+    <div class="label">Global Locations:</div>
+    <div>Kansas, USA</div>
+    <div>Melbourne, Australia</div>
+    <div>Abu Dhabi, UAE</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block header_meta %}
+<div class="so-quote-title">{{ state_labels.get(order.state, 'Sale Order') }}: {{ order.name or 'Draft' }}</div>
+
+<div class="so-info-row">
+  <div class="so-info-col">
+    <div class="label">Sponsor Address</div>
+    <div class="bold">{{ partner.name if partner else '' }}</div>
+    {% if partner %}
+    {% if partner.email %}<div>{{ partner.email }}</div>{% endif %}
+    {% if partner.address_line1 %}<div>{{ partner.address_line1 }}</div>{% endif %}
+    {% if partner.city or partner.state or partner.postal_code %}
+    <div>{{ partner.city }}{% if partner.state %} {{ partner.state }}{% endif %}{% if partner.postal_code %} {{ partner.postal_code }}{% endif %}</div>
+    {% endif %}
+    {% if partner.country %}<div>{{ partner.country }}</div>{% endif %}
+    {% endif %}
+  </div>
+  <div class="so-info-col" style="text-align:center;">
+    {% if order.client_reference %}
+    <div class="label">Your Reference</div>
+    <div class="bold" style="margin-bottom:8pt;">{{ order.client_reference }}</div>
+    {% endif %}
+    {% if order.salesperson_name %}
+    <div class="label">Our Contact</div>
+    <div class="bold">{{ order.salesperson_name }}</div>
+    {% endif %}
+  </div>
+  <div class="so-info-col" style="text-align:right;">
+    <div class="label">Total</div>
+    <div class="so-total">{{ sym }}{{ "{:,.2f}".format(order.amount_total | float) }}</div>
+    {% if order.validity_date %}
+    <div class="label" style="margin-top:8pt;">Quotation Expiration Date</div>
+    <div class="bold">{{ order.validity_date | format_date(company.date_format) }}</div>
+    {% endif %}
+    {% if order.payment_terms %}
+    <div class="label" style="margin-top:8pt;">Payment Terms:</div>
+    <div class="bold">{{ order.payment_terms }} Net Days</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:6%">Item</th>
+      <th style="width:64%">Description</th>
+      <th class="num" style="width:10%">Qty</th>
+      <th class="num" style="width:20%">Price</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for line in order.lines %}
+    <tr>
+      <td class="muted">{{ loop.index }}</td>
+      <td class="rich-block">{{ line.description | safe }}</td>
+      <td class="num">{{ "%.2f" | format(line.qty | float) }}</td>
+      <td class="num mono bold">{{ sym }}{{ "{:,.2f}".format(line.price_subtotal | float) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- Totals — a plain right-aligned block, not a left-anchored table, so the
+     whole thing (label included) hugs the page's right edge like the Price
+     column above it, rather than sitting in a wide box whose own left edge
+     reads as "not actually right-aligned". -->
+<div style="text-align:right; margin-top:4pt;">
+  {% if order.amount_tax and order.amount_tax | float != 0 %}
+  <div style="font-size:9pt; color:#475569; margin-bottom:2pt;">
+    Subtotal (excl. tax)&nbsp;&nbsp;<span class="mono">{{ sym }}{{ "{:,.2f}".format(order.amount_untaxed | float) }}</span>
+  </div>
+  <div style="font-size:9pt; color:#475569; margin-bottom:2pt;">
+    Taxes&nbsp;&nbsp;<span class="mono">{{ sym }}{{ "{:,.2f}".format(order.amount_tax | float) }}</span>
+  </div>
+  {% endif %}
+  <div style="padding-top:5pt; border-top:2pt solid {{ company.primary_color }};">
+    <span style="font-weight:bold; font-size:12pt;">Total&nbsp;&nbsp;</span>
+    <span style="font-weight:bold; font-size:12pt; color:{{ company.primary_color }};" class="mono">
+      {{ sym }}{{ "{:,.2f}".format(order.amount_total | float) }}
+    </span>
+  </div>
+</div>
+
+<!-- Note / Invoice Schedule -->
+<div style="margin-top:14pt;">
+  <div class="bold" style="margin-bottom:3pt;">Note:</div>
+  {% if order.invoice_schedule_lines %}
+  <div class="so-legal">
+    <div class="bold" style="text-transform:uppercase;">Invoice Schedule:</div>
+    <ul>
+      {% for stage in order.invoice_schedule_lines %}
+      <li>{{ "%.0f" | format(stage.percentage | float) }}% Due at {{ stage.stage_name }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  <div class="so-divider"></div>
+
+  {% if order.note %}
+  <div class="rich-block">{{ order.note | safe }}</div>
+  {% endif %}
+
+</div>
+
+<div class="so-divider"></div>
+
+<div class="so-legal">
+  {% if order.payment_terms %}
+  <div style="margin-top:18pt;">
+    <div style="font-size:7.5pt; text-transform:uppercase; color:#94a3b8;">Payment Terms:</div>
+    <div class="bold">{{ order.payment_terms }} Net Days</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">Cash Flow Statement</div>
+  <div class="report-subtitle">Period: {{ data.date_from | format_date(company.date_format) }} – {{ data.date_to | format_date(company.date_format) }}</div>
+</div>
+{% endblock %}
+
+{% set cur = company.currency %}
+{% set dec = company.decimal_accuracy %}
+
+{% block content %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:60%">Description</th>
+      <th class="num" style="width:20%">Amount</th>
+      <th class="num" style="width:20%">Section Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    <!-- Opening balance -->
+    <tr style="background-color:#f1f5f9;">
+      <td class="bold">Opening Cash Balance</td>
+      <td></td>
+      <td class="num mono bold">{{ data.opening_cash_balance | format_currency(cur, dec) }}</td>
+    </tr>
+
+    {% for section in data.sections %}
+    <!-- Section header -->
+    <tr class="section-header">
+      <td colspan="3">{{ section.label }}</td>
+    </tr>
+    {% for line in section.lines %}
+    <tr>
+      <td style="padding-left:20pt; color:#475569; font-size:8pt;">{{ line.account_code }} — {{ line.account_name }}</td>
+      <td class="num mono">{{ line.amount | format_currency(cur, dec) }}</td>
+      <td></td>
+    </tr>
+    {% endfor %}
+    {% if not section.lines %}
+    <tr><td colspan="3" class="muted" style="text-align:center; font-size:8pt; padding:4pt;">—</td></tr>
+    {% endif %}
+    <!-- Section total -->
+    <tr class="subtotal-row">
+      <td class="bold" style="padding-left:10pt;">Net {{ section.label }}</td>
+      <td></td>
+      <td class="num mono bold">{{ section.total | format_currency(cur, dec) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr class="grand-total-row">
+      <td class="bold">Net Cash Change</td>
+      <td></td>
+      <td class="num mono bold">{{ data.net_cash_change | format_currency(cur, dec) }}</td>
+    </tr>
+    <tr style="background-color:#fff7ed; border-top:1.5pt solid #ea580c;">
+      <td class="bold" style="font-size:10pt;">Closing Cash Balance</td>
+      <td></td>
+      <td class="num mono bold" style="font-size:10pt;">{{ data.closing_cash_balance | format_currency(cur, dec) }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endblock %}

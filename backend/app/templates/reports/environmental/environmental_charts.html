@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 12pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 14%; }
+  .mono { font-family: 'DejaVu Sans Mono', monospace; }
+
+  .chart-block { margin-bottom: 16pt; page-break-inside: avoid; }
+  .chart-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-bottom: 0.8pt solid #cbd5e1; padding-bottom: 3pt; margin-bottom: 6pt;
+  }
+  .chart-title { font-size: 10pt; font-weight: bold; }
+  .chart-unit { font-size: 8pt; color: #64748b; }
+  /* NB: no SVG text styling here. WeasyPrint renders inline SVG as a separate
+     document, so this stylesheet does not cascade into it — a `class` on an
+     SVG <text> is inert and the text falls back to a default size several
+     times too large, clipping off both edges. Everything in the chart markup
+     below is styled with presentation ATTRIBUTES instead. */
+  .caption { font-size: 7.5pt; color: #64748b; margin-top: 2pt; }
+  .empty-note { font-size: 9pt; color: #64748b; padding: 18pt 0; text-align: center; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Logger:</td>
+    <td class="mono">{{ report.device.serial_number }}</td>
+    <td class="label">Room:</td>
+    <td>{{ report.device.room_name or "Unassigned" }}</td>
+  </tr>
+  <tr>
+    <td class="label">From:</td>
+    <td class="mono">{{ report.window.start }}</td>
+    <td class="label">To:</td>
+    <td class="mono">{{ report.window.end }}</td>
+  </tr>
+  <tr>
+    <td class="label">Time zone:</td>
+    <td>{{ report.window.timezone }}</td>
+    <td class="label">Resolution:</td>
+    {# Stated explicitly: these are aggregates, not raw readings, and a GLP
+       reader must not have to guess which. #}
+    <td>{{ report.bucket_label }} averages</td>
+  </tr>
+</table>
+
+{% if report.charts %}
+{% for chart in report.charts %}
+<div class="chart-block">
+  <div class="chart-head">
+    <span class="chart-title">{{ chart.label }}</span>
+    <span class="chart-unit">{{ chart.unit }}</span>
+  </div>
+
+  {# viewBox is padded left for the y labels and below for the x labels. #}
+  <svg width="100%" viewBox="-40 -8 {{ chart.svg.width + 62 }} {{ chart.svg.height + 32 }}"
+       xmlns="http://www.w3.org/2000/svg"
+       font-family="DejaVu Sans, sans-serif">
+    <!-- horizontal gridlines + y labels -->
+    {% for tick in chart.svg.y_ticks %}
+    <line x1="0" y1="{{ tick.y }}" x2="{{ chart.svg.width }}" y2="{{ tick.y }}"
+          stroke="#e2e8f0" stroke-width="0.4" stroke-dasharray="2 2"/>
+    <text x="-5" y="{{ tick.y + 2 }}" text-anchor="end"
+          font-size="6" fill="#64748b">{{ tick.label }}</text>
+    {% endfor %}
+
+    <!-- min/max band: the chart is downsampled, and the band is what keeps an
+         excursion spike visible instead of averaged away -->
+    <polygon points="{{ chart.svg.band_path }}" fill="#2f6f4e" fill-opacity="0.15"/>
+
+    <!-- threshold limits -->
+    {% for limit in chart.svg.limit_lines %}
+    <line x1="0" y1="{{ limit.y }}" x2="{{ chart.svg.width }}" y2="{{ limit.y }}"
+          stroke="#b91c1c" stroke-width="0.6" stroke-dasharray="4 3"/>
+    <text x="{{ chart.svg.width - 2 }}" y="{{ limit.y - 2.5 }}" text-anchor="end"
+          font-size="6" fill="#b91c1c">{{ limit.label }}</text>
+    {% endfor %}
+
+    <!-- the average line -->
+    <polyline points="{{ chart.svg.avg_path }}" fill="none"
+              stroke="#2f6f4e" stroke-width="1" stroke-linejoin="round"/>
+
+    <!-- x labels -->
+    {% for tick in chart.svg.x_ticks %}
+    <text x="{{ tick.x }}" y="{{ chart.svg.height + 12 }}"
+          text-anchor="{{ tick.anchor }}" font-size="6" fill="#64748b">{{ tick.label }}</text>
+    {% endfor %}
+  </svg>
+  <div class="caption">
+    {{ chart.svg.sample_count }} readings, shown as {{ report.bucket_label }}
+    averages with the high/low range shaded.
+  </div>
+</div>
+{% endfor %}
+{% else %}
+<p class="empty-note">No readings were recorded for this logger in this range.</p>
+{% endif %}
+
+{% endblock %}

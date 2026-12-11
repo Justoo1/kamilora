@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 14%; }
+  .mono { font-family: 'DejaVu Sans Mono', monospace; }
+
+  /* `table-layout: fixed` is worth ~20% on a large table: auto layout has to
+     measure every cell before it can size a column. The colgroup below gives
+     it the widths up front. */
+  .data-table { width: 100%; border-collapse: collapse; font-size: 8pt; table-layout: fixed; }
+  .data-table thead { display: table-header-group; }
+  .data-table th {
+    background-color: #f1f5f9;
+    border-bottom: 1pt solid #cbd5e1;
+    padding: 4pt 6pt;
+    text-align: right;
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #475569;
+  }
+  .data-table th.left { text-align: left; }
+  .data-table td {
+    padding: 2.5pt 6pt;
+    border-bottom: 0.4pt solid #e2e8f0;
+    text-align: right;
+    font-family: 'DejaVu Sans Mono', monospace;
+  }
+  .data-table td.left { text-align: left; font-family: 'DejaVu Sans', Arial, sans-serif; }
+  /* No `page-break-inside: avoid` on rows: these are single-line, so they
+     cannot break anyway, and asking WeasyPrint to check made it slower. */
+  .unit { font-weight: normal; color: #64748b; }
+
+  .empty-note { font-size: 9pt; color: #64748b; padding: 18pt 0; text-align: center; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Logger:</td>
+    <td class="mono">{{ report.device.serial_number }}</td>
+    <td class="label">Room:</td>
+    <td>{{ report.device.room_name or "Unassigned" }}</td>
+  </tr>
+  <tr>
+    <td class="label">From:</td>
+    <td class="mono">{{ report.window.start }}</td>
+    <td class="label">To:</td>
+    <td class="mono">{{ report.window.end }}</td>
+  </tr>
+  <tr>
+    {# The zone is named on the page, not assumed. The legacy printed a naive
+       timestamp whose meaning depended on a string-identity comparison. #}
+    <td class="label">Time zone:</td>
+    <td>{{ report.window.timezone }}</td>
+    <td class="label">Readings:</td>
+    <td class="mono">{{ report.row_count }}</td>
+  </tr>
+  {% if report.device.label %}
+  <tr>
+    <td class="label">Label:</td>
+    <td colspan="3">{{ report.device.label }}</td>
+  </tr>
+  {% endif %}
+</table>
+
+{% if report.rows %}
+<table class="data-table">
+  <colgroup>
+    <col style="width: 16%"><col style="width: 14%">
+    {% for column in report.columns %}
+    <col style="width: {{ (70 / report.columns|length) | round(2) }}%">
+    {% endfor %}
+  </colgroup>
+  <thead>
+    <tr>
+      <th class="left">Date</th>
+      <th class="left">Time</th>
+      {% for column in report.columns %}
+      <th>{{ column.label }}<br><span class="unit">{{ column.unit }}</span></th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in report.rows %}
+    <tr>
+      <td class="left">{{ row.date }}</td>
+      <td class="left">{{ row.time }}</td>
+      {% for cell in row.cells %}
+      <td>{{ cell }}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty-note">No readings were recorded for this logger in this range.</p>
+{% endif %}
+
+{% endblock %}

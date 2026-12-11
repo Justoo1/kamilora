@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+/* The company name is already shown in the running header on every page
+   (.sop-header-company above) — this slot carries the GLP "printed copy
+   expires" notice instead. */
+@page {
+  @bottom-left {
+    content: "{{ report.print_footer }}";
+    font-family: 'DejaVu Sans', Arial, sans-serif;
+    font-size: 7.5pt;
+    color: #64748b;
+    /* One line: with the other two bottom boxes not generated, this one
+       gets the full page width to lay out in. */
+    white-space: nowrap;
+  }
+  /* "none" (not "") so these boxes aren't generated at all and don't claim
+     width from @bottom-left. The centre one is redundant with the Date
+     Printed text; the page number already shows in the running header. */
+  @bottom-center {
+    content: none;
+  }
+  @bottom-right {
+    content: none;
+  }
+}
+{% endblock %}
+
+{% block header_meta %}
+<div class="sop-running-header">
+  <div class="report-header" style="margin-bottom: 8pt;">
+    <div class="header-logo-block">
+      {% if company.logo_b64 %}
+      <img src="{{ company.logo_b64 }}" class="company-logo" alt="">
+      {% else %}
+      <div class="company-name-text">{{ company.name }}</div>
+      {% endif %}
+    </div>
+  </div>
+  <table class="sop-header-table">
+    <tr>
+      <td colspan="3" class="sop-header-company">{{ company.name | upper }} STANDARD OPERATING PROCEDURE (SOP)</td>
+    </tr>
+    <tr>
+      <td colspan="3" class="sop-header-sub"><strong>TITLE:</strong> {{ document.name | upper }}</td>
+    </tr>
+    <tr>
+      <td class="sop-header-sub" style="width:33.33%">
+        <strong>SOP NO.</strong> <span class="sop-code">{{ document.code }}</span>
+      </td>
+      <td class="sop-header-sub" style="width:33.33%">
+        <strong>EFFECTIVE DATE:</strong> {{ version.date_effective | format_date(company.date_format) }}
+      </td>
+      <td class="sop-header-sub sop-page-number" style="width:33.34%"></td>
+    </tr>
+  </table>
+</div>
+{% endblock %}
+
+{% macro procedure_node(node, number) %}
+<div style="margin-left: {{ node.depth * 14 }}pt; margin-bottom: 8pt;">
+  {% if node.name %}<div class="bold" style="font-size:9.5pt; margin-bottom:2pt;">{{ number }} {{ node.name }}</div>{% endif %}
+  {% if node.content %}<div class="sop-rich">{{ node.content | safe }}</div>{% endif %}
+</div>
+{% for child in node.children %}
+  {{ procedure_node(child, number ~ "." ~ loop.index) }}
+{% endfor %}
+{% endmacro %}
+
+{% block content %}
+{% from "_signature_stamp.html" import signature_stamp %}
+<style>
+  .sop-header-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .sop-header-table td { border: 0.75pt solid #000; padding: 4pt 6pt; font-size: 8.5pt; }
+  .sop-header-company { font-weight: bold; font-size: 10pt; text-align: center; }
+  .sop-code { color: #c00; font-weight: bold; }
+  .sop-section { margin-bottom: 14pt; }
+  .sop-rich { font-size: 9pt; line-height: 1.5; }
+  .sop-rich table { border-collapse: collapse; width: 100%; margin: 6pt 0; }
+  .sop-rich td, .sop-rich th { border: 0.5pt solid #999; padding: 3pt 5pt; font-size: 8.5pt; vertical-align: top; }
+  .sop-rich th { background: #f0f0f0; font-weight: bold; }
+  .sop-rich p { margin: 0 0 5pt; }
+  .sop-rich ul, .sop-rich ol { margin: 3pt 0; padding-left: 14pt; }
+  .sop-keep-together { page-break-inside: avoid; break-inside: avoid; }
+
+  /* Repeat the SOP identity block (title/code/effective date/page number) on
+     every page via a running element pulled into the top margin box — the
+     only place WeasyPrint resolves counter(page)/counter(pages), which is
+     why a plain table cell can't show "PAGE x OF y" on its own. */
+  .sop-running-header { position: running(sopRunningHeader); }
+  .sop-page-number { text-align: center; }
+  .sop-page-number::before { content: "PAGE " counter(page) " OF " counter(pages); }
+  @page {
+    margin-top: 64mm;
+    @top-center {
+      content: element(sopRunningHeader);
+      width: 100%;
+      margin: 0;
+    }
+  }
+  /* The one-time company header from base.html is superseded by the copy
+     inside .sop-running-header above, which repeats on every page and sits
+     above the SOP identity table (not below it). */
+  body > .report-header { display: none; }
+</style>
+<div class="sop-section">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">1.0 PURPOSE AND SCOPE</div>
+  {% if version.content %}<div class="sop-rich">{{ version.content | safe }}</div>{% else %}<p>N/A</p>{% endif %}
+</div>
+
+<div class="sop-section">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">2.0 DEFINITIONS</div>
+  {% if version.definitions %}<div class="sop-rich">{{ version.definitions | safe }}</div>{% else %}<p>N/A</p>{% endif %}
+</div>
+
+<div class="sop-section">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">3.0 EQUIPMENT &amp; MATERIALS</div>
+  {% if version.equipment_and_materials %}<div class="sop-rich">{{ version.equipment_and_materials | safe }}</div>{% else %}<p>N/A</p>{% endif %}
+</div>
+
+<div class="sop-section">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">4.0 PROCEDURE</div>
+  {% if procedures %}
+    {% for node in procedures %}
+      {{ procedure_node(node, "4." ~ loop.index) }}
+    {% endfor %}
+  {% else %}
+    <p>N/A</p>
+  {% endif %}
+</div>
+
+<div class="sop-section">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">5.0 REFERENCES</div>
+  {% if version.references %}<div class="sop-rich">{{ version.references | safe }}</div>{% else %}<p>N/A</p>{% endif %}
+</div>
+
+<div class="sop-section">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">6.0 ATTACHMENTS &amp; APPENDICES</div>
+  {% if version.attachments_appendices %}<div class="sop-rich">{{ version.attachments_appendices | safe }}</div>{% else %}<p>N/A</p>{% endif %}
+</div>
+
+<div class="sop-section">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">7.0 SAFETY</div>
+  {% if version.safety %}<div class="sop-rich">{{ version.safety | safe }}</div>{% else %}<p>N/A</p>{% endif %}
+</div>
+
+<div class="sop-keep-together">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">HISTORY</div>
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th style="width:22%">Date</th>
+        <th style="width:15%">Revision</th>
+        <th>Reason for Change</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for h in history %}
+      <tr>
+        <td>{{ h.datetime_approved | format_date(company.date_format) if h.datetime_approved else "—" }}</td>
+        <td>{% if h.rev_number == 0 %}Original{% else %}Rev {{ h.rev_number }}{% endif %}</td>
+        <td>{{ h.reason_for_change or "—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="sop-keep-together" style="margin-top:14pt;">
+  <div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">SIGNATURES</div>
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th style="width:18%"> </th>
+        <th style="width:22%">Signer Name</th>
+        <th style="width:28%">Signer Signature</th>
+        <th>Signing Reason and Signature Date</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="bold">Prepared by:</td>
+        <td>{{ version.owner_name or "—" }}</td>
+        <td style="text-align:center;">
+          {% if signatures.submitter %}{{ signature_stamp(signatures.submitter.image, signatures.submitter.id) }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          Reason: I am the author of this document
+          {% if signatures.submitter %}<br><span class="muted">Date Signed: {{ signatures.submitter.signed_at | format_date(company.date_format) }}</span>{% endif %}
+        </td>
+      </tr>
+      {% if reviewer_enabled %}
+      <tr>
+        <td class="bold">Reviewed by:</td>
+        <td>{{ version.reviewer_name or "—" }}</td>
+        <td style="text-align:center;">
+          {% if signatures.reviewer %}{{ signature_stamp(signatures.reviewer.image, signatures.reviewer.id) }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          Reason: I reviewed this document
+          {% if signatures.reviewer %}<br><span class="muted">Date Signed: {{ signatures.reviewer.signed_at | format_date(company.date_format) }}</span>{% endif %}
+        </td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td class="bold">Approved by:</td>
+        <td>{{ version.approver_name or "—" }}</td>
+        <td style="text-align:center;">
+          {% if signatures.approver %}{{ signature_stamp(signatures.approver.image, signatures.approver.id) }}{% else %}<span class="muted">—</span>{% endif %}
+        </td>
+        <td>
+          Reason: I approve this document
+          {% if signatures.approver %}<br><span class="muted">Date Signed: {{ signatures.approver.signed_at | format_date(company.date_format) }}</span>{% endif %}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+{% endblock %}

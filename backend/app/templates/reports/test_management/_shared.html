@@ -1,0 +1,19 @@
+{# Styles shared by the three Test Management reports. #}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 15%; }
+  .stat-row { display: flex; gap: 8pt; margin-bottom: 14pt; }
+  .stat-box { flex: 1; text-align: center; padding: 9pt 6pt; border-radius: 4pt; background: #f1f5f9; }
+  .stat-box .stat-num { font-size: 16pt; font-weight: bold; display: block; color: {{ company.primary_color }}; }
+  .stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+  table.grid { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+  table.grid th { background: #f1f5f9; text-align: left; padding: 4pt 6pt; border-bottom: 1pt solid #cbd5e1; font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+  table.grid td { padding: 3.5pt 6pt; border-bottom: 0.5pt solid #e2e8f0; }
+  table.grid td.num, table.grid th.num { text-align: right; }
+  table.grid tr.total td { font-weight: bold; border-top: 1pt solid #94a3b8; background: #f8fafc; }
+  .pill { display: inline-block; padding: 1.5pt 6pt; border-radius: 3pt; font-size: 7pt; font-weight: bold; color: #fff; background: #64748b; }
+  .pill-overdue { background: #dc2626; }
+  .pill-ok { background: #16a34a; }
+  .empty { padding: 18pt; text-align: center; color: #64748b; font-size: 9pt; background: #f8fafc; border-radius: 4pt; }
+</style>

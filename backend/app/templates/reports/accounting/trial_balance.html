@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">Trial Balance</div>
+  <div class="report-subtitle">Period: {{ data.date_from | format_date(company.date_format) }} – {{ data.date_to | format_date(company.date_format) }}</div>
+</div>
+{% endblock %}
+
+{% block content %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:8%">Code</th>
+      <th style="width:30%">Account</th>
+      <th class="num" style="width:12%">Opening Dr</th>
+      <th class="num" style="width:12%">Opening Cr</th>
+      <th class="num" style="width:12%">Period Dr</th>
+      <th class="num" style="width:12%">Period Cr</th>
+      <th class="num" style="width:12%">Closing Dr</th>
+      <th class="num" style="width:12%">Closing Cr</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for acct in data.accounts %}
+    <tr>
+      <td class="muted mono">{{ acct.account_code }}</td>
+      <td>{{ acct.account_name }}</td>
+      <td class="num mono">{% if acct.opening_debit %}{{ acct.opening_debit | format_currency(company.currency, company.decimal_accuracy) }}{% endif %}</td>
+      <td class="num mono">{% if acct.opening_credit %}{{ acct.opening_credit | format_currency(company.currency, company.decimal_accuracy) }}{% endif %}</td>
+      <td class="num mono">{% if acct.period_debit %}{{ acct.period_debit | format_currency(company.currency, company.decimal_accuracy) }}{% endif %}</td>
+      <td class="num mono">{% if acct.period_credit %}{{ acct.period_credit | format_currency(company.currency, company.decimal_accuracy) }}{% endif %}</td>
+      <td class="num mono bold">{% if acct.closing_debit %}{{ acct.closing_debit | format_currency(company.currency, company.decimal_accuracy) }}{% endif %}</td>
+      <td class="num mono bold">{% if acct.closing_credit %}{{ acct.closing_credit | format_currency(company.currency, company.decimal_accuracy) }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr class="grand-total-row">
+      <td colspan="2" class="bold">Totals</td>
+      <td class="num mono">{{ data.totals.opening_debit | format_currency(company.currency, company.decimal_accuracy) }}</td>
+      <td class="num mono">{{ data.totals.opening_credit | format_currency(company.currency, company.decimal_accuracy) }}</td>
+      <td class="num mono">{{ data.totals.period_debit | format_currency(company.currency, company.decimal_accuracy) }}</td>
+      <td class="num mono">{{ data.totals.period_credit | format_currency(company.currency, company.decimal_accuracy) }}</td>
+      <td class="num mono">{{ data.totals.closing_debit | format_currency(company.currency, company.decimal_accuracy) }}</td>
+      <td class="num mono">{{ data.totals.closing_credit | format_currency(company.currency, company.decimal_accuracy) }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% if not data.accounts %}
+<p class="muted" style="text-align:center; padding:20pt;">No account activity for this period.</p>
+{% endif %}
+{% endblock %}

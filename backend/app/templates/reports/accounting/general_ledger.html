@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">General Ledger</div>
+  <div class="report-subtitle">Period: {{ data.date_from | format_date(company.date_format) }} – {{ data.date_to | format_date(company.date_format) }}</div>
+</div>
+{% endblock %}
+
+{% block content %}
+{% if not data.accounts %}
+<p class="muted" style="text-align:center; padding:20pt;">No account activity for this period.</p>
+{% else %}
+
+{% for acct in data.accounts %}
+<!-- Account section -->
+<table class="report-table" style="margin-bottom:16pt;">
+  <thead>
+    <tr>
+      <th colspan="7" style="background-color:#334155; font-size:8.5pt; text-transform:none; letter-spacing:0;">
+        {{ acct.account_code }} — {{ acct.account_name }}
+        <span style="float:right; font-weight:normal;">Opening: {{ acct.opening_balance | format_currency(company.currency, company.decimal_accuracy) }}</span>
+      </th>
+    </tr>
+    <tr>
+      <th style="width:9%">Date</th>
+      <th style="width:14%">Reference</th>
+      <th style="width:18%">Partner</th>
+      <th style="width:25%">Description</th>
+      <th class="num" style="width:11%">Debit</th>
+      <th class="num" style="width:11%">Credit</th>
+      <th class="num" style="width:12%">Balance</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for line in acct.lines %}
+    <tr>
+      <td class="muted">{{ line.date | format_date(company.date_format) }}</td>
+      <td class="mono muted" style="font-size:7.5pt;">{{ line.move_name or '' }}</td>
+      <td>{{ line.partner_name or '' }}</td>
+      <td class="muted" style="font-size:8pt;">{{ line.description or '' }}</td>
+      <td class="num mono">{% if line.debit %}{{ line.debit | format_currency(company.currency, company.decimal_accuracy) }}{% endif %}</td>
+      <td class="num mono">{% if line.credit %}{{ line.credit | format_currency(company.currency, company.decimal_accuracy) }}{% endif %}</td>
+      <td class="num mono bold">{{ line.balance | format_currency(company.currency, company.decimal_accuracy) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="4" class="bold">Closing Balance</td>
+      <td class="num mono">{{ acct.total_debit | format_currency(company.currency, company.decimal_accuracy) }}</td>
+      <td class="num mono">{{ acct.total_credit | format_currency(company.currency, company.decimal_accuracy) }}</td>
+      <td class="num mono bold">{{ acct.closing_balance | format_currency(company.currency, company.decimal_accuracy) }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endfor %}
+
+{% endif %}
+{% endblock %}

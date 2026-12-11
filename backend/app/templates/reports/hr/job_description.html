@@ -1,0 +1,35 @@
+{% extends "employee_base.html" %}
+
+{% block content %}
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">Position</div>
+<p style="margin-bottom:14pt;">{{ position or job_title or "—" }}</p>
+
+{% if sections %}
+{% for label, text in sections %}
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">{{ label }}</div>
+<div style="margin-bottom:14pt;">
+{% for para in text.split("\n") %}
+<p style="margin-bottom:4pt;">{{ para if para else "&nbsp;" | safe }}</p>
+{% endfor %}
+</div>
+{% endfor %}
+{% else %}
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">Description</div>
+{% if job_description %}
+{% for para in job_description.split("\n") %}
+<p style="margin-bottom:4pt;">{{ para if para else "&nbsp;" | safe }}</p>
+{% endfor %}
+{% else %}
+<p>—</p>
+{% endif %}
+{% endif %}
+
+{% if equal_opportunity_statement %}
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt; margin-top:14pt;">{{ equal_opportunity_label }}</div>
+{% for para in equal_opportunity_statement.split("\n") %}
+<p style="margin-bottom:4pt;">{{ para if para else "&nbsp;" | safe }}</p>
+{% endfor %}
+{% endif %}
+
+{% include "hr/_signatures.html" %}
+{% endblock %}

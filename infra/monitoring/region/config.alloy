@@ -1,0 +1,246 @@
+// Kamilora region agent (Grafana Alloy). Collects this VM's metrics and container
+// logs and pushes them to the monitoring server; nothing on this VM listens
+// for the monitoring server. Setup: infra/monitoring/README.md.
+//
+// Every series and log line is labelled region (us, au, uae, kenya) and node
+// (main, failover) so the HA pair's two VMs stay apart.
+
+// ── Where everything goes ────────────────────────────────────────────────────
+
+prometheus.remote_write "monitor" {
+  endpoint {
+    url = sys.env("MONITORING_URL") + "/api/v1/write"
+
+    basic_auth {
+      username = sys.env("MONITORING_USER")
+      password = sys.env("MONITORING_PASSWORD")
+    }
+  }
+
+  external_labels = {
+    region = sys.env("REGION"),
+    node   = sys.env("MONITORING_NODE"),
+  }
+}
+
+loki.write "monitor" {
+  endpoint {
+    url = sys.env("MONITORING_URL") + "/loki/api/v1/push"
+
+    basic_auth {
+      username = sys.env("MONITORING_USER")
+      password = sys.env("MONITORING_PASSWORD")
+    }
+  }
+
+  external_labels = {
+    region = sys.env("REGION"),
+    node   = sys.env("MONITORING_NODE"),
+  }
+}
+
+// ── The agent itself (its `up` is how the server notices a silent VM) ─────────
+// Exporters name their own job: integrations/self, integrations/unix,
+// integrations/cadvisor, integrations/postgres_exporter, integrations/redis_exporter,
+// integrations/blackbox/gateway and integrations/blackbox/internet.
+
+prometheus.exporter.self "alloy" { }
+
+prometheus.scrape "alloy" {
+  targets    = prometheus.exporter.self.alloy.targets
+  forward_to = [prometheus.remote_write.monitor.receiver]
+}
+
+// ── The VM: CPU, memory, disk, network ───────────────────────────────────────
+
+prometheus.exporter.unix "host" {
+  procfs_path = "/host/proc"
+  sysfs_path  = "/host/sys"
+  rootfs_path = "/host/root"
+
+  filesystem {
+    mount_points_exclude = "^/(dev|proc|run|sys|var/lib/docker/.+|host/.+)($|/)"
+    fs_types_exclude     = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|tmpfs)$"
+  }
+}
+
+prometheus.scrape "host" {
+  targets    = prometheus.exporter.unix.host.targets
+  forward_to = [prometheus.remote_write.monitor.receiver]
+}
+
+// ── Containers: CPU, memory against their limits, out-of-memory kills ─────────
+
+prometheus.exporter.cadvisor "containers" {
+  docker_host      = "unix:///var/run/docker.sock"
+  docker_only      = true
+  storage_duration = "2m"
+
+  // Not "disk": measuring each container's on-disk size walks every image
+  // layer and pinned the agent at 2+ CPU cores. VM disk space comes from
+  // the host exporter instead.
+  enabled_metrics = ["cpu", "memory", "network", "diskIO", "oom_event"]
+
+  // Only the compose labels become metric labels; the rest would multiply series.
+  store_container_labels       = false
+  allowlisted_container_labels = ["com.docker.compose.service", "com.docker.compose.project"]
+}
+
+prometheus.scrape "containers" {
+  targets    = prometheus.exporter.cadvisor.containers.targets
+  forward_to = [prometheus.remote_write.monitor.receiver]
+}
+
+// ── Database (read-only kamilora_monitor role, created by enable.sh) ───────────────
+
+prometheus.exporter.postgres "db" {
+  data_source_names = [sys.env("PG_MONITOR_DSN")]
+}
+
+prometheus.scrape "db" {
+  targets    = prometheus.exporter.postgres.db.targets
+  forward_to = [prometheus.remote_write.monitor.receiver]
+}
+
+// ── Redis (Celery results) ───────────────────────────────────────────────────
+
+prometheus.exporter.redis "redis" {
+  redis_addr = "redis:6379"
+}
+
+prometheus.scrape "redis" {
+  targets    = prometheus.exporter.redis.redis.targets
+  forward_to = [prometheus.remote_write.monitor.receiver]
+}
+
+// ── Network: round trip to this VM's gateway and to the internet ─────────────
+// A link filled by something else (2026-11-20: a weekly offsite VM backup
+// saturating the US host's 100 Mbps uplink) shows as hundreds of ms to the
+// gateway: the site slows for users and npm builds fail. enable.sh puts the
+// VM's default gateway in MONITORING_GATEWAY. A gateway that does not answer
+// ping only reads as probe_success 0; the alert rules never treat that as slow.
+
+prometheus.exporter.blackbox "network" {
+  config = "{ modules: { icmp: { prober: icmp, timeout: 5s, icmp: { preferred_ip_protocol: ip4, ip_protocol_fallback: false } } } }"
+
+  target {
+    name    = "gateway"
+    address = sys.env("MONITORING_GATEWAY")
+    module  = "icmp"
+  }
+
+  target {
+    name    = "internet"
+    address = "1.1.1.1"
+    module  = "icmp"
+  }
+}
+
+prometheus.scrape "network" {
+  targets         = prometheus.exporter.blackbox.network.targets
+  scrape_interval = "30s"
+  forward_to      = [prometheus.remote_write.monitor.receiver]
+}
+
+// ── This region's app containers, found through Docker ───────────────────────
+// Finding them (instead of fixed addresses) means a Failover VM, where the app
+// is not running, simply has no API target rather than a "down" one.
+
+discovery.docker "app" {
+  host = "unix:///var/run/docker.sock"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("APP_PROJECT")]
+  }
+}
+
+// API request metrics (backend METRICS_PORT 9464) and RabbitMQ totals (15692).
+discovery.relabel "app_metrics" {
+  targets = discovery.docker.app.targets
+
+  rule {
+    source_labels = ["__meta_docker_network_name"]
+    regex         = sys.env("APP_NETWORK")
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service", "__meta_docker_port_private"]
+    regex         = "backend;9464|rabbitmq;15692"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "job"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+prometheus.scrape "app" {
+  targets    = discovery.relabel.app_metrics.output
+  forward_to = [prometheus.remote_write.monitor.receiver]
+}
+
+// Per-queue depth and consumer counts: how a stopped Celery worker shows up.
+discovery.relabel "rabbitmq_queues" {
+  targets = discovery.relabel.app_metrics.output
+
+  rule {
+    source_labels = ["job"]
+    regex         = "rabbitmq"
+    action        = "keep"
+  }
+
+  rule {
+    target_label = "job"
+    replacement  = "rabbitmq_queues"
+  }
+}
+
+prometheus.scrape "rabbitmq_queues" {
+  targets      = discovery.relabel.rabbitmq_queues.output
+  metrics_path = "/metrics/detailed"
+  params       = { "family" = ["queue_coarse_metrics", "queue_consumer_count"] }
+  forward_to   = [prometheus.remote_write.monitor.receiver]
+}
+
+// ── Container logs ───────────────────────────────────────────────────────────
+
+discovery.relabel "app_logs" {
+  targets = discovery.docker.app.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "app" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.app_logs.output
+  labels     = { job = "docker" }
+  forward_to = [loki.process.app.receiver]
+}
+
+loki.process "app" {
+  // The container health checks hit /health every 15 seconds; keeping those
+  // lines would be most of the log volume and none of its value.
+  stage.drop {
+    expression = "GET /health"
+  }
+
+  forward_to = [loki.write.monitor.receiver]
+}

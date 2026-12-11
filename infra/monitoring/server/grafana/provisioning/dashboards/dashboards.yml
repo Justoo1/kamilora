@@ -1,0 +1,11 @@
+# Every JSON file in grafana/dashboards appears in the "Kamilora" folder. Edits made
+# in the Grafana UI are not saved back: change the file and rerun setup.sh.
+apiVersion: 1
+providers:
+  - name: kamilora
+    folder: Kamilora
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

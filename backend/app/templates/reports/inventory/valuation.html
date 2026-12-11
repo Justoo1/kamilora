@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% import "inventory/_shared.html" as shared %}
+
+{% block company_header %}{{ shared.header(report, company) }}{% endblock %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{{ report.title }}</div>
+</div>
+{% endblock %}
+
+{% block content %}
+{{ shared.styles() }}
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Generated on:</td>
+    <td style="width:35%">{{ report.print_date | format_date(company.date_format) }}</td>
+    <td class="label">Categories:</td>
+    <td>{{ meta.categories }}</td>
+  </tr>
+</table>
+
+<div class="summary-label">Summary</div>
+<div class="stat-row">
+  <div class="stat-box stat-total"><span class="stat-num">{{ stats.products }}</span><span class="stat-label">Products</span></div>
+  {% if meta.filtered %}
+  <div class="stat-box stat-plain"><span class="stat-num">{{ stats.selection_value }}</span><span class="stat-label">Stock value (selection)</span></div>
+  <div class="stat-box stat-plain"><span class="stat-num">{{ stats.account_balance }}</span><span class="stat-label">Ledger (selection)</span></div>
+  {% else %}
+  <div class="stat-box stat-plain"><span class="stat-num">{{ stats.total_value }}</span><span class="stat-label">Total stock value</span></div>
+  <div class="stat-box stat-plain"><span class="stat-num">{{ stats.account_balance }}</span><span class="stat-label">Ledger balance</span></div>
+  {% endif %}
+  <div class="stat-box {{ 'stat-warn' if stats.difference != '0.00' else 'stat-plain' }}"><span class="stat-num">{{ stats.difference }}</span><span class="stat-label">Difference</span></div>
+</div>
+
+{% if meta.filtered %}
+<p class="muted" style="font-size:8pt; margin:-8pt 0 12pt;">
+  For the selected categories only: their stock value against what their
+  movements posted to the Stock Valuation account.
+  {% if meta.unsplit_moves %}{{ meta.unsplit_moves }} older movement(s) were posted on
+  transfers that mixed categories and cannot be split out of the account, so
+  they are not in the ledger figure; part of the difference is history rather
+  than an error.{% endif %}
+</p>
+{% endif %}
+
+{% if not meta.reconcilable %}
+<p class="muted" style="font-size:8pt; margin:-4pt 0 12pt;">
+  Categories value into more than one account, so the balance above is not a
+  like-for-like comparison.
+</p>
+{% endif %}
+
+<div class="summary-label">Stock on hand</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:30%">Product</th>
+      <th style="width:26%">Category</th>
+      <th class="num" style="width:14%">On Hand</th>
+      <th class="num" style="width:14%">Unit Cost</th>
+      <th class="num">Value</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ item.product_name }}</td>
+      <td>{{ item.category_name }}</td>
+      <td class="num">{{ item.quantity }}</td>
+      <td class="num">{{ item.unit_cost }}</td>
+      <td class="num bold">{{ item.value }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not items %}
+<p class="muted" style="text-align:center; padding:20pt;">
+  Nothing valued on hand. Only categories with stock valuation switched on are
+  counted here.
+</p>
+{% endif %}
+
+{% if by_category %}
+<div class="summary-label" style="margin-top:16pt;">By category</div>
+<table class="report-table">
+  <thead><tr><th>Category</th><th class="num" style="width:20%">Value</th></tr></thead>
+  <tbody>
+    {% for row in by_category %}
+    <tr><td>{{ row.category_name }}</td><td class="num bold">{{ row.value }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

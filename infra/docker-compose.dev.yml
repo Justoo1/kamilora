@@ -1,0 +1,307 @@
+name: kamilora-dev
+
+services:
+
+  # ---- Backend (FastAPI) ----------------------------------------
+  backend:
+    build:
+      context: ..
+      dockerfile: infra/backend.Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../backend:/app       # hot-reload in dev
+    environment:
+      PYTHONPATH: /app/app
+      APP_ENV: development
+      DEBUG: "true"
+      DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      ALLOWED_ORIGINS: '["http://localhost:3000"]'
+      # Synapse live editing (the collabora service below). Empty
+      # COLLABORA_URL = off: Word and Excel attachments download as before.
+      COLLABORA_URL: ${COLLABORA_URL:-}
+      COLLABORA_INTERNAL_URL: http://collabora:9980
+      WOPI_BASE_URL: http://backend:8000
+    entrypoint: ["/app/entrypoint.sh"]
+    # --timeout-graceful-shutdown: on a --reload, uvicorn otherwise waits forever
+    # for open connections to close, and the SSE streams every open app tab
+    # holds never do — the API hangs on "Waiting for connections to close"
+    # after the first file save. Clients reconnect to the new process.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--timeout-graceful-shutdown", "3"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ---- Frontend (Next.js) ---------------------------------------
+  frontend:
+    build:
+      context: ..
+      dockerfile: infra/frontend.Dockerfile
+      target: dev          # dev stage: skips build, runs `next dev`
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../frontend:/app               # mount source → hot reload
+      - /app/node_modules              # keep container's node_modules isolated
+      - /app/.next                     # keep .next cache inside container
+    environment:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      BACKEND_URL: http://backend:8000
+      # Lets the page frame the live editor (proxy.ts); empty = no editor.
+      COLLABORA_URL: ${COLLABORA_URL:-}
+      # Turbopack polling — required for file-watch on Docker Desktop / Windows
+      # (inotify events don't cross the virtual FS boundary)
+      TURBOPACK_DEV_POLL_INTERVAL: "1000"
+    depends_on:
+      - backend
+
+  # ---- Celery Worker --------------------------------------------
+  celery-worker:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    volumes:
+      - ../backend:/app
+    env_file:
+      - ../backend/.env
+    environment:
+      PYTHONPATH: /app/app
+      DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    command: celery -A app.celery_app worker --loglevel=info --concurrency=2
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ---- Celery Worker: environmental ingestion -------------------
+  # Its own queue and its own container, on purpose. The default worker above
+  # runs at --concurrency=2 and already carries calendar.fire_due_alarms and
+  # synapse.send_reply_reminders on the same */5 tick; a vendor outage with
+  # exponential retries across ~30 data loggers would occupy both slots for
+  # minutes and make those run late. That is the Odoo single-worker failure
+  # mode reproduced in Celery, and it is what the legacy hobolink_ms side-car
+  # was really buying — bought here with a queue instead of a deployable.
+  #
+  # Routing lives in app/celery_app.py (task_routes). Because no task_queues is
+  # declared there, the default worker does NOT consume this queue: if this
+  # container is down, environmental tasks pile up visibly in RabbitMQ rather
+  # than being silently absorbed.
+  celery-worker-env:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    volumes:
+      - ../backend:/app
+    env_file:
+      - ../backend/.env
+    environment:
+      PYTHONPATH: /app/app
+      DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    # --concurrency=4: ~30 loggers batched 10-per-request is 3 tasks, so this
+    # has headroom for a backfill chain alongside the routine poll.
+    # --max-tasks-per-child: this worker runs ~8,640 tasks/day and is the one
+    # place a slow httpx/TLS leak would compound.
+    command: >
+      celery -A app.celery_app worker --loglevel=info
+      -Q environmental --concurrency=4 --max-tasks-per-child=200
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ---- Celery Worker: AI Assistant turns -------------------------
+  # Same isolation argument as celery-worker-env above, with sharper numbers:
+  # one LLM turn can legitimately run for minutes, so even a single busy
+  # conversation on the default queue would starve the */5 beat tasks.
+  # Routing lives in app/celery_app.py (task_routes: ai_assistant.* -> ai);
+  # with no task_queues declared, a down worker means turns pile up visibly
+  # in RabbitMQ rather than being silently absorbed.
+  #
+  # --concurrency=2: turns are I/O-bound (LLM HTTP), and two concurrent turns
+  # per deployment is plenty for v1 while doubling as a spend cap.
+  celery-worker-ai:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    volumes:
+      - ../backend:/app
+    env_file:
+      - ../backend/.env
+    environment:
+      PYTHONPATH: /app/app
+      DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    command: >
+      celery -A app.celery_app worker --loglevel=info
+      -Q ai --concurrency=2 --max-tasks-per-child=100
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ---- Ollama (local LLM, OPT-IN) --------------------------------
+  # Behind the "local-llm" profile because a resident 7B model needs ~6GB RAM
+  # on top of the stack — most dev machines should point OLLAMA_BASE_URL at a
+  # dedicated inference box instead. To run it locally anyway:
+  #   docker compose -f infra/docker-compose.dev.yml --profile local-llm up -d ollama
+  #   docker exec -it kamilora-dev-ollama-1 ollama pull qwen2.5:7b
+  # CPU inference is acceptable for dev; for GPU on WSL2 enable Docker
+  # Desktop GPU support and uncomment the deploy stanza.
+  ollama:
+    profiles: ["local-llm"]
+    image: ollama/ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # ---- Collabora Online (live document editor, OPT-IN) -----------
+  # Opens the Word and Excel files shared in Synapse so several people can
+  # edit one together (backend api/v1/synapse/live_docs.py). It is a whole
+  # office suite, so it runs as its own container beside the app, the way the
+  # Celery workers do, and is not a library inside it. It keeps no files: each
+  # one is fetched from the backend and saved back to it.
+  #
+  # Behind the "editor" profile because it is a 1.9 GB image that holds about
+  # 550 MB of memory idle. To run it, put these two lines in infra/.env (or
+  # export them) and start the stack as usual:
+  #   COMPOSE_PROFILES=editor
+  #   COLLABORA_URL=http://localhost:9980
+  # Without both, nothing changes.
+  collabora:
+    profiles: ["editor"]
+    image: collabora/code:26.04.6.2.1
+    ports:
+      - "127.0.0.1:9980:9980"
+    environment:
+      # The one server whose files it will open: the backend, by service name.
+      aliasgroup1: http://backend:8000
+      # Plain http in dev. home_mode switches off the welcome and feedback
+      # pop-ups; it also caps the editor at 20 connections and 10 open files.
+      extra_params: >-
+        --o:ssl.enable=false
+        --o:ssl.termination=false
+        --o:home_mode.enable=true
+    cap_add:
+      - MKNOD
+
+  # ---- Celery Beat (scheduler) ----------------------------------
+  celery-beat:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    volumes:
+      - ../backend:/app
+    env_file:
+      - ../backend/.env
+    environment:
+      PYTHONPATH: /app/app
+      DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    command: celery -A app.celery_app beat --loglevel=info
+    depends_on:
+      - celery-worker
+
+  # ---- PostgreSQL -----------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    # The test suite builds one ~1,600-relation schema per xdist worker inside
+    # one transaction each. Four workers at once need ~6,400 relation locks,
+    # exactly Postgres' default budget (64 × max_connections 100), and fail
+    # with "out of shared memory". 512 gives the suite room to run in parallel.
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: kamilora_user
+      POSTGRES_PASSWORD: kamilora_pass
+      POSTGRES_DB: kamilora_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kamilora_user -d kamilora_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---- Redis ----------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---- RabbitMQ -------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"    # Management UI
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+volumes:
+  postgres_data:
+  ollama_models:

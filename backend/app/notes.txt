@@ -1,0 +1,6 @@
+
+# DB migration with Alembic
+    - pip install alembic
+    - alembic init (alembic) or (migrations) # type a name to use
+    - alembic revision --autogenerate -m "Initial tables"
+    - alembic upgrade head

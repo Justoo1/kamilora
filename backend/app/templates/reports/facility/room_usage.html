@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 15%; }
+  .stat-row { display: flex; gap: 8pt; margin-bottom: 14pt; }
+  .stat-box { flex: 1; text-align: center; padding: 9pt 6pt; border-radius: 4pt; background: #f1f5f9; }
+  .stat-box .stat-num { font-size: 16pt; font-weight: bold; display: block; color: {{ company.primary_color }}; }
+  .stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Period:</td>
+    <td style="width:35%">
+      {{ meta.date_from | format_date(company.date_format) }}
+      &ndash;
+      {{ meta.date_to | format_date(company.date_format) }}
+    </td>
+    <td class="label">Generated on:</td>
+    <td>{{ report.print_date | format_date(company.date_format) }}</td>
+  </tr>
+</table>
+
+<div class="stat-row">
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.rooms }}</span>
+    <span class="stat-label">Rooms Booked</span>
+  </div>
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.total_bookings }}</span>
+    <span class="stat-label">Total Bookings</span>
+  </div>
+</div>
+
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:10%">Rank</th>
+      <th style="width:35%">Room</th>
+      <th style="width:25%">Floor</th>
+      <th class="num" style="width:15%">Times Booked</th>
+      <th class="num" style="width:15%">Booked Nights</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td class="mono">{{ loop.index }}</td>
+      <td>{{ item.room_name }}</td>
+      <td>{{ item.floor_name }}</td>
+      <td class="num">{{ item.times_booked }}</td>
+      <td class="num">{{ item.booked_nights }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if not items %}
+<p class="muted" style="text-align:center; padding:20pt;">
+  No room bookings in the selected period.
+</p>
+{% endif %}
+{% endblock %}

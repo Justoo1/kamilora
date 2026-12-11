@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 15%; }
+  .stat-row { display: flex; gap: 8pt; margin-bottom: 14pt; }
+  .stat-box { flex: 1; text-align: center; padding: 9pt 6pt; border-radius: 4pt; background: #f1f5f9; }
+  .stat-box .stat-num { font-size: 16pt; font-weight: bold; display: block; color: {{ company.primary_color }}; }
+  .stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+  .day-block { margin-bottom: 12pt; page-break-inside: avoid; }
+  .day-heading {
+    font-size: 9.5pt;
+    font-weight: bold;
+    color: #fff;
+    background: {{ company.primary_color }};
+    padding: 3.5pt 6pt;
+    border-radius: 3pt 3pt 0 0;
+  }
+  .kind-pill { display: inline-block; padding: 1pt 5pt; border-radius: 3pt; font-size: 6.5pt; font-weight: bold; color: #fff; background: #475569; }
+  .kind-child_task { background: #7c3aed; }
+  .done-mark { color: #16a34a; font-weight: bold; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Period:</td>
+    <td style="width:35%">
+      {{ meta.date_from | format_date(company.date_format) }}
+      &ndash;
+      {{ meta.date_to | format_date(company.date_format) }}
+    </td>
+    <td class="label">Generated on:</td>
+    <td>{{ report.print_date | format_date(company.date_format) }}</td>
+  </tr>
+  <tr>
+    <td class="label">Room:</td>
+    <td>{{ meta.filter_room }}</td>
+    <td class="label">Personnel:</td>
+    <td>{{ meta.filter_user }}</td>
+  </tr>
+</table>
+
+<div class="stat-row">
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.occurrences }}</span>
+    <span class="stat-label">Scheduled Activities</span>
+  </div>
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.days }}</span>
+    <span class="stat-label">Days With Work</span>
+  </div>
+  <div class="stat-box">
+    <span class="stat-num">{{ stats.completed }}</span>
+    <span class="stat-label">Completed</span>
+  </div>
+</div>
+
+{% for day in days %}
+<div class="day-block">
+  <div class="day-heading">{{ day.date | format_date(company.date_format) }}</div>
+  <table class="report-table" style="margin-bottom:0">
+    <thead>
+      <tr>
+        <th style="width:13%">Time</th>
+        <th style="width:24%">Activity</th>
+        <th style="width:16%">Room</th>
+        <th style="width:16%">Reservation</th>
+        <th style="width:25%">Personnel</th>
+        <th style="width:6%">Done</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for occurrence in day.occurrences %}
+      <tr>
+        <td class="mono">{{ occurrence.start_at.strftime("%H:%M") }}&ndash;{{ occurrence.end_at.strftime("%H:%M") }}</td>
+        <td>
+          {{ occurrence.task_type_name }}
+          {% if occurrence.kind == "child_task" %}
+          <span class="kind-pill kind-child_task">Sub-task</span>
+          {% endif %}
+        </td>
+        <td>{{ occurrence.room_name or "—" }}</td>
+        <td class="mono">{{ occurrence.reservation_no or "—" }}</td>
+        <td>{{ occurrence.personnel | join(", ") if occurrence.personnel else "Unassigned" }}</td>
+        <td>{% if occurrence.is_completed %}<span class="done-mark">&check;</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+
+{% if not days %}
+<p class="muted" style="text-align:center; padding:20pt;">
+  Nothing scheduled in the selected period.
+</p>
+{% endif %}
+{% endblock %}

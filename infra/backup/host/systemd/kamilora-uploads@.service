@@ -1,0 +1,11 @@
+[Unit]
+Description=Kamilora nightly copy of uploaded files from R2 (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=kamilorabackup
+ExecStart=/opt/kamilora-backup/host/kamilora-uploads-pull.sh %i
+Nice=10
+IOSchedulingClass=idle

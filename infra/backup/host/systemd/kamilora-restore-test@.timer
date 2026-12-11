@@ -1,0 +1,9 @@
+[Unit]
+Description=Kamilora weekly restore test (%i), Sunday 04:00 UTC
+
+[Timer]
+OnCalendar=Sun *-*-* 04:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

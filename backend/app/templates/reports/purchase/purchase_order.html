@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% set state_labels = {
+  'draft':    'Request for Quotation',
+  'sent':     'RFQ Sent',
+  'purchase': 'Purchase Order',
+  'done':     'Purchase Order',
+  'cancel':   'Cancelled',
+} %}
+
+{% block header_meta %}
+<div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14pt;">
+  <div>
+    <div style="font-size:16pt; font-weight:bold; color:#0f172a;">
+      {{ state_labels.get(order.state, 'Purchase Order') }}
+    </div>
+    <div style="font-size:9pt; color:#475569; margin-top:2pt;">
+      {% if order.name %}
+      <span class="bold"># {{ order.name }}</span>&nbsp;|&nbsp;
+      {% endif %}
+      {{ order.date_order | format_date(company.date_format) }}
+      {% if order.date_planned %}
+      &nbsp;|&nbsp; Expected: <span class="bold">{{ order.date_planned | format_date(company.date_format) }}</span>
+      {% endif %}
+    </div>
+    {% if buyer_name %}
+    <div style="font-size:8pt; color:#475569; margin-top:2pt;">
+      Purchase Representative: <span class="bold">{{ buyer_name }}</span>
+    </div>
+    {% endif %}
+  </div>
+  <div style="text-align:right;">
+    <div style="font-size:7.5pt; color:#94a3b8; text-transform:uppercase; letter-spacing:0.5pt;">Vendor</div>
+    <div style="font-size:10pt; font-weight:bold;">{{ vendor.name if vendor else '' }}</div>
+    {% if vendor and vendor.email %}<div style="font-size:8pt; color:#475569;">{{ vendor.email }}</div>{% endif %}
+    {% if vendor and vendor.phone %}<div style="font-size:8pt; color:#475569;">{{ vendor.phone }}</div>{% endif %}
+    {% if vendor and vendor.address_line1 %}
+    <div style="font-size:8pt; color:#475569;">
+      {{ vendor.address_line1 }}{% if vendor.city %}, {{ vendor.city }}{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% set cur = order.currency %}
+{% set dec = company.decimal_accuracy %}
+
+{% block content %}
+{#- What each line is called by the vendor, in its own column; shown only when
+    some line has a code, so an order to a vendor with none prints as before. -#}
+{%- set has_codes = order.lines | selectattr("vendor_code") | list | length > 0 %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:4%">#</th>
+      {% if has_codes %}<th style="width:11%">Vendor Code</th>{% endif %}
+      <th style="width:{{ 21 if has_codes else 32 }}%">Description</th>
+      <th class="num" style="width:8%">Qty</th>
+      <th class="num" style="width:9%">Received</th>
+      <th class="num" style="width:8%">Billed</th>
+      <th class="num" style="width:12%">Unit Price</th>
+      <th style="width:13%">Taxes</th>
+      <th class="num" style="width:14%">Subtotal</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for line in order.lines %}
+    <tr>
+      <td class="muted" style="font-size:7.5pt;">{{ loop.index }}</td>
+      {% if has_codes %}<td class="mono">{{ line.vendor_code or "" }}</td>{% endif %}
+      <td>{{ line.description }}</td>
+      <td class="num">{{ line.qty }}</td>
+      <td class="num muted">{{ line.qty_received }}</td>
+      <td class="num muted">{{ line.qty_billed }}</td>
+      <td class="num mono">{{ line.price_unit | format_currency(cur, dec) }}</td>
+      <td class="muted" style="font-size:7.5pt;">
+        {% for tax in line.taxes %}{{ tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}
+      </td>
+      <td class="num mono bold">{{ line.price_subtotal | format_currency(cur, dec) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- Totals -->
+<div style="display:flex; justify-content:flex-end; margin-top:4pt;">
+  <table style="width:240pt; border-collapse:collapse; font-size:9pt;">
+    <tr>
+      <td style="padding:3pt 6pt; color:#475569;">Subtotal (excl. tax)</td>
+      <td style="padding:3pt 6pt; text-align:right;" class="mono">{{ order.amount_untaxed | format_currency(cur, dec) }}</td>
+    </tr>
+    <tr>
+      <td style="padding:3pt 6pt; color:#475569;">Taxes</td>
+      <td style="padding:3pt 6pt; text-align:right;" class="mono">{{ order.amount_tax | format_currency(cur, dec) }}</td>
+    </tr>
+    <tr style="border-top:2pt solid {{ company.primary_color }};">
+      <td style="padding:5pt 6pt; font-weight:bold; font-size:10pt;">Total</td>
+      <td style="padding:5pt 6pt; text-align:right; font-weight:bold; font-size:10pt;" class="mono">
+        {{ order.amount_total | format_currency(cur, dec) }}
+      </td>
+    </tr>
+  </table>
+</div>
+
+{% if order.note %}
+<div style="margin-top:14pt; padding:8pt 10pt; background-color:#f8fafc; border-left:3pt solid #d4d4d8; font-size:8.5pt; color:#475569;">
+  <div class="bold" style="margin-bottom:3pt;">Notes</div>
+  {{ order.note }}
+</div>
+{% endif %}
+{% endblock %}

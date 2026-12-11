@@ -1,0 +1,61 @@
+{% extends "employee_base.html" %}
+
+{% block content %}
+{% if section == "readings" %}
+<div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">READ SOPs</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:44%">Document</th>
+      <th style="width:22%">Version</th>
+      <th>Date Read</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in readings %}
+    <tr>
+      <td>
+        <span class="mono brand">{{ r.document_code or "—" }}</span><br>
+        <span>{{ r.document_name }}</span>
+      </td>
+      <td class="mono">{{ r.version_code or "—" }}</td>
+      <td>{{ r.date_read | format_date(company.date_format) if r.date_read else "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not readings %}
+<p class="muted" style="text-align:center; padding:14pt;">No acknowledged SOPs yet.</p>
+{% endif %}
+{% else %}
+<div class="section-header" style="padding:4pt 0; margin-bottom:6pt;">FULL HISTORY</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:34%">Document</th>
+      <th style="width:15%">Version</th>
+      <th style="width:21%">Status</th>
+      <th style="width:20%">Date Read</th>
+      <th>Active</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for h in history %}
+    <tr>
+      <td>
+        <span class="mono brand">{{ h.document_code or "—" }}</span><br>
+        <span>{{ h.document_name }}</span>
+      </td>
+      <td class="mono">{{ h.version_code or "—" }}</td>
+      <td>{{ h.read_status_label }}</td>
+      <td>{{ h.date_read | format_date(company.date_format) if h.date_read else "—" }}</td>
+      <td>{{ "Yes" if h.active else "No" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not history %}
+<p class="muted" style="text-align:center; padding:14pt;">No reading history yet.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

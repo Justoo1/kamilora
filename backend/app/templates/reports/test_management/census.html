@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "test_management/_shared.html" %}
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Generated on:</td>
+    <td>{{ report.print_date | format_date(company.date_format) }}</td>
+  </tr>
+</table>
+
+<div class="stat-row">
+  <div class="stat-box"><span class="stat-num">{{ stats.total }}</span><span class="stat-label">On hand</span></div>
+  <div class="stat-box"><span class="stat-num">{{ stats.alive }}</span><span class="stat-label">Alive</span></div>
+  <div class="stat-box"><span class="stat-num">{{ stats.available }}</span><span class="stat-label">Available</span></div>
+  <div class="stat-box"><span class="stat-num">{{ stats.species }}</span><span class="stat-label">Species</span></div>
+</div>
+
+{% if board %}
+<table class="grid" style="margin-bottom:16pt">
+  <thead>
+    <tr>
+      <th>Species</th>
+      <th class="num">Alive</th>
+      <th class="num">Male</th>
+      <th class="num">Female</th>
+      <th class="num">Available</th>
+      <th class="num">Avail. M</th>
+      <th class="num">Avail. F</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in board %}
+    <tr>
+      <td>
+        {{ row.species_name }}
+        {# Availability treats a missing policy as no rest period, so the gap
+           has to be visible or it reads as "everything is ready now". #}
+        {% if not row.has_policy %}<span style="color:#b45309;font-size:7pt"> &middot; no rest policy set</span>{% endif %}
+      </td>
+      <td class="num">{{ row.alive }}</td>
+      <td class="num">{{ row.male }}</td>
+      <td class="num">{{ row.female }}</td>
+      <td class="num">{{ row.available }}</td>
+      <td class="num">{{ row.available_male }}</td>
+      <td class="num">{{ row.available_female }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<table class="grid">
+  <thead>
+    <tr>
+      <th>ID number</th>
+      <th>Species</th>
+      <th>Sex</th>
+      <th>Chip ID</th>
+      <th>Age</th>
+      <th class="num">Weight (kg)</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ item.name }}</td>
+      <td>{{ item.species }}</td>
+      <td>{{ item.sex }}</td>
+      <td>{{ item.chip_id }}</td>
+      <td>{{ item.age }}</td>
+      {# Blank, not 0.00, for an animal nobody has weighed. #}
+      <td class="num">{% if item.weight_kg is not none %}{{ "%.2f" | format(item.weight_kg) }}{% endif %}</td>
+      <td>{{ item.status }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty">No animals on record.</div>
+{% endif %}
+{% endblock %}

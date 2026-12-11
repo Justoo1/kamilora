@@ -1,0 +1,11 @@
+{
+  "_comment": "Copy this to config.local.json (gitignored) and fill in real test creds. Use two distinct users in the SAME company for messaging/collaboration flows; user 'a' should be an admin (or hold the relevant module roles).",
+  "baseUrl": "http://localhost:3000",
+  "users": {
+    "a": { "email": "admin@example.com", "password": "REPLACE_ME" },
+    "b": { "email": "member@example.com", "password": "REPLACE_ME" }
+  },
+  "fixtures": {
+    "employeeId": "REPLACE_WITH_AN_EMPLOYEE_UUID"
+  }
+}

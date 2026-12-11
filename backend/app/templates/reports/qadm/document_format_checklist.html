@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 16%; }
+  .section-label { font-size: 10pt; font-weight: bold; margin: 14pt 0 6pt; }
+  .required-mark { color: #dc2626; font-weight: bold; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Production #:</td>
+    <td class="mono">{{ production.production_number }}</td>
+    <td class="label">Format Type:</td>
+    <td>{{ production.format_type_name }}</td>
+  </tr>
+  <tr>
+    <td class="label">State:</td>
+    <td>{{ production.state }}</td>
+    <td class="label">Due Date:</td>
+    <td>{{ production.due_date | format_date(company.date_format) }}</td>
+  </tr>
+  <tr>
+    <td class="label">DM Owner:</td>
+    <td>{{ production.dm_owner_name }}</td>
+    <td class="label">QA Owner:</td>
+    <td>{{ production.qa_owner_name }}</td>
+  </tr>
+  <tr>
+    <td class="label">SD Owner:</td>
+    <td colspan="3">{{ production.sd_owner_name }}</td>
+  </tr>
+</table>
+
+<div class="section-label">Checklist</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:8%">#</th>
+      <th style="width:34%">Task</th>
+      <th style="width:16%">State</th>
+      <th style="width:20%">Assignee</th>
+      <th style="width:12%">Completed</th>
+      <th>Waived Reason</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for t in tasks %}
+    <tr>
+      <td class="mono">{{ t.sequence }}</td>
+      <td>{{ t.name }}{% if t.is_required %} <span class="required-mark">*</span>{% endif %}</td>
+      <td>{{ t.state }}</td>
+      <td>{{ t.assignee_name }}</td>
+      <td>{{ t.completed_at | format_date(company.date_format) }}</td>
+      <td>{{ t.waived_reason or "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not tasks %}
+<p class="muted" style="text-align:center; padding:16pt;">No checklist tasks on this format type.</p>
+{% endif %}
+<p class="muted" style="font-size:7.5pt; margin-top:8pt;"><span class="required-mark">*</span> Required task.</p>
+{% endblock %}

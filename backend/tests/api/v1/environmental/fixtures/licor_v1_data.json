@@ -1,0 +1,366 @@
+{
+  "data": [
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:15:00Z",
+      "unit": "\u00b0C",
+      "value": 22.381718
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:15:00Z",
+      "unit": "%",
+      "value": 53.735466
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:15:00Z",
+      "unit": "Lux",
+      "value": 217.68
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:20:00Z",
+      "unit": "\u00b0C",
+      "value": 22.595768
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:20:00Z",
+      "unit": "%",
+      "value": 53.227333
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:20:00Z",
+      "unit": "Lux",
+      "value": 217.68
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:25:00Z",
+      "unit": "\u00b0C",
+      "value": 22.886387
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:25:00Z",
+      "unit": "%",
+      "value": 52.91299
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:25:00Z",
+      "unit": "Lux",
+      "value": 216.48
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:30:00Z",
+      "unit": "\u00b0C",
+      "value": 22.547855
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:30:00Z",
+      "unit": "%",
+      "value": 53.65917
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:30:00Z",
+      "unit": "Lux",
+      "value": 216.48
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:35:00Z",
+      "unit": "\u00b0C",
+      "value": 22.411655
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:35:00Z",
+      "unit": "%",
+      "value": 53.959778
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:35:00Z",
+      "unit": "Lux",
+      "value": 217.68
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:40:00Z",
+      "unit": "\u00b0C",
+      "value": 22.5239
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:40:00Z",
+      "unit": "%",
+      "value": 53.62102
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:40:00Z",
+      "unit": "Lux",
+      "value": 216.48
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:45:00Z",
+      "unit": "\u00b0C",
+      "value": 22.330845
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:45:00Z",
+      "unit": "%",
+      "value": 54.023865
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:45:00Z",
+      "unit": "Lux",
+      "value": 216.48
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:50:00Z",
+      "unit": "\u00b0C",
+      "value": 22.495457
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:50:00Z",
+      "unit": "%",
+      "value": 53.671375
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:50:00Z",
+      "unit": "Lux",
+      "value": 216.48
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 15:55:00Z",
+      "unit": "\u00b0C",
+      "value": 22.547855
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 15:55:00Z",
+      "unit": "%",
+      "value": 53.781242
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 15:55:00Z",
+      "unit": "Lux",
+      "value": 216.48
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 16:00:00Z",
+      "unit": "\u00b0C",
+      "value": 22.318882
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 16:00:00Z",
+      "unit": "%",
+      "value": 54.67391
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 16:00:00Z",
+      "unit": "Lux",
+      "value": 216.48
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 16:05:00Z",
+      "unit": "\u00b0C",
+      "value": 22.253086
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 16:05:00Z",
+      "unit": "%",
+      "value": 54.92721
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 16:05:00Z",
+      "unit": "Lux",
+      "value": 216.48
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Temperature",
+      "sensor_sn": "21618412-2",
+      "timestamp": "2026-10-08 16:10:00Z",
+      "unit": "\u00b0C",
+      "value": 22.502934
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "RH",
+      "sensor_sn": "21618412-3",
+      "timestamp": "2026-10-08 16:10:00Z",
+      "unit": "%",
+      "value": 54.50148
+    },
+    {
+      "data_type": "CURRENT",
+      "data_type_id": "1",
+      "logger_sn": "21618412",
+      "sensor_measurement_type": "Light Intensity",
+      "sensor_sn": "21618412-4",
+      "timestamp": "2026-10-08 16:10:00Z",
+      "unit": "Lux",
+      "value": 217.52
+    }
+  ],
+  "max_results": false,
+  "message": "OK: Found: 36 results."
+}

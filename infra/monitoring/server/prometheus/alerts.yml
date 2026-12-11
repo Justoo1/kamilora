@@ -1,0 +1,173 @@
+# Alert rules. Every series carries `region` (us, au, uae, kenya, monitor) and
+# `node` (main, failover) from the agent that sent it.
+#
+# severity: critical → users are affected now (email + Slack, repeats every 2h)
+#           warning  → needs a look today        (Slack, repeats every 12h)
+#
+# Thresholds are starting points; tune them after a few weeks of real data.
+
+groups:
+
+  - name: availability
+    rules:
+      - alert: RegionStoppedReporting
+        # Sent data an hour ago, nothing for 10 minutes: the VM, its agent or
+        # the network to the monitoring server is down.
+        expr: |
+          group by (region, node) (up{job="integrations/self"} offset 1h)
+          unless
+          group by (region, node) (up{job="integrations/self"})
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.region }} ({{ $labels.node }}) has stopped sending monitoring data"
+          description: "No data from this VM for over 10 minutes. Check that the VM is running and can reach the monitoring server on port 8080."
+
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.region }} API is not responding"
+          description: "The backend container did not answer its metrics check for 3 minutes."
+
+      - alert: DatabaseDown
+        expr: pg_up == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.region }} ({{ $labels.node }}) database is not reachable"
+          description: "The monitoring agent cannot connect to PostgreSQL."
+
+      - alert: CeleryQueueHasNoWorker
+        # Every queue a worker should drain: celery (default), environmental, ai.
+        expr: rabbitmq_detailed_queue_consumers{queue=~"celery|environmental|ai"} == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.region }}: no worker is consuming the '{{ $labels.queue }}' queue"
+          description: "Background jobs on this queue (emails, reminders, sensor polling or AI answers) are not running."
+
+  - name: performance
+    rules:
+      - alert: HighServerErrorRate
+        expr: |
+          sum by (region) (rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          sum by (region) (rate(http_requests_total[5m]))
+          > 0.05
+          and
+          sum by (region) (rate(http_requests_total[5m])) > 0.05
+        for: 10m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.region }}: {{ $value | humanizePercentage }} of API requests are failing"
+          description: "Over 5% of requests returned a server error for 10 minutes. GlitchTip has the stack traces."
+
+      - alert: SlowApi
+        expr: |
+          histogram_quantile(0.95,
+            sum by (region, le) (rate(http_request_duration_seconds_bucket[5m]))
+          ) > 2
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.region }}: API is slow (95th percentile {{ $value | humanizeDuration }})"
+          description: "One request in twenty takes longer than 2 seconds. The Kamilora Overview dashboard lists the slowest routes."
+
+      - alert: CeleryQueueBacklog
+        expr: rabbitmq_detailed_queue_messages_ready > 500
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.region }}: {{ $value }} jobs waiting in '{{ $labels.queue }}'"
+          description: "Workers are not keeping up with this queue."
+
+      - alert: DatabaseConnectionsNearLimit
+        expr: |
+          sum by (region, node) (pg_stat_activity_count)
+          / on (region, node)
+          max by (region, node) (pg_settings_max_connections)
+          > 0.8
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.region }}: database connections at {{ $value | humanizePercentage }} of the limit"
+
+  - name: resources
+    rules:
+      - alert: DiskAlmostFull
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+          / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}
+          < 0.15
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.region }} ({{ $labels.node }}): disk {{ $labels.mountpoint }} has {{ $value | humanizePercentage }} free"
+          description: "Below 15% free. At 0% the database stops accepting writes."
+
+      - alert: DiskCriticallyFull
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+          / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}
+          < 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.region }} ({{ $labels.node }}): disk {{ $labels.mountpoint }} has {{ $value | humanizePercentage }} free"
+
+      - alert: HostMemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.region }} ({{ $labels.node }}): only {{ $value | humanizePercentage }} of memory free"
+
+      - alert: ContainerOutOfMemory
+        expr: increase(container_oom_events_total[10m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.region }}: container {{ $labels.name }} ran out of memory and was restarted"
+          description: "It hit its memory limit in docker-compose.prod.yml. Raise the limit or find what grew."
+
+      - alert: ContainerNearMemoryLimit
+        expr: |
+          container_memory_working_set_bytes{name!=""}
+          / (container_spec_memory_limit_bytes{name!=""} > 0)
+          > 0.90
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.region }}: {{ $labels.name }} is at {{ $value | humanizePercentage }} of its memory limit"
+
+  - name: network
+    rules:
+      # Lowest round trip over 10 minutes: one slow ping never fires this, and
+      # a gateway that ignores ping (rtt 0) never does either. Only a link that
+      # is slow every time does — the pattern a saturated uplink gives
+      # (2026-11-20: a weekly offsite backup filled the US host's 100 Mbps link,
+      # ~550 ms to the gateway).
+      - alert: GatewayLatencyHigh
+        expr: min_over_time(probe_icmp_duration_seconds{job="integrations/blackbox/gateway", phase="rtt"}[10m]) > 0.1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.region }} ({{ $labels.node }}): {{ $value | humanizeDuration }} to its own gateway"
+          description: "Normally about 1 ms. Something is filling this VM's network link (a large backup or copy on the Hyper-V host is the usual cause). The site is slower for users and deploys may fail to download packages."
+
+      - alert: GatewayLatencySevere
+        expr: min_over_time(probe_icmp_duration_seconds{job="integrations/blackbox/gateway", phase="rtt"}[10m]) > 0.3
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.region }} ({{ $labels.node }}): {{ $value | humanizeDuration }} to its own gateway"
+          description: "Normally about 1 ms. The link is saturated: every request from users waits in the queue. Find what is uploading or downloading on the Hyper-V host (Resource Monitor → Network) and stop or throttle it."
+
+      - alert: InternetUnreachable
+        expr: max_over_time(probe_success{job="integrations/blackbox/internet"}[5m]) == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.region }} ({{ $labels.node }}) cannot reach the internet"
+          description: "No ping to 1.1.1.1 has succeeded for 10 minutes. Users cannot reach this region's site through the Cloudflare Tunnel. (The agent still reports over the office LAN.)"

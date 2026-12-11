@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+  <body style="font-family: Arial, sans-serif; color: #222; max-width: 640px;">
+    <p>Hi {{ manager_name }},</p>
+
+    <p>
+      The following employees on your team have outstanding SOP readings due
+      in <strong>3 days</strong>:
+    </p>
+
+    <table style="border-collapse:collapse; width:100%; margin-top:12px;">
+      <thead>
+        <tr>
+          <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #ddd;">Employee</th>
+          <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #ddd;">SOP</th>
+          <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #ddd;">Code</th>
+          <th style="text-align:right; padding:6px 8px; border-bottom:1px solid #ddd;">Days left</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in employees %}
+        <tr>
+          <td style="padding:6px 8px; border-bottom:1px solid #f0f0f0;">{{ row.name }}</td>
+          <td style="padding:6px 8px; border-bottom:1px solid #f0f0f0;">{{ row.document_name }}</td>
+          <td style="padding:6px 8px; border-bottom:1px solid #f0f0f0;">{{ row.document_code }}</td>
+          <td style="padding:6px 8px; border-bottom:1px solid #f0f0f0; text-align:right;">{{ row.days_left }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+
+    <p style="margin-top:16px;">
+      Please follow up so they don't miss the effective date.
+    </p>
+  </body>
+</html>

@@ -1,0 +1,37 @@
+{#
+  Layout for per-employee reports (HR CV / curriculum / job description /
+  training, SOP Tracker reading records). The report kind ("SOPs Read",
+  "Curriculum Vitae", ...) sits on the right of the logo row; the body title
+  is just the employee's name.
+#}
+{% extends "base.html" %}
+
+{% block extra_style %}
+.report-header.employee-header { align-items: flex-end; }
+.report-kind {
+  font-size: 15pt;
+  color: #0f172a;
+  text-align: right;
+  max-width: 60%;
+  line-height: 1.2;
+}
+{% endblock %}
+
+{% block company_header %}
+<div class="report-header employee-header">
+  <div class="header-logo-block">
+    {% if company.logo_b64 %}
+    <img src="{{ company.logo_b64 }}" class="company-logo" alt="">
+    {% else %}
+    <div class="company-name-text">{{ company.name }}</div>
+    {% endif %}
+  </div>
+  {% if report.subtitle %}<div class="report-kind">{{ report.subtitle }}</div>{% endif %}
+</div>
+{% endblock %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{{ report.title }}</div>
+</div>
+{% endblock %}

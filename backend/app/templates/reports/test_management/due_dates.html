@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "test_management/_shared.html" %}
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Looking ahead:</td>
+    <td style="width:35%">{{ meta.within_days }} day(s){% if meta.kinds %} &middot; {{ meta.kinds | join(", ") }}{% endif %}</td>
+    <td class="label">Generated on:</td>
+    <td>{{ report.print_date | format_date(company.date_format) }}</td>
+  </tr>
+  {% if meta.species_name %}
+  <tr>
+    <td class="label">Species:</td>
+    <td colspan="3">{{ meta.species_name }}</td>
+  </tr>
+  {% endif %}
+</table>
+
+<div class="stat-row">
+  <div class="stat-box"><span class="stat-num">{{ stats.overdue }}</span><span class="stat-label">Overdue</span></div>
+  <div class="stat-box"><span class="stat-num">{{ stats.upcoming }}</span><span class="stat-label">Coming due</span></div>
+  <div class="stat-box"><span class="stat-num">{{ stats.total }}</span><span class="stat-label">Total</span></div>
+</div>
+
+{% if items %}
+<table class="grid">
+  <thead>
+    <tr>
+      <th>Test system</th>
+      <th>Species</th>
+      <th>Due</th>
+      <th>Date</th>
+      <th class="num">Days</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ item.test_system_name }}</td>
+      <td>{{ item.species_name }}</td>
+      <td>{{ item.label }}</td>
+      <td>{{ item.due_on | format_date(company.date_format) }}</td>
+      <td class="num">{{ item.days_until_due }}</td>
+      <td>
+        {% if item.is_overdue %}
+          <span class="pill pill-overdue">Overdue</span>
+        {% else %}
+          <span class="pill pill-ok">Due</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+{# An empty report says what was looked for, so "nothing" is an answer rather
+   than a reason to go checking by hand. #}
+<div class="empty">Nothing due within {{ meta.within_days }} days, and nothing overdue.</div>
+{% endif %}
+{% endblock %}

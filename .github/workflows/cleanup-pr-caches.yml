@@ -1,0 +1,27 @@
+name: Clean up PR caches
+
+# CI runs only on pull requests, so every cache it saves (pip, npm) is scoped
+# to that PR's merge ref, and nothing else can ever read it once the PR is
+# closed. Left alone they filled 7.5 GB of the repo's 10 GB cache allowance
+# (2026-11-04), and past the limit GitHub evicts caches that are still in use.
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  cleanup:
+    name: Delete this PR's caches
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete caches saved under this PR's ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: |
+          ids=$(gh cache list --repo "$GITHUB_REPOSITORY" --ref "$REF" --limit 100 --json id --jq '.[].id')
+          for id in $ids; do
+            gh cache delete "$id" --repo "$GITHUB_REPOSITORY"
+          done
+          echo "deleted $(echo "$ids" | grep -c . || true) cache(s) for $REF"

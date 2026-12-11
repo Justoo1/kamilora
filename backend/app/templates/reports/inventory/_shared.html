@@ -1,0 +1,36 @@
+{# Shared print styling for the inventory reports (NAP-214).
+
+   Lifted from the SOP templates so the two modules' PDFs sit on a desk
+   together without looking like they came from different systems. #}
+{% macro styles() %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 16pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 15%; }
+  .summary-label { font-size: 10pt; font-weight: bold; margin: 0 0 6pt; }
+  .stat-row { display: flex; gap: 8pt; margin-bottom: 16pt; }
+  .stat-box { flex: 1; text-align: center; padding: 10pt 6pt; border-radius: 4pt; }
+  .stat-box .stat-num { font-size: 16pt; font-weight: bold; display: block; }
+  .stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; }
+  .stat-total { background: #4a7fd6; }
+  .stat-total .stat-num, .stat-total .stat-label { color: #fff; }
+  .stat-plain { background: #e9ecef; }
+  .stat-plain .stat-num, .stat-plain .stat-label { color: #495057; }
+  .stat-warn { background: #fff3cd; }
+  .stat-warn .stat-num, .stat-warn .stat-label { color: #7a5b00; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .bold { font-weight: bold; }
+</style>
+{% endmacro %}
+
+{% macro header(report, company) %}
+<div class="report-header">
+  <div class="header-logo-block">
+    {% if company.logo_b64 %}
+    <img src="{{ company.logo_b64 }}" class="company-logo" alt="">
+    {% else %}
+    <div class="company-name-text">{{ company.name }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}

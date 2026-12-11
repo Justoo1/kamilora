@@ -1,0 +1,183 @@
+# =============================================================================
+#  Kamilora — Per-region nginx config (one VM/host = one region)
+#
+#  Every region runs alone on its own dedicated host — a Hyper-V VM today,
+#  possibly bare-metal later (see docs/SERVER_SETUP_GUIDE.md). Regions never
+#  share hardware with each other, so this nginx instance only ever serves
+#  ONE region, and is only ever reached by that region's own Cloudflare
+#  Tunnel (`cloudflared`) over localhost — never directly from the internet.
+#  That's why there's no TLS here: Cloudflare terminates HTTPS at its edge,
+#  and the tunnel-to-nginx hop is plain HTTP on loopback.
+#
+#  This file is a TEMPLATE, not a working config. infra/scripts/bootstrap-region.sh
+#  substitutes the placeholders below with that region's real values and installs
+#  the result to /etc/nginx/sites-enabled/kamilora.conf on that region's host.
+#
+#  Placeholders:
+#    __BACKEND_PORT__   e.g. 8004   (matches BACKEND_PORT in infra/.env.production)
+#    __FRONTEND_PORT__  e.g. 3004   (matches FRONTEND_PORT in infra/.env.production)
+#    __HOSTNAME__       e.g. kenya.kamilora.example.com
+#    __LOCAL_PORT__     the port this nginx listens on for the tunnel to hit, e.g. 8080
+#
+#  If ports/hostname change later, re-run bootstrap-region.sh or hand-edit the
+#  installed /etc/nginx/sites-enabled/kamilora.conf directly on that host.
+#  After editing: sudo nginx -t && sudo nginx -s reload
+# =============================================================================
+
+upstream kamilora_backend  { server 127.0.0.1:__BACKEND_PORT__; }
+upstream kamilora_frontend { server 127.0.0.1:__FRONTEND_PORT__; }
+
+# Only mark successful upload responses as cacheable. Without this, a 404
+# (e.g. a brief race during a backend restart mid-deploy) gets the same
+# "public, immutable" Cache-Control as a real file, and Cloudflare's edge
+# then caches that 404 for its Edge Cache TTL — serving a stale 404 for
+# hours even after the file is confirmed present at origin again.
+map $status $uploads_cache_control {
+    ~^2   "public, immutable";
+    default "no-store";
+}
+
+# The live editor (location /editor/ below) talks over a WebSocket: ask for the
+# upgrade only on requests that are one.
+map $http_upgrade $editor_connection {
+    default upgrade;
+    ""      "";
+}
+
+server {
+    # Bound to loopback only — nothing but the local cloudflared process
+    # (or a local health check) should ever reach this port.
+    listen 127.0.0.1:__LOCAL_PORT__;
+    server_name __HOSTNAME__;
+
+    client_max_body_size 25M;
+
+    # SEC-007: Block path traversal before any extension checks.
+    if ($request_uri ~* "(\x00|%00|\.\./|%2e%2e)") {
+        return 400;
+    }
+
+    # ── Backend API, under /api/ ────────────────────────────────────────────
+    #
+    # Every backend call goes through /api/ — this is load-bearing, not stylistic.
+    # The frontend has real page routes that share a name with backend module
+    # prefixes (e.g. a page at /synapse/channels, and a backend endpoint ALSO at
+    # /synapse/channels that lib/synapse.ts fetches for the actual channel data).
+    # nginx cannot route the same literal path to two different upstreams based on
+    # intent — routing bare /synapse/channels to the backend breaks the page nav-
+    # igation; routing it to the frontend breaks the data fetch. /api/ sidesteps
+    # this entirely by giving the backend its own namespace, so there's no shared
+    # path for any current OR future module to collide on.
+    #
+    # This requires no backend code changes — `rewrite ... break` strips the
+    # /api prefix before proxying, so the backend keeps receiving requests at its
+    # existing unprefixed paths exactly as before. It DOES require
+    # NEXT_PUBLIC_API_URL to include the /api suffix (e.g.
+    # https://kenya.example.com/api) — every backend call in the frontend goes
+    # through frontend/lib/api-client.ts's single `API_BASE + path` construction,
+    # so changing that one env var repoints all of them without touching any
+    # frontend code.
+
+    # SSE — long-lived event stream; disable buffering.
+    location = /api/auth/events/stream {
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://kamilora_backend;
+        include    snippets/kamilora-proxy.conf;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache     off;
+        proxy_read_timeout 24h;
+        chunked_transfer_encoding on;
+    }
+
+    # SEC-006: Upload hardening — allow only specific extensions; force download.
+    # Matched here (longest-prefix, before the general /api/ block below) so
+    # uploads keep this specific hardening instead of falling through to the
+    # generic proxy rule. frontend/context/brand-context.tsx and
+    # settings/company/page.tsx build these URLs as `${API_BASE}${company.logo}`
+    # — same API_BASE as api-client.ts, so they get the /api prefix too.
+    location ~* ^/api/uploads/.+\.(jpg|jpeg|png|pdf)$ {
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://kamilora_backend;
+        include    snippets/kamilora-proxy.conf;
+        limit_except GET HEAD { deny all; }
+        add_header X-Content-Type-Options  "nosniff"                                      always;
+        add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'" always;
+        add_header Content-Disposition     "attachment"                                   always;
+        add_header X-Frame-Options         "DENY"                                         always;
+        expires 30d;
+        add_header Cache-Control $uploads_cache_control always;
+    }
+    # NOT `^~` here, deliberately: nginx picks the longest matching prefix among
+    # ALL prefix locations (this one, and /api/ above) before it even looks at
+    # `^~`. If this had `^~`, it would win as the longest prefix unconditionally
+    # and nginx would never even consider the regex block above — every upload,
+    # including allowlisted images, would get denied. Without `^~`, this is only
+    # used as the fallback once regex locations have been checked and none matched.
+    location /api/uploads/ { deny all; }
+
+    # Every other backend call — auth, users, security_groups, sop_tracker, hr,
+    # accounting, partners, chatter, synapse, company, etc. One rule for every
+    # module the module loader mounts, present or future — nothing to update
+    # here when a new module is added.
+    location ^~ /api/ {
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://kamilora_backend;
+        include    snippets/kamilora-proxy.conf;
+    }
+
+    # ── Live document editor (Collabora Online), under /editor/ ──────────────
+    # Synapse opens Word and Excel attachments in it, in a frame. /editor/ is
+    # its own namespace for the same reason /api/ is the backend's. The
+    # container (collabora in docker-compose.prod.yml) is published on
+    # 127.0.0.1:9980 unless COLLABORA_PORT says otherwise; where it is not
+    # running these requests answer 502 and nothing else is affected.
+    #
+    # A config installed before this block existed does not have it, and a
+    # deploy never rewrites an installed config: add this block and the
+    # $editor_connection map above by hand, then reload. The backend keeps
+    # live editing off on a host until it gets "OK" from /editor/ through this
+    # block (COLLABORA_CHECK_ROUTE), so the order does not matter.
+    location ^~ /editor/ {
+        # Not for browsers: its admin console, its file-conversion API, its
+        # metrics, and the discovery pages only the backend reads (directly).
+        location ~ ^/editor/(cool/(adminws|convert-to|getMetrics)|browser/[^/]+/admin|hosting/) {
+            return 404;
+        }
+
+        proxy_pass http://127.0.0.1:9980;
+        proxy_http_version 1.1;
+        # Headers spelled out instead of snippets/kamilora-proxy.conf: the editor
+        # builds its own links from Host, so it gets $http_host.
+        proxy_set_header Host              $http_host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        $editor_connection;
+        # An open document is one long-lived connection.
+        proxy_read_timeout 10h;
+    }
+
+    # FastAPI docs — left unprefixed: developer-facing URLs, not called through
+    # api-client.ts, and don't collide with any frontend page route.
+    location ~ ^/(docs|openapi\.json|redoc)$ {
+        proxy_pass http://kamilora_backend;
+        include    snippets/kamilora-proxy.conf;
+    }
+
+    # Health check — left unprefixed and stable on purpose: external uptime
+    # monitors (C7) hit this directly and shouldn't need to know about /api.
+    location = /health {
+        proxy_pass http://kamilora_backend/health;
+        include    snippets/kamilora-proxy.conf;
+    }
+
+    # Frontend — catch-all.
+    location / {
+        proxy_pass http://kamilora_frontend;
+        include    snippets/kamilora-proxy.conf;   # already sets proxy_http_version 1.1 — don't repeat it below
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}

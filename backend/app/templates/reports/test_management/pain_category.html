@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "test_management/_shared.html" %}
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Period:</td>
+    <td style="width:35%">
+      {% if meta.date_from or meta.date_to %}
+        {{ meta.date_from | format_date(company.date_format) if meta.date_from else "Earliest" }}
+        &ndash;
+        {{ meta.date_to | format_date(company.date_format) if meta.date_to else "Today" }}
+      {% else %}
+        All time
+      {% endif %}
+    </td>
+    <td class="label">Generated on:</td>
+    <td>{{ report.print_date | format_date(company.date_format) }}</td>
+  </tr>
+  {% if meta.species_name %}
+  <tr>
+    <td class="label">Species:</td>
+    <td colspan="3">{{ meta.species_name }}</td>
+  </tr>
+  {% endif %}
+</table>
+
+{# An animal is counted ONCE, under the highest category it experienced in the
+   period. Counting it once per study would inflate every column by however
+   many studies it was on. #}
+{% if rows %}
+<table class="grid">
+  <thead>
+    <tr>
+      <th>Species</th>
+      <th class="num">B</th>
+      <th class="num">C</th>
+      <th class="num">D</th>
+      <th class="num">E</th>
+      <th class="num">C+D+E</th>
+      <th class="num">Not used</th>
+      <th class="num">Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.species }}</td>
+      <td class="num">{{ row.cat_b }}</td>
+      <td class="num">{{ row.cat_c }}</td>
+      <td class="num">{{ row.cat_d }}</td>
+      <td class="num">{{ row.cat_e }}</td>
+      <td class="num">{{ row.cat_cde }}</td>
+      <td class="num">{{ row.not_used }}</td>
+      <td class="num">{{ row.total }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="total">
+      <td>All species</td>
+      <td class="num">{{ totals.cat_b }}</td>
+      <td class="num">{{ totals.cat_c }}</td>
+      <td class="num">{{ totals.cat_d }}</td>
+      <td class="num">{{ totals.cat_e }}</td>
+      <td class="num">{{ totals.cat_cde }}</td>
+      <td class="num">{{ totals.not_used }}</td>
+      <td class="num">{{ totals.total }}</td>
+    </tr>
+  </tbody>
+</table>
+{% else %}
+<div class="empty">No animals on record for this period.</div>
+{% endif %}
+{% endblock %}

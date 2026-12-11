@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{% if data.report_type == 'receivable' %}Accounts Receivable{% else %}Accounts Payable{% endif %} Ageing</div>
+  <div class="report-subtitle">
+    As of {{ data.as_of_date | format_date(company.date_format) }}
+    {% if data.date_from %} &nbsp;|&nbsp; From {{ data.date_from | format_date(company.date_format) }}{% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% set cur = company.currency %}
+{% set dec = company.decimal_accuracy %}
+
+{% block content %}
+<style>
+  .age-ok   { color: #16a34a; }
+  .age-warn { color: #d97706; }
+  .age-hi   { color: #ea580c; }
+  .age-crit { color: #dc2626; font-weight: bold; }
+</style>
+
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:28%">Partner</th>
+      <th class="num" style="width:12%">Current</th>
+      <th class="num" style="width:12%">1–30 days</th>
+      <th class="num" style="width:12%">31–60 days</th>
+      <th class="num" style="width:12%">61–90 days</th>
+      <th class="num" style="width:12%">91+ days</th>
+      <th class="num" style="width:12%">Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% if data.partners %}
+    {% for p in data.partners %}
+    <tr>
+      <td class="bold">{{ p.partner_name }}</td>
+      <td class="num mono age-ok">{% if p.current %}{{ p.current | format_currency(cur, dec) }}{% endif %}</td>
+      <td class="num mono">{% if p.bucket_1_30 %}{{ p.bucket_1_30 | format_currency(cur, dec) }}{% endif %}</td>
+      <td class="num mono age-warn">{% if p.bucket_31_60 %}{{ p.bucket_31_60 | format_currency(cur, dec) }}{% endif %}</td>
+      <td class="num mono age-hi">{% if p.bucket_61_90 %}{{ p.bucket_61_90 | format_currency(cur, dec) }}{% endif %}</td>
+      <td class="num mono age-crit">{% if p.bucket_91_plus %}{{ p.bucket_91_plus | format_currency(cur, dec) }}{% endif %}</td>
+      <td class="num mono bold">{{ p.total | format_currency(cur, dec) }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr>
+      <td colspan="7" class="muted" style="text-align:center; padding:16pt;">No outstanding balances as of this date.</td>
+    </tr>
+    {% endif %}
+  </tbody>
+  <tfoot>
+    <tr class="grand-total-row">
+      <td class="bold">TOTALS</td>
+      <td class="num mono">{{ data.totals.current | format_currency(cur, dec) }}</td>
+      <td class="num mono">{{ data.totals.bucket_1_30 | format_currency(cur, dec) }}</td>
+      <td class="num mono">{{ data.totals.bucket_31_60 | format_currency(cur, dec) }}</td>
+      <td class="num mono">{{ data.totals.bucket_61_90 | format_currency(cur, dec) }}</td>
+      <td class="num mono">{{ data.totals.bucket_91_plus | format_currency(cur, dec) }}</td>
+      <td class="num mono bold">{{ data.totals.total | format_currency(cur, dec) }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endblock %}

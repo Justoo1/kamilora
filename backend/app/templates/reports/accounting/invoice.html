@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% set type_labels = {
+  'out_invoice': 'Invoice',
+  'in_invoice':  'Bill',
+  'out_refund':  'Credit Note',
+  'in_refund':   'Vendor Credit Note',
+} %}
+{% set doc_type = type_labels.get(invoice.invoice_type, 'Invoice') %}
+{% set partner_label = 'Vendor Address' if invoice.invoice_type in ('in_invoice', 'in_refund') else 'Sponsor Address' %}
+{% set number_display = invoice.number if invoice.number and invoice.number != '/' else 'Draft' %}
+
+{% set CURRENCY_SYMBOLS = {
+  "USD": "$", "EUR": "€", "GBP": "£", "AUD": "A$",
+  "CAD": "C$", "AED": "AED ", "KES": "KSh ", "GHS": "GHS ",
+} %}
+{% set cur = invoice.currency %}
+{% set sym = CURRENCY_SYMBOLS.get(cur, cur ~ " ") %}
+
+{% block extra_style %}
+/* Scoped to this template only — the orange letterhead footer bar matches
+   this company's own invoice format rather than the generic footer every
+   other report in the system uses (see sales/sale_order.html for the same
+   pattern, already in production for quotations). */
+@page {
+  @bottom-left {
+    content: "{{ company.website or '' }}";
+    background-color: {{ company.primary_color }};
+    color: #ffffff;
+    font-size: 7.5pt;
+    width: 6cm;
+    padding: 6pt 0 0 1.5cm;
+  }
+  @bottom-center {
+    content: "Page: " counter(page) " / " counter(pages);
+    background-color: {{ company.primary_color }};
+    color: #ffffff;
+    font-size: 7.5pt;
+    width: 3cm;
+    padding-top: 6pt;
+  }
+  @bottom-right {
+    content: "Phone: {{ company.phone or '' }}" "\A" "Email: {{ company.email or '' }}";
+    white-space: pre-line;
+    background-color: {{ company.primary_color }};
+    color: #ffffff;
+    font-size: 7.5pt;
+    width: 6cm;
+    padding: 6pt 1.5cm 0 0;
+  }
+}
+.inv-top-band { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10pt; }
+.inv-title { font-size:20pt; font-weight:bold; color:#64748b; }
+.inv-company-block { text-align:right; font-size:8.5pt; color:#475569; line-height:1.4; }
+.inv-company-block .name { font-weight:bold; color:#334155; }
+.inv-info-row { display:flex; justify-content:space-between; gap:16pt; padding-bottom:10pt; border-bottom:1pt solid #e2e8f0; margin-bottom:12pt; }
+.inv-info-col { font-size:8.5pt; color:#334155; flex:1; line-height:1.4; }
+.inv-info-col .label { font-size:7.5pt; text-transform:uppercase; color:#94a3b8; margin-bottom:1pt; }
+.inv-total { font-size:18pt; font-weight:bold; color:{{ company.primary_color }}; }
+.inv-remit { border-radius:3pt; overflow:hidden; border:1pt solid #e2e8f0; }
+.inv-remit .hd { background-color:{{ company.primary_color }}; color:#fff; font-weight:bold; font-size:7.5pt; text-transform:uppercase; text-align:center; padding:6pt 4pt; }
+.inv-remit .bd { padding:8pt 6pt; font-size:7.5pt; color:#334155; text-align:center; }
+.inv-remit .bd p { margin:0 0 5pt; }
+{% endblock %}
+
+{% block company_header %}
+<div class="inv-top-band">
+  <div class="inv-title">{{ doc_type }} # {{ number_display }}</div>
+  <div>
+    {% if company.logo_b64 %}
+    <img src="{{ company.logo_b64 }}" class="company-logo" alt="" style="display:block; margin-left:auto;">
+    {% else %}
+    <div class="company-name-text" style="text-align:right;">{{ company.name }}</div>
+    {% endif %}
+    <div class="inv-company-block" style="margin-top:4pt;">
+      <div class="name">{{ company.name }}</div>
+      {% if company.address_line1 %}<div>{{ company.address_line1 }}</div>{% endif %}
+      {% if company.city or company.state or company.postal_code %}
+      <div>{{ company.city }}{% if company.state %} {{ company.state }}{% endif %}{% if company.postal_code %} {{ company.postal_code }}{% endif %}</div>
+      {% endif %}
+      {% if company.country %}<div>{{ company.country }}</div>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block header_meta %}
+<div class="inv-info-row">
+  <div class="inv-info-col">
+    <div class="label">{{ partner_label }}:</div>
+    <div class="bold">{{ partner.name if partner else '' }}</div>
+    {% if partner %}
+    {% if partner.address_line1 %}<div>{{ partner.address_line1 }}</div>{% endif %}
+    {% if partner.city or partner.state or partner.postal_code %}
+    <div>{{ partner.city }}{% if partner.state %} {{ partner.state }}{% endif %}{% if partner.postal_code %} {{ partner.postal_code }}{% endif %}</div>
+    {% endif %}
+    {% if partner.country %}<div>{{ partner.country }}</div>{% endif %}
+    {% endif %}
+  </div>
+  <div class="inv-info-col" style="text-align:center;">
+    <div class="label">{{ doc_type }} Date:</div>
+    <div class="bold" style="margin-bottom:8pt;">{{ invoice.date | format_date(company.date_format) }}</div>
+    {% if invoice.due_date %}
+    <div class="label">Due Date:</div>
+    <div class="bold" style="margin-bottom:8pt;">{{ invoice.due_date | format_date(company.date_format) }}</div>
+    {% endif %}
+    {% if invoice.po_number %}
+    <div class="label">P.O Number:</div>
+    <div class="bold" style="margin-bottom:8pt;">{{ invoice.po_number }}</div>
+    {% endif %}
+    {% if invoice.study_number %}
+    <div class="label">Study Number:</div>
+    <div class="bold">{{ invoice.study_number }}</div>
+    {% endif %}
+  </div>
+  <div class="inv-info-col" style="text-align:right;">
+    <div class="label">{{ doc_type }} Total</div>
+    <div class="inv-total">{{ sym }}{{ "{:,.2f}".format(invoice.amount_total | float) }}</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:6%">Item</th>
+      <th style="width:48%">Description</th>
+      <th class="num" style="width:12%">Quantity</th>
+      <th class="num" style="width:17%">Unit Price</th>
+      <th class="num" style="width:17%">Net Price</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for line in invoice.lines %}
+    <tr>
+      <td class="muted">{{ loop.index }}</td>
+      <td style="white-space:pre-wrap;">{{ line.description }}</td>
+      <td class="num">{{ "%.2f" | format(line.quantity | float) }}</td>
+      <td class="num mono">{{ sym }}{{ "{:,.2f}".format(line.price_unit | float) }}</td>
+      <td class="num mono bold">{{ sym }}{{ "{:,.2f}".format(line.subtotal | float) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- Totals -->
+<div style="text-align:right; margin-top:4pt;">
+  {% if invoice.amount_tax and invoice.amount_tax | float != 0 %}
+  <div style="font-size:9pt; color:#475569; margin-bottom:2pt;">
+    Subtotal (excl. tax)&nbsp;&nbsp;<span class="mono">{{ sym }}{{ "{:,.2f}".format(invoice.amount_untaxed | float) }}</span>
+  </div>
+  <div style="font-size:9pt; color:#475569; margin-bottom:2pt;">
+    Tax&nbsp;&nbsp;<span class="mono">{{ sym }}{{ "{:,.2f}".format(invoice.amount_tax | float) }}</span>
+  </div>
+  {% endif %}
+  {% if invoice.amount_residual is defined and invoice.amount_residual < invoice.amount_total %}
+  <div style="font-size:9pt; color:#16a34a; margin-bottom:2pt;">
+    Amount Paid&nbsp;&nbsp;<span class="mono">{{ sym }}{{ "{:,.2f}".format((invoice.amount_total - invoice.amount_residual) | float) }}</span>
+  </div>
+  {% endif %}
+  <div style="padding-top:5pt; border-top:2pt solid {{ company.primary_color }};">
+    <span style="font-weight:bold; font-size:12pt;">Total Due&nbsp;&nbsp;</span>
+    <span style="font-weight:bold; font-size:12pt; color:{{ company.primary_color }};" class="mono">
+      {{ sym }}{{ "{:,.2f}".format(invoice.amount_residual | float) }}
+    </span>
+  </div>
+</div>
+
+{% if invoice.note %}
+<div style="margin-top:14pt; padding:8pt 10pt; background-color:#f8fafc; border-left:3pt solid #d4d4d8; font-size:8.5pt; color:#475569;">
+  <div class="bold" style="margin-bottom:3pt;">Notes</div>
+  {{ invoice.note }}
+</div>
+{% endif %}
+
+{% if invoice.invoice_type == 'out_invoice' %}
+<div style="page-break-before:always;"></div>
+{# Remittance details come from the issuing company's own record (Settings →
+   Company → Payment Details). With none filled in, the page names the payee
+   and their address only. #}
+{% set pay = company.payment or {} %}
+<table style="width:100%; border-collapse:separate; border-spacing:6pt 0; margin-top:4pt;">
+  <tr>
+    {% if pay.bank_name or pay.bank_account_number %}
+    <td style="width:50%; vertical-align:top; padding:0;">
+      <div class="inv-remit">
+        <div class="hd">Bank Transfer</div>
+        <div class="bd">
+          <p>Payments are to be made in {{ company.currency }}.</p>
+          <p>
+            {% if pay.bank_account_name %}Account Name: {{ pay.bank_account_name }}<br>{% endif %}
+            {% if pay.bank_name %}Bank: {{ pay.bank_name }}<br>{% endif %}
+            {% if pay.bank_account_number %}Account Number: {{ pay.bank_account_number }}<br>{% endif %}
+            {% if pay.bank_branch_code %}Branch / Routing Code: {{ pay.bank_branch_code }}<br>{% endif %}
+            {% if pay.bank_swift_code %}SWIFT / BIC: {{ pay.bank_swift_code }}{% endif %}
+          </p>
+        </div>
+      </div>
+    </td>
+    {% endif %}
+    <td style="vertical-align:top; padding:0;">
+      <div class="inv-remit">
+        <div class="hd">Payment Details</div>
+        <div class="bd">
+          <p>Payments are to be made in {{ company.currency }}, payable to:</p>
+          <p class="bold">{{ company.name }}<br>Attn: Accounts Receivable{% if company.address %}<br>{{ company.address }}{% endif %}</p>
+          {% if pay.payment_instructions %}<p style="white-space:pre-line;">{{ pay.payment_instructions }}</p>{% endif %}
+          {% if company.email or company.phone %}<p>Questions about this invoice: {{ company.email or '' }}{% if company.email and company.phone %} · {% endif %}{{ company.phone or '' }}</p>{% endif %}
+        </div>
+      </div>
+    </td>
+  </tr>
+</table>
+{% endif %}
+{% endblock %}

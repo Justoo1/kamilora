@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% from "_signature_stamp.html" import signature_stamp %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 16%; }
+  .section-label { font-size: 10pt; font-weight: bold; margin: 14pt 0 6pt; }
+  .narrative-block { font-size: 8.5pt; margin-bottom: 10pt; white-space: pre-wrap; }
+  .rich-block { font-size: 8.5pt; line-height: 1.5; margin-bottom: 10pt; }
+  .rich-block p { margin: 0 0 5pt; }
+  .rich-block ul, .rich-block ol { margin: 3pt 0; padding-left: 14pt; }
+</style>
+
+{% if not deviation.is_active %}
+<div class="section-label" style="color:#b91c1c;">ARCHIVED</div>
+{% endif %}
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Number:</td>
+    <td class="mono">{{ deviation.deviation_number }}</td>
+    <td class="label">Type:</td>
+    <td>{{ deviation.record_type }}</td>
+  </tr>
+  <tr>
+    <td class="label">State:</td>
+    <td>{{ deviation.state }}</td>
+    <td class="label">Severity:</td>
+    <td>{{ deviation.severity }}</td>
+  </tr>
+  <tr>
+    <td class="label">Functional Area:</td>
+    <td>{{ deviation.functional_area }}</td>
+    <td class="label">Department:</td>
+    <td>{{ deviation.department_impacted }}</td>
+  </tr>
+  <tr>
+    <td class="label">Reported By:</td>
+    <td>{{ deviation.reported_by_name }}</td>
+    <td class="label">Due Date:</td>
+    <td>{{ deviation.due_date | format_date(company.date_format) }}</td>
+  </tr>
+  {% if deviation.study_label or deviation.sponsor_name %}
+  <tr>
+    <td class="label">Study Number:</td>
+    <td class="mono">{{ deviation.study_label or "—" }}</td>
+    <td class="label">Sponsor:</td>
+    <td>{{ deviation.sponsor_name or "—" }}</td>
+  </tr>
+  {% endif %}
+  {% if deviation.protocol_deviation_number or deviation.facility_deviation_number %}
+  <tr>
+    <td class="label">Study Deviation No.:</td>
+    <td>{{ deviation.protocol_deviation_number or "—" }}</td>
+    <td class="label">Facility Deviation No.:</td>
+    <td>{{ deviation.facility_deviation_number or "—" }}</td>
+  </tr>
+  {% endif %}
+  {% if deviation.study_director_name or deviation.responsible_party_name %}
+  <tr>
+    <td class="label">Study Director (SD):</td>
+    <td>{{ deviation.study_director_name or "—" }}</td>
+    <td class="label">Responsible Party:</td>
+    <td>{{ deviation.responsible_party_name or "—" }}</td>
+  </tr>
+  {% endif %}
+  <tr>
+    <td class="label">Assigned To:</td>
+    <td>{{ deviation.assigned_to_name or "—" }}</td>
+    <td class="label">Date Completed:</td>
+    <td>{{ deviation.date_completed | format_date(company.date_format) }}</td>
+  </tr>
+  <tr>
+    <td class="label">Date of Occurrence:</td>
+    <td>{{ deviation.date_of_occurrence | format_date(company.date_format) }}</td>
+    <td class="label">Date Initiated:</td>
+    <td>{{ deviation.date_initiated | format_date(company.date_format) }}</td>
+  </tr>
+  {% if deviation.study_day %}
+  <tr>
+    <td class="label">Study Day(s):</td>
+    <td>{{ deviation.study_day }}</td>
+    <td class="label">Affected Sample(s)/Animal(s):</td>
+    <td>{{ deviation.affected_animal or "—" }}</td>
+  </tr>
+  {% elif deviation.affected_animal %}
+  <tr>
+    <td class="label">Affected Sample(s)/Animal(s):</td>
+    <td colspan="3">{{ deviation.affected_animal }}</td>
+  </tr>
+  {% endif %}
+  {% if deviation.sop_section_title or deviation.protocol_section_title %}
+  <tr>
+    <td class="label">Section Title:</td>
+    <td colspan="3">{{ deviation.sop_section_title or deviation.protocol_section_title }}</td>
+  </tr>
+  {% endif %}
+  {% if deviation.method_section_title or deviation.method_sequence or deviation.external_study_director or deviation.study_contributor_name != "—" %}
+  <tr>
+    <td class="label">Method Section Title:</td>
+    <td>{{ deviation.method_section_title or "—" }}</td>
+    <td class="label">Sequence:</td>
+    <td>{{ deviation.method_sequence or "—" }}</td>
+  </tr>
+  <tr>
+    <td class="label">External Study Director:</td>
+    <td>{{ deviation.external_study_director or "—" }}</td>
+    <td class="label">Study Contributor (CS/PI):</td>
+    <td>{{ deviation.study_contributor_name }}</td>
+  </tr>
+  {% endif %}
+  {% if deviation.responsible_names %}
+  <tr>
+    <td class="label">Responsible:</td>
+    <td colspan="3">{{ deviation.responsible_names | join(", ") }}</td>
+  </tr>
+  {% endif %}
+  <tr>
+    <td class="label">Closed:</td>
+    <td>{{ deviation.closed_at | format_date(company.date_format) }}</td>
+    <td class="label">Linked CAPA:</td>
+    <td class="mono">{{ deviation.capa_number or "—" }}</td>
+  </tr>
+  {% if deviation.recurrence_flag %}
+  <tr>
+    <td class="label">Recurrence Of:</td>
+    <td colspan="3" class="mono">{{ deviation.recurrence_of_number or "—" }}</td>
+  </tr>
+  {% endif %}
+</table>
+
+{% if deviation.directive %}
+<div class="section-label">Directive Deviated From</div>
+<div class="rich-block">{{ deviation.directive | safe }}</div>
+{% endif %}
+
+<div class="section-label">Description</div>
+<div class="rich-block">{{ deviation.description | safe }}</div>
+
+{% if deviation.impact_note %}
+<div class="section-label">Impact Assessment</div>
+<div class="rich-block">{{ deviation.impact_note | safe }}</div>
+{% endif %}
+
+<div class="section-label">Immediate Containment Action</div>
+<div class="narrative-block">{{ deviation.immediate_containment_action or "—" }}</div>
+
+<div class="section-label">Investigation</div>
+<div class="narrative-block">{{ deviation.investigation_summary or "—" }}</div>
+
+<div class="section-label">Root Cause</div>
+<div class="narrative-block">{{ deviation.root_cause_summary or "—" }}</div>
+
+{% if deviation.additional_information %}
+<div class="section-label">Additional Information</div>
+<div class="narrative-block">{{ deviation.additional_information }}</div>
+{% endif %}
+
+<div class="section-label">Disposition</div>
+<div class="narrative-block">
+  <strong>{{ deviation.disposition_outcome }}</strong><br>
+  {{ deviation.disposition_reason or "—" }}
+</div>
+
+{% if signatures %}
+<div class="section-label">Electronic Signatures</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:28%">Attestation</th>
+      <th style="width:18%">Signed By</th>
+      <th style="width:15%">Date</th>
+      <th style="width:19%">Reason</th>
+      <th>Signature</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in signatures %}
+    <tr>
+      <td>{{ s.signed_meaning }}</td>
+      <td>{{ s.signer_name }}</td>
+      <td>{{ s.signed_at | format_date(company.date_format) }}</td>
+      <td>{{ s.reason or "—" }}</td>
+      <td>
+        {{ signature_stamp(s.signature_image_base64, s.id, max_width="90pt", max_height="40pt") }}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

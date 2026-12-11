@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+/* ── Page setup ─────────────────────────────────────────────────────── */
+@page {
+  size: A4;
+  margin: 1.5cm 1.5cm 2.2cm 1.5cm;
+  @bottom-left {
+    content: "{{ company.name }}";
+    font-family: 'DejaVu Sans', Arial, sans-serif;
+    font-size: 7.5pt;
+    color: #64748b;
+  }
+  @bottom-center {
+    content: "Printed {{ report.print_date | format_date(company.date_format) }}";
+    font-family: 'DejaVu Sans', Arial, sans-serif;
+    font-size: 7.5pt;
+    color: #64748b;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font-family: 'DejaVu Sans', Arial, sans-serif;
+    font-size: 7.5pt;
+    color: #64748b;
+  }
+}
+
+/* ── Base ───────────────────────────────────────────────────────────── */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: 'DejaVu Sans', Arial, sans-serif;
+  font-size: 9.5pt;
+  color: #1e293b;
+  line-height: 1.4;
+}
+
+/* ── Company header ─────────────────────────────────────────────────── */
+.report-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 10pt;
+  border-bottom: 2.5pt solid {{ company.primary_color }};
+  margin-bottom: 12pt;
+}
+.header-logo-block { display: flex; align-items: center; gap: 10pt; }
+.company-logo { max-height: 44pt; max-width: 110pt; object-fit: contain; }
+.company-name-text {
+  font-size: 15pt;
+  font-weight: bold;
+  color: {{ company.primary_color }};
+}
+.company-meta {
+  text-align: right;
+  font-size: 8pt;
+  color: #475569;
+  line-height: 1.5;
+}
+.company-meta .name { font-size: 11pt; font-weight: bold; color: {{ company.primary_color }}; }
+
+/* ── Report title block ─────────────────────────────────────────────── */
+.report-title-block {
+  margin-bottom: 14pt;
+}
+.report-title { font-size: 15pt; font-weight: bold; color: #0f172a; }
+.report-subtitle { font-size: 9pt; color: #475569; margin-top: 2pt; }
+
+/* ── Tables ─────────────────────────────────────────────────────────── */
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+  margin-bottom: 10pt;
+}
+.report-table thead tr {
+  background-color: {{ company.primary_color }};
+  color: #ffffff;
+}
+.report-table thead th {
+  padding: 5pt 6pt;
+  text-align: left;
+  font-weight: 600;
+  font-size: 7.5pt;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.report-table thead th.num { text-align: right; }
+.report-table tbody td {
+  padding: 3.5pt 6pt;
+  border-bottom: 0.4pt solid #e2e8f0;
+  vertical-align: top;
+}
+.report-table tbody tr:nth-child(even) td { background-color: #f8fafc; }
+.report-table tfoot td {
+  padding: 5pt 6pt;
+  font-weight: bold;
+  border-top: 1.5pt solid {{ company.primary_color }};
+  background-color: #f1f5f9;
+}
+
+/* ── Utility classes ────────────────────────────────────────────────── */
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.mono { font-family: 'DejaVu Sans Mono', 'Courier New', monospace; font-size: 8pt; }
+.muted { color: #64748b; }
+.bold { font-weight: bold; }
+.brand { color: {{ company.primary_color }}; }
+
+/* ── Signature stamp (_signature_stamp.html) ────────────────────────── */
+/* An open bracket, DocuSign style. Label and ID sit inside the bracket
+   rather than across its border so the stamp reads the same on striped
+   table rows. */
+.sig-stamp {
+  display: inline-block;
+  text-align: left;
+  border: 1pt solid {{ company.primary_color }};
+  border-right: none;
+  border-radius: 5pt 0 0 5pt;
+  padding: 2pt 6pt 2pt 5pt;
+}
+.sig-stamp-label {
+  font-size: 6pt;
+  font-weight: bold;
+  color: {{ company.primary_color }};
+}
+.sig-stamp img { display: block; margin: 1pt 0; }
+.sig-stamp-id {
+  font-family: 'DejaVu Sans Mono', 'Courier New', monospace;
+  font-size: 5.5pt;
+  color: #475569;
+}
+
+/* ── Section / subtotal rows ────────────────────────────────────────── */
+.section-header { font-weight: 700; }
+.section-header td {
+  background-color: #f1f5f9;
+  font-weight: 700;
+  font-size: 8pt;
+  text-transform: uppercase;
+  padding: 4pt 6pt;
+  border-top: 1pt solid #cbd5e1;
+  color: #334155;
+}
+.subtotal-row td {
+  background-color: #f8fafc;
+  font-weight: 600;
+  border-top: 0.8pt solid #cbd5e1;
+  border-bottom: 0.8pt solid #cbd5e1;
+}
+.grand-total-row td {
+  font-weight: bold;
+  border-top: 2pt solid {{ company.primary_color }};
+  background-color: #fff;
+  font-size: 9pt;
+}
+{% block extra_style %}{% endblock %}
+</style>
+</head>
+<body>
+
+<!-- Company header -->
+{% block company_header %}
+<div class="report-header">
+  <div class="header-logo-block">
+    {% if company.logo_b64 %}
+    <img src="{{ company.logo_b64 }}" class="company-logo" alt="">
+    {% else %}
+    <div class="company-name-text">{{ company.name }}</div>
+    {% endif %}
+  </div>
+  <div class="company-meta">
+    {% if company.logo_b64 %}
+    <div class="name">{{ company.name }}</div>
+    {% endif %}
+    {% if company.address %}<div>{{ company.address }}</div>{% endif %}
+    {% if company.tax_id %}<div>Tax ID: {{ company.tax_id }}</div>{% endif %}
+  </div>
+</div>
+{% endblock %}
+
+<!-- Report title / meta -->
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{{ report.title }}</div>
+  {% if report.subtitle %}<div class="report-subtitle">{{ report.subtitle }}</div>{% endif %}
+</div>
+{% endblock %}
+
+<!-- Content -->
+{% block content %}{% endblock %}
+
+</body>
+</html>

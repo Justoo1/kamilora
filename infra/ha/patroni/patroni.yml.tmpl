@@ -1,0 +1,99 @@
+# Patroni config for one database node. Rendered at container start from the
+# environment by kamilora-patroni-render (patroni/render.py): a placeholder with no
+# default must be set, one with ":-" falls back to what follows it. Every value
+# comes from infra/.env.production (see .env.ha.example).
+scope: ${HA_SCOPE}
+name: ${HA_NODE_NAME}
+
+restapi:
+  listen: 0.0.0.0:8008
+  connect_address: ${HA_NODE_IP}:${HA_PATRONI_PORT:-8008}
+  # Reads (GET /primary, /health, /cluster) are open: HAProxy and the
+  # role-watcher use them. Anything that changes the cluster needs this login.
+  authentication:
+    username: patroni
+    password: ${PATRONI_RESTAPI_PASSWORD}
+
+etcd3:
+  hosts: ${HA_ETCD_HOSTS}
+
+bootstrap:
+  # Cluster-wide settings, written to etcd when the cluster is first created.
+  # Change them later with `patronictl edit-config`, never here.
+  dcs:
+    ttl: 30
+    loop_wait: 10
+    retry_timeout: 10
+    # Never promote a replica that is more than 1 MB of WAL behind.
+    maximum_lag_on_failover: 1048576
+    # Zero data loss on failover while the standby is healthy; writes carry on
+    # (asynchronously) if it is down.
+    synchronous_mode: ${HA_SYNCHRONOUS_MODE:-true}
+    synchronous_mode_strict: false
+    # Keep the leader writable through an etcd outage as long as it can still
+    # reach every other node directly.
+    failsafe_mode: true
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        wal_level: replica
+        hot_standby: "on"
+        # Lets a long pg_dump on a replica finish instead of being cancelled.
+        hot_standby_feedback: "on"
+        wal_log_hints: "on"
+        max_connections: 100
+        max_wal_senders: 10
+        max_replication_slots: 10
+        wal_keep_size: 1GB
+        password_encryption: scram-sha-256
+        # Archiving is on from day one (turning it on later needs a restart).
+        # Until the backup machine runs pgBackRest the command discards WAL;
+        # switch it with `patronictl edit-config` (a reload, no restart).
+        archive_mode: "on"
+        archive_timeout: 60
+        archive_command: "${HA_ARCHIVE_COMMAND:-/bin/true}"
+  # C.UTF-8 sorts text by code point, which is exactly how the old Alpine
+  # database sorted it (its en_US.utf8 is code-point order under musl), and it
+  # never changes with glibc upgrades. en_US.UTF-8 here would silently reorder
+  # every text sort in the app.
+  initdb:
+    - encoding: UTF8
+    - locale: C.UTF-8
+    - data-checksums
+  post_bootstrap: /usr/local/bin/kamilora-post-bootstrap.sh
+
+postgresql:
+  listen: 0.0.0.0:5432
+  connect_address: ${HA_NODE_IP}:${HA_POSTGRES_PORT:-5432}
+  data_dir: /var/lib/postgresql/data/pgdata
+  pgpass: /tmp/pgpass
+  authentication:
+    superuser:
+      username: postgres
+      password: ${PG_SUPERUSER_PASSWORD}
+    replication:
+      username: replicator
+      password: ${PG_REPLICATION_PASSWORD}
+    rewind:
+      username: rewinder
+      password: ${PG_REWIND_PASSWORD}
+  pg_hba:
+    # Inside the container only (docker exec, the backup scripts).
+    - local all all trust
+    - host all all 127.0.0.1/32 scram-sha-256
+    # The other database nodes and the backup machine, on the office LAN.
+    - host replication replicator ${HA_PEER_CIDR} scram-sha-256
+    - host all all ${HA_PEER_CIDR} scram-sha-256
+    # This VM's own containers (HAProxy, and the app through it).
+    - host all all 172.16.0.0/12 scram-sha-256
+
+watchdog:
+  # "automatic" once /dev/watchdog is passed into the container (Phase 4).
+  mode: ${HA_WATCHDOG_MODE:-off}
+
+tags:
+  nofailover: ${HA_NOFAILOVER:-false}
+  noloadbalance: false
+  clonefrom: false
+  nosync: false

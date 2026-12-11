@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block company_header %}
+<div class="report-header">
+  <div class="header-logo-block">
+    {% if company.logo_b64 %}
+    <img src="{{ company.logo_b64 }}" class="company-logo" alt="">
+    {% else %}
+    <div class="company-name-text">{{ company.name }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{{ report.title }}</div>
+  <div class="report-subtitle">{{ report.subtitle }}</div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 16pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 15%; }
+  .summary-label { font-size: 10pt; font-weight: bold; margin-bottom: 6pt; }
+  .stat-row { display: flex; gap: 8pt; margin-bottom: 10pt; }
+  .stat-box { flex: 1; text-align: center; padding: 8pt 6pt; border-radius: 4pt; background: #f1f5f9; }
+  .stat-box .stat-num { font-size: 16pt; font-weight: bold; display: block; color: #dc2626; }
+  .stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+  .legend-chip { display: inline-block; padding: 2pt 6pt; border-radius: 3pt; font-size: 7.5pt; margin-right: 10pt; }
+  .legend-unread { background: #fee2e2; }
+  .legend-updated { background: #fef3c7; }
+  .row-unread td { background-color: #fee2e2 !important; }
+  .row-updated td { background-color: #fef3c7 !important; }
+  .user-heading { font-size: 9.5pt; font-weight: bold; border-bottom: 1.5pt solid #334155; padding-bottom: 3pt; margin: 14pt 0 6pt; }
+  .status-pill { display: inline-block; padding: 1.5pt 7pt; border-radius: 3pt; font-size: 7.5pt; font-weight: bold; color: #fff; }
+  .status-unread { background: #dc3545; }
+  .status-updated { background: #d97706; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Report Date:</td>
+    <td style="width:35%">{{ report.print_date | format_date(company.date_format) }}</td>
+    <td class="label">User Filter:</td>
+    <td>{{ meta.filter_user }}</td>
+  </tr>
+  <tr>
+    <td class="label">Criteria:</td>
+    <td>SOP effective date has passed and it's still unread</td>
+    <td class="label">Include Business Procedures:</td>
+    <td>{{ "Yes" if meta.include_business_procedures else "No" }}</td>
+  </tr>
+  <tr>
+    <td></td>
+    <td></td>
+    <td class="label">Include "Needs Re-Read":</td>
+    <td>{{ "Yes" if meta.include_updated else "No" }}</td>
+  </tr>
+</table>
+
+<div class="summary-label">Summary</div>
+<div class="stat-row">
+  <div class="stat-box"><span class="stat-num">{{ stats.total_assignments }}</span><span class="stat-label">Overdue Assignments</span></div>
+  <div class="stat-box"><span class="stat-num">{{ stats.unique_users }}</span><span class="stat-label">Non-Compliant Users</span></div>
+  <div class="stat-box"><span class="stat-num">{{ stats.unique_sops }}</span><span class="stat-label">SOPs Affected</span></div>
+  <div class="stat-box"><span class="stat-num">{{ stats.total_unread }} / {{ stats.total_updated }}</span><span class="stat-label">Unread / Needs Re-Read</span></div>
+</div>
+
+<div style="margin-bottom:10pt;">
+  <span class="legend-chip legend-unread">Red = Never read (Unread)</span>
+  <span class="legend-chip legend-updated">Yellow = Previously read but SOP changed and hence needs to be read again</span>
+</div>
+
+{% for u in users %}
+<div class="user-heading">{{ u.user_name }}</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:22%">SOP Name</th>
+      <th style="width:12%">SOP Code</th>
+      <th style="width:12%">Version</th>
+      <th style="width:14%">Approval Date</th>
+      <th style="width:14%">Due Date</th>
+      <th style="width:12%">Days Overdue</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in u.readings %}
+    <tr class="{{ r.row_class }}">
+      <td>{{ r.document_name }}</td>
+      <td class="mono brand">{{ r.document_code or "—" }}</td>
+      <td class="mono">{{ r.version_code or "—" }}</td>
+      <td>{{ r.datetime_approved | format_date(company.date_format) if r.datetime_approved else "—" }}</td>
+      <td>{{ r.date_effective | format_date(company.date_format) }}</td>
+      <td class="bold" style="text-align:center;">{{ r.days_overdue }}</td>
+      <td>
+        <span class="status-pill {{ 'status-unread' if r.read_status == 'unread' else 'status-updated' }}">{{ r.status_label }}</span>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+{% if not users %}
+<p class="muted" style="text-align:center; padding:20pt;">All users are compliant — no overdue reading assignments found.</p>
+{% endif %}
+
+<div style="margin-top:16pt;">
+  <hr style="border:none; border-top:0.75pt solid #cbd5e1; margin-bottom:6pt;">
+  <p class="muted" style="font-size:7.5pt;">
+    "Due Date" is the document's effective date. Users assigned via reading groups and directly assigned users are both included.
+  </p>
+</div>
+{% endblock %}

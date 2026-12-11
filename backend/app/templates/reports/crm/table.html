@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+{# One grid per sheet of a core.report_tables.ReportData. For any module whose
+   report is a table it also serves as CSV and XLSX, so the three downloads
+   carry the same rows. #}
+<style>
+  {% if landscape %}@page { size: A4 landscape; }{% endif %}
+  .preamble { font-size: 8.5pt; color: #475569; margin-bottom: 3pt; }
+  .preamble-block { margin-bottom: 12pt; }
+  .sheet-title { font-size: 11pt; font-weight: bold; margin: 14pt 0 6pt; color: #1e293b; }
+  table.grid { width: 100%; border-collapse: collapse; font-size: 8pt; }
+  table.grid th { background: #f1f5f9; text-align: left; padding: 4pt 5pt; border-bottom: 1pt solid #cbd5e1; font-size: 7pt; text-transform: uppercase; color: #475569; }
+  table.grid td { padding: 3pt 5pt; border-bottom: 0.5pt solid #e2e8f0; vertical-align: top; }
+  table.grid td.num, table.grid th.num { text-align: right; white-space: nowrap; }
+  table.grid thead { display: table-header-group; }
+  table.grid tr { page-break-inside: avoid; }
+  .empty { padding: 18pt; text-align: center; color: #64748b; font-size: 9pt; background: #f8fafc; border-radius: 4pt; }
+</style>
+
+{% for sheet in sheets %}
+  {% if sheets | length > 1 %}<div class="sheet-title">{{ sheet.name }}</div>{% endif %}
+  {% if sheet.preamble %}
+  <div class="preamble-block">
+    {% for line in sheet.preamble %}<div class="preamble">{{ line }}</div>{% endfor %}
+  </div>
+  {% endif %}
+  {% if sheet.rows %}
+  <table class="grid">
+    <thead>
+      <tr>
+        {% for header in sheet.headers %}
+        <th{% if sheet.num_columns[loop.index0] %} class="num"{% endif %}>{{ header }}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in sheet.rows %}
+      <tr>
+        {% for cell in row %}
+        <td{% if cell.num %} class="num"{% endif %}>{{ cell.text }}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">Nothing to report for these filters.</div>
+  {% endif %}
+{% endfor %}
+{% endblock %}

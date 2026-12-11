@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{#
+  Odoo's "Animal Request" (supply_ordering/report/supply_ordering_animal_order.xml),
+  section for section: GLP / NON-GLP, the study director's part with who entered
+  it, the Animal Orderer's part with who entered it, the IACUC line and the four
+  signature lines.
+#}
+
+{% block header_meta %}
+<table class="title-row">
+  <tr>
+    <td class="report-title">Animal Request</td>
+    <td class="glp">{{ "GLP" if order.is_glp else "NON-GLP" }}</td>
+  </tr>
+</table>
+{% endblock %}
+
+{% block content %}
+<style>
+  .title-row { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
+  .title-row .glp { text-align: right; font-size: 15pt; font-weight: bold; color: #0f172a; }
+  .section { border-top: 0.8pt solid #cbd5e1; padding: 6pt 0 4pt; }
+  .fields { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .fields td { padding: 2.5pt 6pt 2.5pt 0; font-size: 9pt; vertical-align: top; }
+  .fields td.label { font-weight: bold; white-space: nowrap; width: 30%; text-transform: uppercase; font-size: 8pt; color: #334155; }
+  .entered { font-size: 8pt; color: #475569; margin-top: 3pt; }
+  .iacuc { text-align: center; font-style: italic; font-weight: bold; font-size: 11pt; margin: 14pt 0 10pt; }
+  .signatures { width: 100%; border-collapse: collapse; margin-top: 6pt; }
+  .signatures td { padding: 16pt 8pt 2pt 0; font-size: 8.5pt; vertical-align: bottom; }
+  .signatures .line { border-bottom: 0.8pt solid #334155; width: 45%; }
+  .signatures .date { border-bottom: 0.8pt solid #334155; width: 18%; }
+</style>
+
+<div class="section">
+  <table class="fields">
+    <tr><td class="label">Study number</td><td>{{ order.study_number or "—" }}</td></tr>
+    <tr><td class="label">Study</td><td>{{ order.study_title or "—" }}</td></tr>
+    <tr><td class="label">Study director</td><td>{{ order.study_director_name or "—" }}</td></tr>
+  </table>
+</div>
+
+<div class="section">
+  <table class="fields">
+    <tr><td class="label">Species</td><td>{{ order.species_label or "—" }}</td></tr>
+    <tr><td class="label">Strain</td><td>{{ order.strain_label or "—" }}</td></tr>
+    <tr><td class="label">Number of males</td><td>{{ order.male_count }}</td></tr>
+    <tr><td class="label">Male characteristics</td><td>{{ order.male_characteristics | join("; ") or "—" }}</td></tr>
+    <tr><td class="label">Number of females</td><td>{{ order.female_count }}</td></tr>
+    <tr><td class="label">Female characteristics</td><td>{{ order.female_characteristics | join("; ") or "—" }}</td></tr>
+  </table>
+</div>
+
+<div class="section">
+  <table class="fields">
+    <tr><td class="label">Date needed</td><td>{{ order.date_needed | format_date(company.date_format) }}</td></tr>
+    <tr><td class="label">Release date</td><td>{{ order.date_release | format_date(company.date_format) if order.date_release else "—" }}</td></tr>
+    <tr><td class="label">Study start</td><td>{{ order.date_study_start | format_date(company.date_format) if order.date_study_start else "—" }}</td></tr>
+    <tr><td class="label">Duration</td><td>{{ order.duration_label or "—" }}</td></tr>
+  </table>
+  <div class="entered">Above information entered by {{ order.created_by_name or "—" }}{% if entered_on %} on {{ entered_on | format_date(company.date_format) }}{% endif %}</div>
+</div>
+
+<div class="section">
+  <table class="fields">
+    <tr><td class="label">Request number</td><td>{{ order.request_number or "—" }}</td></tr>
+    <tr><td class="label">Room #</td><td>{{ order.room_name or "—" }}</td></tr>
+    <tr><td class="label">Scheduled arrival date</td><td>{{ order.date_scheduled_arrival | format_date(company.date_format) if order.date_scheduled_arrival else "—" }}</td></tr>
+  </table>
+</div>
+
+<div class="section">
+  <table class="fields">
+    <tr><td class="label">Source</td><td>{{ order.vendor_name or "—" }}</td></tr>
+    <tr><td class="label">PO number</td><td>{{ order.purchase_order_name or "—" }}</td></tr>
+    <tr><td class="label">Item request</td><td>{{ order.item_request_name or "—" }} · {{ order.status_label }}</td></tr>
+  </table>
+  <div class="entered">Above information entered by {{ order.animal_orderer_name or "—" }}{% if ordered_on %} on {{ ordered_on | format_date(company.date_format) }}{% endif %}</div>
+</div>
+
+<div class="iacuc">ANIMALS WILL NOT BE USED PRIOR TO IACUC APPROVAL</div>
+
+<table class="signatures">
+  {% for who in ["Study Director", "Animals Ordered By", "Veterinarian", "Management"] %}
+  <tr>
+    <td style="width: 22%;">{{ who }}:</td>
+    <td class="line"></td>
+    <td style="width: 8%; text-align: right;">Date:</td>
+    <td class="date"></td>
+  </tr>
+  {% endfor %}
+</table>
+{% endblock %}

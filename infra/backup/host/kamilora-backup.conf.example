@@ -1,0 +1,29 @@
+# /etc/kamilora-backup/<region>.conf: one per region, on the backup machine.
+# Sourced by bash: KEY=value, no spaces around '='. Owner root, mode 600.
+
+# The region VM, reached with a key locked to kamilora-db-dump.sh (README, step V3).
+# On a high-availability region list the Failover then the Main, space-separated:
+# the first that answers is used.
+#   SSH_TARGET="kamilorabackup@10.0.0.31 kamilorabackup@10.0.0.6"
+SSH_TARGET=kamilorabackup@10.0.0.6
+SSH_KEY=/home/kamilorabackup/.ssh/id_ed25519_kamilora
+
+# Where the backup drive (Drive 1) is mounted. Jobs refuse to run if it isn't.
+BACKUP_ROOT=/mnt/backup
+
+# Retention. RETENTION_MONTHS is the QA retention period (C4: 12 today).
+RETENTION_DAYS=35
+RETENTION_MONTHS=12
+
+# Same image as production, so the restore test runs the same Postgres.
+PG_IMAGE=postgres:16-alpine
+
+# Uploaded files: the region's R2 bucket, read through an rclone remote that
+# uses a READ-ONLY R2 token (README, step H5).
+RCLONE_REMOTE=r2
+R2_BUCKET=kamilora-uploads
+
+# Uptime Kuma push monitors (one per job). Leave empty to skip.
+KUMA_PUSH_URL_BACKUP=
+KUMA_PUSH_URL_RESTORE=
+KUMA_PUSH_URL_UPLOADS=

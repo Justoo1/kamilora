@@ -1,0 +1,27 @@
+{% extends "employee_base.html" %}
+
+{% block content %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:26%">SOP Reference</th>
+      <th>Title</th>
+      <th style="width:18%">Date Read</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in readings %}
+    <tr>
+      <td>{{ r.sop_reference or "—" }}</td>
+      <td>{{ r.sop_title or "" }}</td>
+      <td>{{ r.date_read | format_date(company.date_format) if r.date_read else "" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not readings %}
+<p class="muted" style="text-align:center; padding:14pt;">No SOPs recorded.</p>
+{% endif %}
+
+{% include "hr/_signatures.html" %}
+{% endblock %}

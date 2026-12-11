@@ -1,0 +1,30 @@
+{% extends "employee_base.html" %}
+
+{% block content %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:38%">Document</th>
+      <th style="width:16%">Version</th>
+      <th style="width:20%">Status</th>
+      <th>Effective Date</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in readings %}
+    <tr>
+      <td>
+        <span class="mono brand">{{ r.document_code or "—" }}</span><br>
+        <span>{{ r.document_name }}</span>
+      </td>
+      <td class="mono">{{ r.version_code or "—" }}</td>
+      <td>{{ r.read_status_label }}</td>
+      <td>{{ r.date_effective | format_date(company.date_format) if r.date_effective else "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not readings %}
+<p class="muted" style="text-align:center; padding:14pt;">No outstanding SOPs — everything has been read.</p>
+{% endif %}
+{% endblock %}

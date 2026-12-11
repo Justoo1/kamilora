@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 14pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 16%; }
+  .section-label { font-size: 10pt; font-weight: bold; margin: 14pt 0 6pt; }
+  .severity-pill {
+    display: inline-block; padding: 1.5pt 7pt; border-radius: 3pt;
+    font-size: 7.5pt; font-weight: bold; color: #fff;
+  }
+  .severity-critical { background: #dc2626; }
+  .severity-major { background: #ea580c; }
+  .severity-minor { background: #d97706; }
+  .severity-observation { background: #64748b; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Audit Number:</td>
+    <td class="mono">{{ audit.audit_number }}</td>
+    <td class="label">Type:</td>
+    <td>{{ audit.audit_type }}</td>
+  </tr>
+  <tr>
+    <td class="label">State:</td>
+    <td>{{ audit.state }}</td>
+    <td class="label">Lead Auditor:</td>
+    <td>{{ audit.lead_auditor_name }}</td>
+  </tr>
+  <tr>
+    <td class="label">Scheduled:</td>
+    <td>{{ audit.scheduled_date | format_date(company.date_format) }}</td>
+    <td class="label">Completed:</td>
+    <td>{{ audit.actual_end_date | format_date(company.date_format) }}</td>
+  </tr>
+  {% if audit.scope_description %}
+  <tr>
+    <td class="label">Scope:</td>
+    <td colspan="3">{{ audit.scope_description }}</td>
+  </tr>
+  {% endif %}
+</table>
+
+<div class="section-label">Findings</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:6%">#</th>
+      <th style="width:22%">Title</th>
+      <th style="width:12%">Severity</th>
+      <th style="width:16%">Classification</th>
+      <th style="width:14%">Assignee</th>
+      <th style="width:12%">Disposition</th>
+      <th>Linked CAPA</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for f in findings %}
+    <tr>
+      <td class="mono">F{{ f.sequence }}</td>
+      <td>{{ f.title }}</td>
+      <td>
+        <span class="severity-pill severity-{{ f.severity | lower }}">{{ f.severity }}</span>
+      </td>
+      <td>{{ f.classification }}</td>
+      <td>{{ f.assignee_name }}</td>
+      <td>{{ f.disposition_outcome }}</td>
+      <td class="mono">{{ f.capa_number }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not findings %}
+<p class="muted" style="text-align:center; padding:16pt;">No findings were raised on this audit.</p>
+{% endif %}
+
+{% if signatures %}
+<div class="section-label">Electronic Signatures</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:40%">Attestation</th>
+      <th style="width:25%">Signed By</th>
+      <th style="width:20%">Date</th>
+      <th>Reason</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in signatures %}
+    <tr>
+      <td>{{ s.signed_meaning }}</td>
+      <td>{{ s.signer_name }}<div class="sig-stamp-id">{{ s.id | string | upper }}</div></td>
+      <td>{{ s.signed_at | format_date(company.date_format) }}</td>
+      <td>{{ s.reason or "—" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

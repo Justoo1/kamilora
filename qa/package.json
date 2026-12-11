@@ -1,0 +1,9 @@
+{
+  "name": "kamilora-qa",
+  "private": true,
+  "type": "module",
+  "description": "Browser-QA harness for Kamilora (run via qa/run.sh in the Playwright Docker image).",
+  "dependencies": {
+    "playwright": "1.60.0"
+  }
+}

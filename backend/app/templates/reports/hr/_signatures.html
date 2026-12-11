@@ -1,0 +1,32 @@
+{% from "_signature_stamp.html" import signature_stamp %}
+<div style="page-break-before: always;"></div>
+<div class="report-title-block">
+  <div class="report-title">SIGNATURES</div>
+</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:14%"></th>
+      <th style="width:20%">Signer Name</th>
+      <th style="width:28%">Signer Signature</th>
+      <th>Signing Reason and Signature Date</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for sig in signatures %}
+    <tr>
+      <td class="bold brand">{{ sig.label }}</td>
+      <td>{{ sig.name }}</td>
+      <td>
+        {% if sig.signature %}
+        {{ signature_stamp(sig.signature, sig.id, max_width="1.6in", max_height="0.55in") }}
+        {% endif %}
+      </td>
+      <td>
+        <b>Reason:</b> {{ sig.reason }}<br>
+        <b>Date Signed:</b> {{ sig.date | format_date(company.date_format) if sig.date else "" }}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>

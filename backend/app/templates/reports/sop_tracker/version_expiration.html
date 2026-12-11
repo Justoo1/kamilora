@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block company_header %}
+<div class="report-header">
+  <div class="header-logo-block">
+    {% if company.logo_b64 %}
+    <img src="{{ company.logo_b64 }}" class="company-logo" alt="">
+    {% else %}
+    <div class="company-name-text">{{ company.name }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">{{ report.title }}</div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  .meta-table { width: 100%; border-collapse: collapse; margin-bottom: 16pt; }
+  .meta-table td { padding: 2pt 6pt; font-size: 8.5pt; vertical-align: top; }
+  .meta-table td.label { font-weight: bold; white-space: nowrap; width: 15%; }
+  .summary-label { font-size: 10pt; font-weight: bold; margin: 0 0 6pt; }
+  .stat-row { display: flex; gap: 8pt; margin-bottom: 16pt; }
+  .stat-box { flex: 1; text-align: center; padding: 10pt 6pt; border-radius: 4pt; }
+  .stat-box .stat-num { font-size: 18pt; font-weight: bold; display: block; }
+  .stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; }
+  .stat-overdue { background: #dc3545; }
+  .stat-overdue .stat-num, .stat-overdue .stat-label { color: #fff; }
+  .stat-due-soon { background: #fff3cd; }
+  .stat-due-soon .stat-num, .stat-due-soon .stat-label { color: #7a5b00; }
+  .stat-total { background: #4a7fd6; }
+  .stat-total .stat-num, .stat-total .stat-label { color: #fff; }
+  .stat-none { background: #e9ecef; }
+  .stat-none .stat-num, .stat-none .stat-label { color: #495057; }
+  .row-overdue td { background-color: #dc3545 !important; color: #fff !important; }
+  .status-pill { display: inline-block; padding: 1.5pt 7pt; border-radius: 3pt; font-size: 7.5pt; font-weight: bold; color: #fff; background: #dc3545; }
+  .status-due-soon { background: #d97706; }
+  .status-current { background: #16a34a; }
+</style>
+
+<table class="meta-table">
+  <tr>
+    <td class="label">Generated on:</td>
+    <td style="width:35%">{{ report.print_date | format_date(company.date_format) }}</td>
+    <td class="label">Target Date:</td>
+    <td>{{ meta.target_date | format_date(company.date_format) }}</td>
+  </tr>
+  <tr>
+    <td class="label">Review Period:</td>
+    <td>Next {{ meta.month }} months</td>
+    <td class="label">Include Overdue:</td>
+    <td>{{ "Yes" if meta.include_overdue else "No" }}</td>
+  </tr>
+</table>
+
+<div class="summary-label">Summary Statistics</div>
+<div class="stat-row">
+  <div class="stat-box stat-overdue"><span class="stat-num">{{ stats.overdue }}</span><span class="stat-label">Overdue</span></div>
+  <div class="stat-box stat-due-soon"><span class="stat-num">{{ stats.due_soon }}</span><span class="stat-label">Due Soon</span></div>
+  <div class="stat-box stat-total"><span class="stat-num">{{ stats.total }}</span><span class="stat-label">Total SOPs</span></div>
+  <div class="stat-box stat-none"><span class="stat-num">{{ stats.no_review_date }}</span><span class="stat-label">No Review Date</span></div>
+</div>
+
+<div class="summary-label">SOPs Due for Review</div>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:22%">SOP Name</th>
+      <th style="width:12%">SOP Number</th>
+      <th style="width:16%">Owner</th>
+      <th style="width:12%">Last Review Date</th>
+      <th style="width:12%">Review Due</th>
+      <th style="width:13%">Days Until Due</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr class="{{ item.row_class }}">
+      <td>{{ item.document_name }}</td>
+      <td class="mono">{{ item.document_code or "—" }}</td>
+      <td>{{ item.owner_name or "—" }}</td>
+      <td>{{ item.date_effective | format_date(company.date_format) }}</td>
+      <td>{{ item.next_review_date | format_date(company.date_format) }}</td>
+      <td class="bold">{{ item.days_text }}</td>
+      <td>
+        <span class="status-pill {{ 'status-due-soon' if item.review_status == 'due_soon' else ('status-current' if item.review_status == 'current' else '') }}">{{ item.review_status_label }}</span>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not items %}
+<p class="muted" style="text-align:center; padding:20pt;">No SOPs due for review in this window.</p>
+{% endif %}
+
+<div style="margin-top:16pt;">
+  <hr style="border:none; border-top:0.75pt solid #cbd5e1; margin-bottom:6pt;">
+  <p class="muted" style="font-size:7.5pt;">
+    Based on each document's latest approved version. A review is due 2 years after the effective date; it shows as Due Soon from 3 months before that date, and Overdue once the date has passed.
+  </p>
+</div>
+{% endblock %}

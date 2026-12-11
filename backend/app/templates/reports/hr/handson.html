@@ -1,0 +1,40 @@
+{% extends "employee_base.html" %}
+
+{% block content %}
+<style>
+  /* Landscape gives the six columns room; merges with base.html's @page
+     rule, so margins and the footer boxes are kept. */
+  @page { size: A4 landscape; }
+  .report-table { table-layout: fixed; }
+  .report-table thead th { white-space: normal; }
+</style>
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:10%">Species</th>
+      <th style="width:26%">Skill</th>
+      <th style="width:16%">Proficient to Perform signed off on</th>
+      <th style="width:16%">Proficiency Approved by</th>
+      <th style="width:16%">Date signed off as PROFICIENT TO TRAIN</th>
+      <th style="width:16%">Trainer Proficiency Approved By</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in records %}
+    <tr>
+      <td>{{ r.species.name if r.species else "N/A" }}</td>
+      <td>{{ r.skill.name if r.skill else "—" }}</td>
+      <td>{{ r.date_signed_perform | format_date(company.date_format) if r.date_signed_perform else "" }}</td>
+      <td>{{ name_of(r.approver_perform) }}</td>
+      <td>{{ r.date_signed_train | format_date(company.date_format) if r.date_signed_train else "" }}</td>
+      <td>{{ name_of(r.approver_train) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not records %}
+<p class="muted" style="text-align:center; padding:14pt;">No hands-on training records.</p>
+{% endif %}
+
+{% include "hr/_signatures.html" %}
+{% endblock %}

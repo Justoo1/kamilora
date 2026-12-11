@@ -1,0 +1,858 @@
+"""School API, mounted at /api/v1/school.
+
+Static paths (``/students/options``, ``/students/import``) are declared
+before the ``/{id}`` routes they share a prefix with: a UUID path parameter
+would otherwise answer them with a 422.
+"""
+
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Query, Response, UploadFile
+from fastapi_pagination import Page
+from fastapi_pagination.ext.sqlalchemy import paginate as paginate_query
+from starlette import status
+
+from api.v1.auth.dependencies import CurrentUser, require_permission
+from core.dependencies import CurrentCompany, DbSession
+
+from . import bulk_import
+from .models import StudentStatus
+from .schemas import (
+    AcademicYearCreate,
+    AcademicYearResponse,
+    AcademicYearUpdate,
+    BulkDeleteResult,
+    BulkIds,
+    ClassCreate,
+    ClassListItem,
+    ClassOption,
+    ClassPromotion,
+    ClassResponse,
+    ClassStudentItem,
+    ClassSubjectIn,
+    ClassUpdate,
+    EmployeeOption,
+    EnrollmentCreate,
+    EnrollmentEnd,
+    EnrollmentMove,
+    EnrollmentResult,
+    GradeLevelCreate,
+    GradeLevelResponse,
+    GradeLevelUpdate,
+    GuardianLinkCreate,
+    GuardianLinkUpdate,
+    GuardianListItem,
+    GuardianSummary,
+    ProgrammeCreate,
+    ProgrammeResponse,
+    ProgrammeUpdate,
+    PromotionResult,
+    Ref,
+    SchoolDashboard,
+    SchoolProfile,
+    StudentCreate,
+    StudentListItem,
+    StudentOption,
+    StudentResponse,
+    StudentUpdate,
+    SubjectCreate,
+    SubjectResponse,
+    SubjectUpdate,
+    TeacherCreate,
+    TeacherResponse,
+    TeacherUpdate,
+)
+from .services import classes as class_services
+from .services import curriculum
+from .services import enrollments as enrollment_services
+from .services import guardians as guardian_services
+from .services import profile as profile_services
+from .services import students as student_services
+from .services import teachers as teacher_services
+from .services import years as year_services
+
+router = APIRouter()
+
+can_read = Depends(require_permission("school", ["read"]))
+can_create = Depends(require_permission("school", ["create"]))
+can_update = Depends(require_permission("school", ["update"]))
+can_delete = Depends(require_permission("school", ["delete"]))
+can_configure = Depends(require_permission("school", ["configure"]))
+
+XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+NO_CONTENT = status.HTTP_204_NO_CONTENT
+
+
+# ── Dashboard and profile ─────────────────────────────────────────────────────
+
+
+@router.get("/dashboard", response_model=SchoolDashboard, dependencies=[can_read])
+def dashboard(db: DbSession, company_id: CurrentCompany):
+    return profile_services.dashboard(db, company_id=company_id)
+
+
+@router.get("/profile", response_model=SchoolProfile, dependencies=[can_read])
+def get_profile(db: DbSession, company_id: CurrentCompany):
+    return profile_services.get_profile(db, company_id=company_id)
+
+
+@router.put("/profile", response_model=SchoolProfile, dependencies=[can_configure])
+def save_profile(db: DbSession, company_id: CurrentCompany, data: SchoolProfile):
+    return profile_services.save_profile(db, data, company_id=company_id)
+
+
+# ── Academic years and terms ──────────────────────────────────────────────────
+
+
+@router.get(
+    "/academic-years",
+    response_model=list[AcademicYearResponse],
+    dependencies=[can_read],
+)
+def list_years(db: DbSession, company_id: CurrentCompany):
+    return year_services.list_years(db, company_id=company_id)
+
+
+@router.post(
+    "/academic-years",
+    response_model=AcademicYearResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_configure],
+)
+def create_year(db: DbSession, company_id: CurrentCompany, data: AcademicYearCreate):
+    return year_services.create_year(db, data, company_id=company_id)
+
+
+@router.get(
+    "/academic-years/{year_id}",
+    response_model=AcademicYearResponse,
+    dependencies=[can_read],
+)
+def get_year(db: DbSession, company_id: CurrentCompany, year_id: UUID):
+    return year_services.get_year(db, year_id, company_id=company_id)
+
+
+@router.patch(
+    "/academic-years/{year_id}",
+    response_model=AcademicYearResponse,
+    dependencies=[can_configure],
+)
+def update_year(
+    db: DbSession, company_id: CurrentCompany, year_id: UUID, data: AcademicYearUpdate
+):
+    return year_services.update_year(db, year_id, data, company_id=company_id)
+
+
+@router.delete(
+    "/academic-years/{year_id}", status_code=NO_CONTENT, dependencies=[can_configure]
+)
+def delete_year(db: DbSession, company_id: CurrentCompany, year_id: UUID):
+    year_services.delete_year(db, year_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+@router.post(
+    "/academic-years/{year_id}/set-current",
+    response_model=AcademicYearResponse,
+    dependencies=[can_configure],
+)
+def set_current_year(db: DbSession, company_id: CurrentCompany, year_id: UUID):
+    return year_services.set_current_year(db, year_id, company_id=company_id)
+
+
+@router.post(
+    "/terms/{term_id}/set-current",
+    response_model=AcademicYearResponse,
+    dependencies=[can_configure],
+)
+def set_current_term(db: DbSession, company_id: CurrentCompany, term_id: UUID):
+    return year_services.set_current_term(db, term_id, company_id=company_id)
+
+
+# ── Grade levels ──────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/grade-levels", response_model=list[GradeLevelResponse], dependencies=[can_read]
+)
+def list_grade_levels(
+    db: DbSession, company_id: CurrentCompany, include_inactive: bool = True
+):
+    return curriculum.list_grade_levels(
+        db, company_id=company_id, include_inactive=include_inactive
+    )
+
+
+@router.post(
+    "/grade-levels",
+    response_model=GradeLevelResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_configure],
+)
+def create_grade_level(
+    db: DbSession, company_id: CurrentCompany, data: GradeLevelCreate
+):
+    return curriculum.create_grade_level(db, data, company_id=company_id)
+
+
+@router.patch(
+    "/grade-levels/{level_id}",
+    response_model=GradeLevelResponse,
+    dependencies=[can_configure],
+)
+def update_grade_level(
+    db: DbSession, company_id: CurrentCompany, level_id: UUID, data: GradeLevelUpdate
+):
+    return curriculum.update_grade_level(db, level_id, data, company_id=company_id)
+
+
+@router.delete(
+    "/grade-levels/{level_id}", status_code=NO_CONTENT, dependencies=[can_configure]
+)
+def delete_grade_level(db: DbSession, company_id: CurrentCompany, level_id: UUID):
+    curriculum.delete_grade_level(db, level_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+# ── Subjects ──────────────────────────────────────────────────────────────────
+
+
+@router.get("/subjects", response_model=Page[SubjectResponse], dependencies=[can_read])
+def list_subjects(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    is_active: bool | None = None,
+    is_core: bool | None = None,
+    programme_id: UUID | None = None,
+    sort: str | None = None,
+):
+    query = curriculum.subjects_query(
+        db,
+        company_id=company_id,
+        q=q,
+        is_active=is_active,
+        is_core=is_core,
+        programme_id=programme_id,
+        sort=sort,
+    )
+    return paginate_query(
+        db,
+        query,
+        transformer=lambda rows: curriculum.decorate_subjects(db, company_id, rows),
+    )
+
+
+@router.post(
+    "/subjects",
+    response_model=SubjectResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_configure],
+)
+def create_subject(db: DbSession, company_id: CurrentCompany, data: SubjectCreate):
+    return curriculum.create_subject(db, data, company_id=company_id)
+
+
+@router.post(
+    "/subjects/bulk-delete",
+    response_model=BulkDeleteResult,
+    dependencies=[can_configure],
+)
+def bulk_delete_subjects(db: DbSession, company_id: CurrentCompany, data: BulkIds):
+    return curriculum.bulk_delete_subjects(db, data.ids, company_id=company_id)
+
+
+@router.get(
+    "/subjects/{subject_id}", response_model=SubjectResponse, dependencies=[can_read]
+)
+def get_subject(db: DbSession, company_id: CurrentCompany, subject_id: UUID):
+    return curriculum.get_subject(db, subject_id, company_id=company_id)
+
+
+@router.patch(
+    "/subjects/{subject_id}",
+    response_model=SubjectResponse,
+    dependencies=[can_configure],
+)
+def update_subject(
+    db: DbSession, company_id: CurrentCompany, subject_id: UUID, data: SubjectUpdate
+):
+    return curriculum.update_subject(db, subject_id, data, company_id=company_id)
+
+
+@router.delete(
+    "/subjects/{subject_id}", status_code=NO_CONTENT, dependencies=[can_configure]
+)
+def delete_subject(db: DbSession, company_id: CurrentCompany, subject_id: UUID):
+    curriculum.delete_subject(db, subject_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+# ── Programmes ────────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/programmes", response_model=list[ProgrammeResponse], dependencies=[can_read]
+)
+def list_programmes(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+):
+    return curriculum.list_programmes(db, company_id=company_id, q=q)
+
+
+@router.post(
+    "/programmes",
+    response_model=ProgrammeResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_configure],
+)
+def create_programme(db: DbSession, company_id: CurrentCompany, data: ProgrammeCreate):
+    return curriculum.create_programme(db, data, company_id=company_id)
+
+
+@router.get(
+    "/programmes/{programme_id}",
+    response_model=ProgrammeResponse,
+    dependencies=[can_read],
+)
+def get_programme(db: DbSession, company_id: CurrentCompany, programme_id: UUID):
+    return curriculum.get_programme(db, programme_id, company_id=company_id)
+
+
+@router.patch(
+    "/programmes/{programme_id}",
+    response_model=ProgrammeResponse,
+    dependencies=[can_configure],
+)
+def update_programme(
+    db: DbSession, company_id: CurrentCompany, programme_id: UUID, data: ProgrammeUpdate
+):
+    return curriculum.update_programme(db, programme_id, data, company_id=company_id)
+
+
+@router.delete(
+    "/programmes/{programme_id}", status_code=NO_CONTENT, dependencies=[can_configure]
+)
+def delete_programme(db: DbSession, company_id: CurrentCompany, programme_id: UUID):
+    curriculum.delete_programme(db, programme_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+# ── Teachers ──────────────────────────────────────────────────────────────────
+
+
+@router.get("/teachers", response_model=Page[TeacherResponse], dependencies=[can_read])
+def list_teachers(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    is_active: bool | None = None,
+    sort: str | None = None,
+):
+    query = teacher_services.teachers_query(
+        db, company_id=company_id, q=q, is_active=is_active, sort=sort
+    )
+    return paginate_query(
+        db,
+        query,
+        transformer=lambda rows: teacher_services.decorate(db, company_id, rows),
+    )
+
+
+@router.get("/teachers/options", response_model=list[Ref], dependencies=[can_read])
+def teacher_options(db: DbSession, company_id: CurrentCompany):
+    return teacher_services.teacher_options(db, company_id=company_id)
+
+
+@router.get(
+    "/teachers/employee-options",
+    response_model=list[EmployeeOption],
+    dependencies=[can_configure],
+)
+def employee_options(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    limit: int = Query(20, ge=1, le=100),
+):
+    return teacher_services.employee_options(
+        db, company_id=company_id, q=q, limit=limit
+    )
+
+
+@router.post(
+    "/teachers",
+    response_model=TeacherResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_configure],
+)
+def create_teacher(db: DbSession, company_id: CurrentCompany, data: TeacherCreate):
+    return teacher_services.create_teacher(db, data, company_id=company_id)
+
+
+@router.post(
+    "/teachers/bulk-delete",
+    response_model=BulkDeleteResult,
+    dependencies=[can_configure],
+)
+def bulk_delete_teachers(db: DbSession, company_id: CurrentCompany, data: BulkIds):
+    return teacher_services.bulk_delete_teachers(db, data.ids, company_id=company_id)
+
+
+@router.get(
+    "/teachers/{teacher_id}", response_model=TeacherResponse, dependencies=[can_read]
+)
+def get_teacher(db: DbSession, company_id: CurrentCompany, teacher_id: UUID):
+    return teacher_services.get_teacher(db, teacher_id, company_id=company_id)
+
+
+@router.patch(
+    "/teachers/{teacher_id}",
+    response_model=TeacherResponse,
+    dependencies=[can_configure],
+)
+def update_teacher(
+    db: DbSession, company_id: CurrentCompany, teacher_id: UUID, data: TeacherUpdate
+):
+    return teacher_services.update_teacher(db, teacher_id, data, company_id=company_id)
+
+
+@router.delete(
+    "/teachers/{teacher_id}", status_code=NO_CONTENT, dependencies=[can_configure]
+)
+def delete_teacher(db: DbSession, company_id: CurrentCompany, teacher_id: UUID):
+    teacher_services.delete_teacher(db, teacher_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+# ── Students ──────────────────────────────────────────────────────────────────
+
+
+@router.get("/students", response_model=Page[StudentListItem], dependencies=[can_read])
+def list_students(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    status: StudentStatus | None = None,
+    gender: Literal["male", "female"] | None = None,
+    class_id: UUID | None = None,
+    grade_level_id: UUID | None = None,
+    without_class: bool = False,
+    sort: str | None = None,
+):
+    query = student_services.students_query(
+        db,
+        company_id=company_id,
+        q=q,
+        status=status,
+        gender=gender,
+        class_id=class_id,
+        grade_level_id=grade_level_id,
+        without_class=without_class,
+        sort=sort,
+    )
+    return paginate_query(
+        db,
+        query,
+        transformer=lambda rows: student_services.decorate(db, company_id, rows),
+    )
+
+
+@router.get(
+    "/students/options", response_model=list[StudentOption], dependencies=[can_read]
+)
+def student_options(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    not_in_year_id: UUID | None = None,
+    limit: int = Query(20, ge=1, le=100),
+):
+    return student_services.student_options(
+        db, company_id=company_id, q=q, limit=limit, not_in_year_id=not_in_year_id
+    )
+
+
+@router.get("/students/import/template", dependencies=[can_create])
+def student_import_template():
+    return Response(
+        content=bulk_import.template_workbook(),
+        media_type=XLSX_MIME,
+        headers={
+            "Content-Disposition": 'attachment; filename="student-import-template.xlsx"'
+        },
+    )
+
+
+@router.post(
+    "/students/import/check",
+    response_model=bulk_import.ImportOutcome,
+    dependencies=[can_create],
+)
+async def check_student_import(
+    db: DbSession, company_id: CurrentCompany, file: UploadFile = File(...)
+):
+    return await bulk_import.check_file(db, file, company_id=company_id)
+
+
+@router.post(
+    "/students/import",
+    response_model=bulk_import.ImportOutcome,
+    dependencies=[can_create],
+)
+async def import_students(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    file: UploadFile = File(...),
+):
+    return await bulk_import.import_file(
+        db, file, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.post(
+    "/students/bulk-delete", response_model=BulkDeleteResult, dependencies=[can_delete]
+)
+def bulk_delete_students(db: DbSession, company_id: CurrentCompany, data: BulkIds):
+    return student_services.bulk_delete_students(db, data.ids, company_id=company_id)
+
+
+@router.post(
+    "/students",
+    response_model=StudentResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_create],
+)
+def create_student(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    data: StudentCreate,
+):
+    return student_services.create_student(
+        db, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.get(
+    "/students/{student_id}", response_model=StudentResponse, dependencies=[can_read]
+)
+def get_student(db: DbSession, company_id: CurrentCompany, student_id: UUID):
+    return student_services.get_student(db, student_id, company_id=company_id)
+
+
+@router.patch(
+    "/students/{student_id}", response_model=StudentResponse, dependencies=[can_update]
+)
+def update_student(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    student_id: UUID,
+    data: StudentUpdate,
+):
+    return student_services.update_student(
+        db, student_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.delete(
+    "/students/{student_id}", status_code=NO_CONTENT, dependencies=[can_delete]
+)
+def delete_student(db: DbSession, company_id: CurrentCompany, student_id: UUID):
+    student_services.delete_student(db, student_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+# ── Guardians ─────────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/guardians", response_model=Page[GuardianListItem], dependencies=[can_read]
+)
+def list_guardians(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    sort: str | None = None,
+):
+    query = guardian_services.guardians_query(db, company_id=company_id, q=q, sort=sort)
+    return paginate_query(
+        db,
+        query,
+        transformer=lambda rows: guardian_services.decorate_guardians(db, rows),
+    )
+
+
+@router.post(
+    "/students/{student_id}/guardians",
+    response_model=list[GuardianSummary],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_update],
+)
+def add_guardian(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    student_id: UUID,
+    data: GuardianLinkCreate,
+):
+    return guardian_services.add_guardian(
+        db, student_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.patch(
+    "/students/{student_id}/guardians/{link_id}",
+    response_model=list[GuardianSummary],
+    dependencies=[can_update],
+)
+def update_guardian(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    student_id: UUID,
+    link_id: UUID,
+    data: GuardianLinkUpdate,
+):
+    return guardian_services.update_guardian(
+        db,
+        student_id,
+        link_id,
+        data,
+        company_id=company_id,
+        actor_id=current_user.get_uuid(),
+    )
+
+
+@router.delete(
+    "/students/{student_id}/guardians/{link_id}",
+    response_model=list[GuardianSummary],
+    dependencies=[can_update],
+)
+def remove_guardian(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    student_id: UUID,
+    link_id: UUID,
+):
+    return guardian_services.remove_guardian(
+        db, student_id, link_id, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+# ── Classes ───────────────────────────────────────────────────────────────────
+
+
+@router.get("/classes", response_model=Page[ClassListItem], dependencies=[can_read])
+def list_classes(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    academic_year_id: UUID | None = None,
+    grade_level_id: UUID | None = None,
+    programme_id: UUID | None = None,
+    class_teacher_id: UUID | None = None,
+    sort: str | None = None,
+):
+    query = class_services.classes_query(
+        db,
+        company_id=company_id,
+        q=q,
+        academic_year_id=academic_year_id,
+        grade_level_id=grade_level_id,
+        programme_id=programme_id,
+        class_teacher_id=class_teacher_id,
+        sort=sort,
+    )
+    return paginate_query(
+        db, query, transformer=lambda rows: class_services.decorate(db, rows)
+    )
+
+
+@router.get(
+    "/classes/options", response_model=list[ClassOption], dependencies=[can_read]
+)
+def class_options(
+    db: DbSession,
+    company_id: CurrentCompany,
+    academic_year_id: UUID | None = None,
+    q: str | None = Query(None, max_length=200),
+    limit: int = Query(50, ge=1, le=200),
+):
+    return class_services.class_options(
+        db, company_id=company_id, academic_year_id=academic_year_id, q=q, limit=limit
+    )
+
+
+@router.post(
+    "/classes",
+    response_model=ClassResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_create],
+)
+def create_class(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    data: ClassCreate,
+):
+    return class_services.create_class(
+        db, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.post(
+    "/classes/bulk-delete", response_model=BulkDeleteResult, dependencies=[can_delete]
+)
+def bulk_delete_classes(db: DbSession, company_id: CurrentCompany, data: BulkIds):
+    return class_services.bulk_delete_classes(db, data.ids, company_id=company_id)
+
+
+@router.get(
+    "/classes/{class_id}", response_model=ClassResponse, dependencies=[can_read]
+)
+def get_class(db: DbSession, company_id: CurrentCompany, class_id: UUID):
+    return class_services.get_class(db, class_id, company_id=company_id)
+
+
+@router.patch(
+    "/classes/{class_id}", response_model=ClassResponse, dependencies=[can_update]
+)
+def update_class(
+    db: DbSession, company_id: CurrentCompany, class_id: UUID, data: ClassUpdate
+):
+    return class_services.update_class(db, class_id, data, company_id=company_id)
+
+
+@router.delete("/classes/{class_id}", status_code=NO_CONTENT, dependencies=[can_delete])
+def delete_class(db: DbSession, company_id: CurrentCompany, class_id: UUID):
+    class_services.delete_class(db, class_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+@router.put(
+    "/classes/{class_id}/subjects",
+    response_model=ClassResponse,
+    dependencies=[can_update],
+)
+def set_class_subjects(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    class_id: UUID,
+    rows: list[ClassSubjectIn],
+):
+    return class_services.set_class_subjects(
+        db, class_id, rows, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.get(
+    "/classes/{class_id}/students",
+    response_model=list[ClassStudentItem],
+    dependencies=[can_read],
+)
+def class_students(
+    db: DbSession,
+    company_id: CurrentCompany,
+    class_id: UUID,
+    include_past: bool = False,
+):
+    return enrollment_services.class_students(
+        db, class_id, company_id=company_id, include_past=include_past
+    )
+
+
+@router.post(
+    "/classes/{class_id}/enrollments",
+    response_model=EnrollmentResult,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_create],
+)
+def enroll_students(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    class_id: UUID,
+    data: EnrollmentCreate,
+):
+    return enrollment_services.enroll_students(
+        db, class_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.post(
+    "/classes/{class_id}/promote",
+    response_model=PromotionResult,
+    dependencies=[can_update],
+)
+def promote_class(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    class_id: UUID,
+    data: ClassPromotion,
+):
+    return enrollment_services.promote(
+        db, class_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+# ── Enrollments ───────────────────────────────────────────────────────────────
+
+
+@router.post(
+    "/enrollments/{enrollment_id}/end",
+    status_code=NO_CONTENT,
+    dependencies=[can_update],
+)
+def end_enrollment(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    enrollment_id: UUID,
+    data: EnrollmentEnd,
+):
+    enrollment_services.end_enrollment(
+        db, enrollment_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+    return Response(status_code=NO_CONTENT)
+
+
+@router.post(
+    "/enrollments/{enrollment_id}/move",
+    status_code=NO_CONTENT,
+    dependencies=[can_update],
+)
+def move_enrollment(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    enrollment_id: UUID,
+    data: EnrollmentMove,
+):
+    enrollment_services.move_enrollment(
+        db, enrollment_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+    return Response(status_code=NO_CONTENT)
+
+
+@router.delete(
+    "/enrollments/{enrollment_id}", status_code=NO_CONTENT, dependencies=[can_delete]
+)
+def delete_enrollment(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    enrollment_id: UUID,
+):
+    enrollment_services.delete_enrollment(
+        db, enrollment_id, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+    return Response(status_code=NO_CONTENT)

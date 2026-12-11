@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Kamilora API · ReDoc</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:      #0a0e1a;
+      --surface: #111827;
+      --border:  #1f2d45;
+      --text:    #e2e8f0;
+      --muted:   #64748b;
+    }
+    html, body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; height: 100%; }
+
+    /* ── Nav ── */
+    .kamilora-nav {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(17,24,39,.85);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: .75rem 1.75rem; gap: 1rem;
+    }
+    .kamilora-nav-brand { display: flex; align-items: center; gap: .7rem; text-decoration: none; }
+    .kamilora-nav-logo {
+      font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em;
+      background: linear-gradient(135deg, #a5b4fc, #22d3ee);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .kamilora-nav-pill {
+      font-size: .65rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+      background: rgba(99,102,241,.18); border: 1px solid rgba(99,102,241,.35); color: #a5b4fc;
+      padding: .2rem .55rem; border-radius: 999px;
+    }
+    .kamilora-nav-links { display: flex; align-items: center; gap: .5rem; }
+    .kamilora-nav-link {
+      font-size: .8rem; font-weight: 500; color: var(--muted);
+      text-decoration: none; padding: .35rem .75rem; border-radius: 8px;
+      border: 1px solid transparent;
+      transition: color .15s, border-color .15s, background .15s;
+    }
+    .kamilora-nav-link:hover { color: var(--text); border-color: var(--border); background: rgba(255,255,255,.04); }
+    .kamilora-nav-link.active { color: #a5b4fc; border-color: rgba(99,102,241,.4); background: rgba(99,102,241,.1); }
+
+    /* ── ReDoc container fills remaining height ── */
+    #redoc-container { height: calc(100vh - 49px); }
+
+    /* Scrollbar */
+    * { scrollbar-width: thin; scrollbar-color: #1f2d45 transparent; }
+    *::-webkit-scrollbar { width: 6px; }
+    *::-webkit-scrollbar-track { background: transparent; }
+    *::-webkit-scrollbar-thumb { background: #1f2d45; border-radius: 99px; }
+  </style>
+</head>
+<body>
+
+  <nav class="kamilora-nav">
+    <a class="kamilora-nav-brand" href="/">
+      <span class="kamilora-nav-logo">Kamilora</span>
+      <span class="kamilora-nav-pill">Backend API</span>
+    </a>
+    <div class="kamilora-nav-links">
+      <a class="kamilora-nav-link" href="/docs">Swagger UI</a>
+      <a class="kamilora-nav-link active" href="/redoc">ReDoc</a>
+      <a class="kamilora-nav-link" href="/openapi.json">OpenAPI JSON</a>
+      <a class="kamilora-nav-link" href="/health">Health</a>
+    </div>
+  </nav>
+
+  <div id="redoc-container"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/redoc/bundles/redoc.standalone.js"></script>
+  <script>
+    Redoc.init("/openapi.json", {
+      scrollYOffset: 49,           /* height of sticky nav */
+      hideDownloadButton: false,
+      expandResponses: "200,201",
+      jsonSampleExpandLevel: 2,
+      theme: {
+        spacing: { unit: 5, sectionVertical: 20 },
+        breakpoints: { small: "50rem", medium: "75rem", large: "105rem" },
+        colors: {
+          primary:    { main: "#818cf8" },
+          success:    { main: "#10b981" },
+          warning:    { main: "#f59e0b" },
+          error:      { main: "#f87171" },
+          text:       { primary: "#e2e8f0", secondary: "#64748b" },
+          border:     { dark: "#1f2d45", light: "#162032" },
+          responses: {
+            success:  { color: "#10b981", backgroundColor: "rgba(16,185,129,.08)" },
+            error:    { color: "#f87171", backgroundColor: "rgba(248,113,113,.08)" },
+            redirect: { color: "#fbbf24", backgroundColor: "rgba(251,191,36,.08)"  },
+            info:     { color: "#60a5fa", backgroundColor: "rgba(96,165,250,.08)"  },
+          },
+          http: {
+            get:    "#10b981",
+            post:   "#6366f1",
+            put:    "#d97706",
+            delete: "#dc2626",
+            patch:  "#0891b2",
+          },
+        },
+        schema: {
+          nestedBackground: "#0d1526",
+          linesColor:       "#1f2d45",
+          typeNameColor:    "#22d3ee",
+          typeTitleColor:   "#a5b4fc",
+          requireLabelColor:"#f87171",
+        },
+        sidebar: {
+          width:           "270px",
+          backgroundColor: "#0d1423",
+          textColor:       "#94a3b8",
+          activeTextColor: "#a5b4fc",
+          groupItems:  { activeBackgroundColor: "rgba(99,102,241,.12)", activeTextColor: "#a5b4fc" },
+          level1Items: { activeBackgroundColor: "rgba(99,102,241,.08)", activeTextColor: "#a5b4fc" },
+          arrow:       { size: "1.1em", color: "#475569" },
+        },
+        rightPanel: {
+          backgroundColor: "#0d1526",
+          textColor:       "#94a3b8",
+          width:           "38%",
+        },
+        typography: {
+          fontSize:         "15px",
+          lineHeight:       "1.6",
+          fontFamily:       "'Segoe UI', system-ui, sans-serif",
+          headings:         { fontFamily: "'Segoe UI', system-ui, sans-serif", fontWeight: "700" },
+          code:             { fontSize: "13px", fontFamily: "'Fira Code','Cascadia Code',monospace", color: "#22d3ee", backgroundColor: "#0d1526", wrap: true },
+          links:            { color: "#818cf8", visited: "#a78bfa", hover: "#a5b4fc" },
+        },
+      },
+    }, document.getElementById("redoc-container"));
+  </script>
+</body>
+</html>

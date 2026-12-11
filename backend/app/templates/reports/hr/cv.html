@@ -1,0 +1,75 @@
+{% extends "employee_base.html" %}
+
+{% block content %}
+{% if professional_summary %}
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">Professional Summary</div>
+{% for para in professional_summary.split("\n") %}
+{% if para %}
+<p style="margin-bottom:6pt;">{{ para }}</p>
+{% endif %}
+{% endfor %}
+<div style="height:4pt;"></div>
+{% endif %}
+
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">Professional Experience</div>
+{% if cv.experience %}
+{% for exp in cv.experience %}
+<p style="margin-bottom:2pt;">
+  <b>
+    {%- set head_bits = [exp.job_position, exp.company_name] | select | list -%}
+    {{ head_bits | join(", ") if head_bits else "—" }}
+  </b>
+  {%- set sub_bits = [exp.location, ([exp.date_from, exp.date_to] | select | list) | join(" – ")] | select | list -%}
+  {% if sub_bits %} — {{ sub_bits | join(" · ") }}{% endif %}
+</p>
+{% for role in exp.roles %}
+{% if role.name %}
+<p style="margin:0 0 2pt 14pt;">• {{ role.name }}</p>
+{% endif %}
+{% endfor %}
+<div style="height:6pt;"></div>
+{% endfor %}
+{% else %}
+<p>—</p>
+{% endif %}
+<div style="height:4pt;"></div>
+
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">Education</div>
+{% if cv.education %}
+{% for ed in cv.education %}
+{% set bits = [ed.certificate, ed.institution, ed.year] | select | list %}
+<p>{{ bits | join(", ") if bits else "—" }}</p>
+{% endfor %}
+{% else %}
+<p>—</p>
+{% endif %}
+<div style="height:10pt;"></div>
+
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">Professional Organisations</div>
+{% set orgs = cv.professional_orgs | map(attribute="name") | select | list %}
+{% if orgs %}
+{% for o in orgs %}<p>• {{ o }}</p>{% endfor %}
+{% else %}
+<p>—</p>
+{% endif %}
+<div style="height:10pt;"></div>
+
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">Publications / Presentations</div>
+{% set pubs = cv.publications | map(attribute="name") | select | list %}
+{% if pubs %}
+{% for p in pubs %}<p>• {{ p }}</p>{% endfor %}
+{% else %}
+<p>—</p>
+{% endif %}
+<div style="height:10pt;"></div>
+
+<div class="section-header" style="padding:4pt 6pt; margin-bottom:8pt;">External Courses / Meetings Attended</div>
+{% set courses = cv.courses | map(attribute="name") | select | list %}
+{% if courses %}
+{% for c in courses %}<p>• {{ c }}</p>{% endfor %}
+{% else %}
+<p>—</p>
+{% endif %}
+
+{% include "hr/_signatures.html" %}
+{% endblock %}

@@ -1,0 +1,40 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "--cov=app --cov-report=term-missing"
+pythonpath = ["app"]
+
+[tool.pyright]
+# Scope only — no rule changes: `make typecheck-backend` reports the same
+# classes of findings it always has, minus generated migrations and caches.
+# The repo-wide error count predates pyright being pinned here (mostly
+# SQLAlchemy Column[...] vs plain-type noise); burning it down is its own
+# effort, tracked separately from making the tool itself reproducible.
+include = ["app", "tests"]
+exclude = [
+    "app/alembic/versions",
+    "**/__pycache__",
+    "**/.venv",
+    "**/node_modules",
+]
+pythonVersion = "3.11"
+# app/ is on PYTHONPATH in the containers (imports are `core.*`, `api.*`),
+# so pyright must resolve them from the same root.
+extraPaths = ["app"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+# `extend-exclude` ADDS to Ruff's built-in default excludes (.venv, .git,
+# node_modules, etc.); a plain `exclude` key REPLACES them, which let a
+# stray .venv/ get walked and produce tens of thousands of findings from
+# third-party packages.
+extend-exclude = ["app/alembic/versions/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "core", "api"]
