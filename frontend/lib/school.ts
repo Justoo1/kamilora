@@ -73,6 +73,9 @@ export const MAX_LEN = {
   motto: 200,
   region: 100,
   search: 200,
+  periodName: 64,
+  closureName: 120,
+  closureNote: 255,
 } as const;
 
 /** Tell an open Chatter panel to reload after a save (CB-25). */
@@ -674,6 +677,8 @@ export interface SchoolProfile {
   region: string | null;
   district: string | null;
   established_year: number | null;
+  /** The weekdays the school teaches, 0 = Monday … 6 = Sunday. */
+  school_days: number[];
 }
 
 export const fetchSchoolProfile = () => apiClient.get<SchoolProfile>(`${BASE}/profile`);
@@ -690,6 +695,284 @@ export interface SchoolDashboard {
   teacher_count: number;
   by_gender: { male: number; female: number; unspecified: number };
   by_grade_level: { id: string; name: string; classes: number; students: number }[];
+  /** The school is closed today. */
+  closed_today: ClosureBrief | null;
+  /** The next closures that start after today, soonest first. */
+  upcoming_closures: ClosureBrief[];
 }
 
 export const fetchSchoolDashboard = () => apiClient.get<SchoolDashboard>(`${BASE}/dashboard`);
+
+// ── Closures ──────────────────────────────────────────────────────────────────
+
+/** A day or days the whole school is shut; both ends count. */
+export interface ClosureBrief {
+  id: string;
+  name: string;
+  /** "YYYY-MM-DD" */
+  start_date: string;
+  end_date: string;
+}
+
+export type ClosureState = "upcoming" | "current" | "past";
+export const CLOSURE_STATE_LABELS: Record<ClosureState, string> = {
+  upcoming: "Upcoming",
+  current: "Closed now",
+  past: "Past",
+};
+
+export type ClosureWhen = "upcoming" | "past" | "all";
+export const CLOSURE_WHEN_LABELS: Record<ClosureWhen, string> = {
+  upcoming: "Upcoming and current",
+  past: "Past",
+  all: "All closures",
+};
+
+export interface Closure extends ClosureBrief {
+  note: string | null;
+  /** Calendar days closed, both ends counted. */
+  days: number;
+  state: ClosureState;
+}
+
+export interface ClosureInput {
+  name: string;
+  start_date: string;
+  end_date: string;
+  note: string | null;
+}
+
+export interface ClosureListParams {
+  q?: string;
+  when?: ClosureWhen;
+  date_from?: string;
+  date_to?: string;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export const fetchClosures = (p: ClosureListParams) =>
+  apiClient.get<Page<Closure>>(`${BASE}/closures${qs(p)}`);
+export const fetchClosure = (id: string) => apiClient.get<Closure>(`${BASE}/closures/${id}`);
+export const createClosure = (body: ClosureInput) =>
+  apiClient.post<Closure>(`${BASE}/closures`, body);
+export const updateClosure = (id: string, body: Partial<ClosureInput>) =>
+  apiClient.patch<Closure>(`${BASE}/closures/${id}`, body);
+export const deleteClosure = (id: string) => apiClient.delete<void>(`${BASE}/closures/${id}`);
+export const bulkDeleteClosures = (ids: string[]) =>
+  apiClient.post<BulkDeleteResult>(`${BASE}/closures/bulk-delete`, { ids });
+
+/**
+ * "Easter break 3 Apr – 10 Apr 2027" style text for a closure's days, through
+ * the company date format: one date for a one-day closure.
+ */
+export function closureSpan(c: ClosureBrief, formatDate: (iso: string) => string): string {
+  return c.start_date === c.end_date
+    ? formatDate(c.start_date)
+    : `${formatDate(c.start_date)} – ${formatDate(c.end_date)}`;
+}
+
+// ── Periods and timetable ─────────────────────────────────────────────────────
+
+/** Weekday names by index, 0 = Monday … 6 = Sunday (the API's numbering). */
+export const WEEKDAY_LABELS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+
+/** "08:00:00" → "08:00": what a time input holds and what the grid shows. */
+export const hm = (t: string) => t.slice(0, 5);
+
+export interface Period {
+  id: string;
+  name: string;
+  sequence: number;
+  /** "HH:MM:SS" */
+  start_time: string;
+  end_time: string;
+  is_break: boolean;
+  is_active: boolean;
+  /** Lessons placed in this period, in every term. */
+  lesson_count: number;
+}
+
+export interface PeriodInput {
+  name: string;
+  sequence: number;
+  start_time: string;
+  end_time: string;
+  is_break: boolean;
+  is_active: boolean;
+}
+
+export const fetchPeriods = () => apiClient.get<Period[]>(`${BASE}/periods`);
+export const createPeriod = (body: PeriodInput) => apiClient.post<Period>(`${BASE}/periods`, body);
+export const updatePeriod = (id: string, body: Partial<PeriodInput>) =>
+  apiClient.patch<Period>(`${BASE}/periods/${id}`, body);
+export const deletePeriod = (id: string) => apiClient.delete<void>(`${BASE}/periods/${id}`);
+
+export interface TimetableTerm {
+  id: string;
+  name: string;
+  academic_year_id: string;
+  academic_year: string;
+  start_date: string;
+  end_date: string;
+}
+
+export interface TimetableSlot {
+  id: string;
+  class_id: string;
+  class_name: string;
+  term_id: string;
+  weekday: number;
+  weekday_label: string;
+  period_id: string;
+  period_name: string;
+  period_sequence: number;
+  start_time: string;
+  end_time: string;
+  class_subject_id: string;
+  subject_id: string;
+  subject_name: string;
+  subject_code: string;
+  teacher_id: string | null;
+  teacher_name: string | null;
+  room: string | null;
+}
+
+export interface PeriodsPlaced {
+  class_subject_id: string;
+  subject: Ref;
+  subject_code: string;
+  teacher: Ref | null;
+  periods_per_week: number | null;
+  placed: number;
+}
+
+export interface Timetable {
+  term: TimetableTerm;
+  /** The class, teacher or room the view is of ("" for "mine" when not a teacher). */
+  title: string;
+  /** The grid's columns, 0 = Monday. */
+  school_days: number[];
+  slots: TimetableSlot[];
+  /** Class view only. */
+  summary: PeriodsPlaced[];
+  calendar_published: boolean;
+  /** The term's lessons changed after its last publish to Calendar. */
+  calendar_needs_publish: boolean;
+  /** When the term was last published to Calendar; null if never. */
+  calendar_published_at: string | null;
+  /** The teacher the view is of: the teacher view, or "mine" for a teacher. */
+  teacher_id: string | null;
+  /** Closures in the term, first first: no lessons on those days. */
+  closures: ClosureBrief[];
+}
+
+export type TimetableView = "class" | "teacher" | "room";
+export const TIMETABLE_VIEW_LABELS: Record<TimetableView, string> = {
+  class: "Class",
+  teacher: "Teacher",
+  room: "Room",
+};
+
+/** Exactly one of class, teacher or room. */
+export interface TimetableParams {
+  term_id: string;
+  class_id?: string;
+  teacher_id?: string;
+  room?: string;
+}
+
+/** Rooms named on classes and lessons (a term's, or every year's), spelled
+ *  as first stored, case and spacing folded together. */
+export const fetchRoomOptions = (p: { term_id?: string; q?: string; limit?: number }) =>
+  apiClient.get<string[]>(`${BASE}/rooms/options${qs(p)}`);
+
+export const fetchTimetable = (p: TimetableParams) =>
+  apiClient.get<Timetable>(`${BASE}/timetable${qs(p)}`);
+/** The signed-in teacher's own lessons; the current term when none is given. */
+export const fetchMyTimetable = (termId?: string) =>
+  apiClient.get<Timetable>(`${BASE}/timetable/mine${qs({ term_id: termId })}`);
+
+/**
+ * One lesson of a class's grid. Leave `teacher_id` out for the class subject's
+ * teacher and `room` out for the class's room; `null` means none.
+ */
+export interface TimetableSlotInput {
+  weekday: number;
+  period_id: string;
+  class_subject_id: string;
+  teacher_id?: string | null;
+  room?: string | null;
+}
+
+export const saveClassTimetable = (classId: string, termId: string, rows: TimetableSlotInput[]) =>
+  apiClient.put<Timetable>(`${BASE}/classes/${classId}/timetable${qs({ term_id: termId })}`, rows);
+
+export interface TimetableCopyItem {
+  class_id: string;
+  class_name: string;
+  lessons: number;
+  reason: string | null;
+}
+
+export interface TimetableCopyResult {
+  copied: TimetableCopyItem[];
+  skipped: TimetableCopyItem[];
+}
+
+export const copyTimetable = (
+  termId: string,
+  body: { source_term_id: string; class_ids?: string[] | null },
+) => apiClient.post<TimetableCopyResult>(`${BASE}/terms/${termId}/timetable/copy`, body);
+
+export interface PublishSkipped {
+  slot_id: string;
+  class_name: string;
+  weekday_label: string;
+  period_name: string;
+  subject_name: string;
+  teacher_name: string | null;
+  reason: string;
+}
+
+export interface TimetablePublishResult {
+  term: Ref;
+  lessons_published: number;
+  events_created: number;
+  teachers: number;
+  events_removed: number;
+  skipped: PublishSkipped[];
+}
+
+export const publishTimetable = (termId: string) =>
+  apiClient.post<TimetablePublishResult>(`${BASE}/terms/${termId}/timetable/publish`, {});
+
+/** Terms of every year as picker options, newest year first, the current one marked. */
+export function termOptions(years: AcademicYear[]): { value: string; label: string }[] {
+  return years.flatMap((y) =>
+    y.terms.map((t) => ({
+      value: t.id,
+      label: `${t.name} · ${y.name}${t.is_current ? " (current)" : ""}`,
+    })),
+  );
+}
+
+/** The term to open on: the current one, else the current year's first, else any. */
+export function defaultTermId(years: AcademicYear[]): string {
+  const all = years.flatMap((y) => y.terms);
+  return (
+    all.find((t) => t.is_current)?.id ??
+    years.find((y) => y.is_current)?.terms[0]?.id ??
+    all[0]?.id ??
+    ""
+  );
+}

@@ -6,12 +6,15 @@
  * Tiles copy `environmental/components/StatCard.tsx` (every dashboard here
  * keeps its own; there is no shared KPI component). Loading shows a
  * number-sized bar, never "—", and an empty school shows zeros (CB-30).
+ * A teacher also sees today's lessons from their own timetable. A school
+ * closure today says so, and the next few closures are listed.
  */
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   CalendarDays,
+  CalendarOff,
   GraduationCap,
   School,
   UserCheck,
@@ -22,9 +25,18 @@ import {
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { PermissionGate } from "@/components/shared/PermissionGate";
 import { ListTable, PageHeader, Td, Th, Tr } from "@/components/erp";
+import { useSettings } from "@/context/settings-context";
 import { formErrorFrom } from "@/lib/api-errors";
+import { todayIsoInZone } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
-import { fetchSchoolDashboard } from "@/lib/school";
+import {
+  WEEKDAY_LABELS,
+  closureSpan,
+  fetchMyTimetable,
+  fetchSchoolDashboard,
+  hm,
+  type ClosureBrief,
+} from "@/lib/school";
 import { cn } from "@/lib/utils";
 
 type Tone = "neutral" | "good" | "warn";
@@ -92,7 +104,72 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/**
+ * Today's lessons for a signed-in teacher. Not a teacher, or no current term:
+ * nothing is shown, since there is nothing of theirs to show. On a school
+ * closure there are no lessons, whatever the grid says.
+ */
+function MyDayCard({ closedToday }: { closedToday: ClosureBrief | null }) {
+  const { settings } = useSettings();
+  const { data } = useQuery({
+    queryKey: queryKeys.school.timetable.mine(""),
+    queryFn: () => fetchMyTimetable(),
+    retry: false,
+  });
+  if (!data || !data.title) return null;
+
+  // Monday = 0, as the API counts.
+  const today = (new Date(`${todayIsoInZone(settings.timezone)}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const lessons = closedToday
+    ? []
+    : data.slots
+        .filter((s) => s.weekday === today)
+        .sort((a, b) => a.period_sequence - b.period_sequence);
+  const teacherId = data.teacher_id;
+
+  return (
+    <Section title={`My timetable today · ${WEEKDAY_LABELS[today]}`}>
+      <ul className="divide-y divide-border text-sm">
+        {lessons.map((s) => (
+          <li key={s.id} className="flex items-center gap-4 px-5 py-2.5">
+            <span className="w-24 shrink-0 tabular-nums text-muted-foreground">
+              {hm(s.start_time)}–{hm(s.end_time)}
+            </span>
+            <span className="min-w-0 flex-1 truncate" title={`${s.subject_name} · ${s.class_name}`}>
+              <span className="font-medium">{s.subject_name}</span>
+              <span className="text-muted-foreground"> · {s.class_name}</span>
+            </span>
+            {s.room && (
+              <span className="shrink-0 truncate text-muted-foreground" title={s.room}>{s.room}</span>
+            )}
+          </li>
+        ))}
+        {lessons.length === 0 && (
+          <li className="px-5 py-4 text-center text-muted-foreground">
+            {closedToday
+              ? `No school today: ${closedToday.name}.`
+              : data.school_days.includes(today)
+                ? "No lessons today: 0 periods."
+                : "No school today."}
+          </li>
+        )}
+      </ul>
+      {teacherId && (
+        <div className="border-t border-border px-5 py-2.5 text-sm">
+          <Link
+            href={`/school/timetable?term_id=${data.term.id}&view=teacher&teacher_id=${teacherId}`}
+            className="text-primary underline-offset-2 hover:underline"
+          >
+            My week in {data.term.name}
+          </Link>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function DashboardInner() {
+  const { formatDate } = useSettings();
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.school.dashboard(),
     queryFn: fetchSchoolDashboard,
@@ -101,6 +178,8 @@ function DashboardInner() {
   const zero = (n: number | undefined) => n ?? 0;
   const gender = data?.by_gender ?? { male: 0, female: 0, unspecified: 0 };
   const grades = data?.by_grade_level ?? [];
+  const closedToday = data?.closed_today ?? null;
+  const upcoming = data?.upcoming_closures ?? [];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -152,6 +231,21 @@ function DashboardInner() {
           )}
         </div>
 
+        {closedToday && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-800 dark:text-amber-300"
+          >
+            <CalendarOff className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0">
+              School closed today: <span className="font-medium">{closedToday.name}</span>
+              {closedToday.end_date !== closedToday.start_date &&
+                ` (until ${formatDate(closedToday.end_date)})`}
+              .
+            </span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <StatTile
             label="Active students"
@@ -192,6 +286,32 @@ function DashboardInner() {
             loading={loading}
           />
         </div>
+
+        <MyDayCard closedToday={closedToday} />
+
+        {!loading && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <CalendarOff className="size-4 text-muted-foreground" aria-hidden="true" />
+            <span className="text-muted-foreground">Next closures:</span>
+            {upcoming.length === 0 ? (
+              <span className="text-muted-foreground">none planned.</span>
+            ) : (
+              upcoming.map((c, i) => (
+                <span key={c.id} className="min-w-0">
+                  {i > 0 && <span className="text-muted-foreground">· </span>}
+                  <span className="font-medium">{c.name}</span>{" "}
+                  <span className="text-muted-foreground">{closureSpan(c, formatDate)}</span>
+                </span>
+              ))
+            )}
+            <Link
+              href="/school/config/closures"
+              className="text-primary underline-offset-2 hover:underline"
+            >
+              All closures
+            </Link>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Section title="Active students by gender">

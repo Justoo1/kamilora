@@ -30,6 +30,11 @@ Field-by-field origin (EduTrac table → here), and what was merged:
   per student per class, with the outcome (promoted, repeated, …) and dates.
 - ``schools`` → ``Company`` plus ``SchSettings`` for what a company has no
   column for (school type, motto, school code, region, district).
+- ``periods`` / ``timetables`` → ``SchPeriod`` (the school day's bell times)
+  and ``SchTimetableSlot`` (one lesson: a class, a term, a weekday and a
+  period). A class's grid is saved whole per term; a teacher or a room is in
+  one place at a time, which the service checks and two partial unique
+  indexes back up.
 """
 
 import enum
@@ -39,17 +44,20 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     Date,
+    DateTime,
     Enum,
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Table,
     Text,
+    Time,
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import relationship
 
 from api.v1.chatter.mixin import Chattered
@@ -151,6 +159,11 @@ class SchTerm(BaseModel):
     is_current = Column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # When a lesson of this term's timetable last changed, and when the term's
+    # lessons were last put on teachers' calendars: changed after published
+    # means the calendars are out of date.
+    timetable_changed_at = Column(DateTime(timezone=True), nullable=True)
+    timetable_published_at = Column(DateTime(timezone=True), nullable=True)
 
     academic_year = relationship("SchAcademicYear", back_populates="terms")
 
@@ -566,6 +579,9 @@ class SchEnrollment(BaseModel):
 # ── School profile ────────────────────────────────────────────────────────────
 
 
+DEFAULT_SCHOOL_DAYS = (0, 1, 2, 3, 4)  # Monday to Friday
+
+
 class SchSettings(BaseModel):
     """What a school has that a company has no column for. One row per
     company, created on first save."""
@@ -578,5 +594,142 @@ class SchSettings(BaseModel):
     region = Column(String(100), nullable=True)
     district = Column(String(100), nullable=True)
     established_year = Column(Integer, nullable=True)
+    # Weekdays the school teaches, 0 = Monday … 6 = Sunday. Timetables use
+    # these columns; a register can only be taken on one of them.
+    school_days = Column(
+        ARRAY(SmallInteger),
+        nullable=False,
+        default=lambda: list(DEFAULT_SCHOOL_DAYS),
+        server_default=text("'{0,1,2,3,4}'"),
+    )
 
     __table_args__ = (UniqueConstraint("company_id", name="uq_sch_settings_company"),)
+
+
+# ── Timetable ─────────────────────────────────────────────────────────────────
+
+
+class SchPeriod(BaseModel):
+    """A slot of the school day: "Period 1" 08:00–08:40, "Break". Periods
+    don't overlap; a break takes no lessons."""
+
+    __tablename__ = "sch_periods"
+
+    name = Column(String(64), nullable=False)
+    sequence = Column(Integer, nullable=False)
+    start_time = Column(Time, nullable=False)
+    end_time = Column(Time, nullable=False)
+    is_break = Column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    is_active = Column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+
+    __table_args__ = (
+        UniqueConstraint("company_id", "name", name="uq_sch_periods_name"),
+        UniqueConstraint("company_id", "sequence", name="uq_sch_periods_sequence"),
+        CheckConstraint("sequence >= 1", name="ck_sch_periods_sequence"),
+        CheckConstraint("end_time > start_time", name="ck_sch_periods_times"),
+    )
+
+
+class SchClosure(BaseModel):
+    """Days the whole school is closed: a public holiday, a mid-term break, a
+    closure. Both ends count. No register is taken on a closure day, and a
+    term's lessons are not put on the Calendar on one."""
+
+    __tablename__ = "sch_closures"
+
+    name = Column(String(120), nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    note = Column(String(255), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("end_date >= start_date", name="ck_sch_closures_dates"),
+        Index("ix_sch_closures_dates", "company_id", "start_date", "end_date"),
+    )
+
+
+class SchTimetableSlot(BaseModel):
+    """One lesson in a class's weekly grid for a term: on ``weekday`` (0 =
+    Monday) in ``period``, ``class_subject`` is taught by ``teacher`` in
+    ``room``. The teacher starts as the class subject's teacher and the room
+    as the class's room; either can differ for one lesson."""
+
+    __tablename__ = "sch_timetable_slots"
+
+    class_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_classes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    term_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_terms.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    weekday = Column(SmallInteger, nullable=False)
+    period_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_periods.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    class_subject_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_class_subjects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    teacher_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_teachers.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    room = Column(String(64), nullable=True)
+
+    school_class = relationship("SchClass", lazy="joined")
+    term = relationship("SchTerm", lazy="joined")
+    period = relationship("SchPeriod", lazy="joined")
+    class_subject = relationship("SchClassSubject", lazy="joined")
+    teacher = relationship("SchTeacher", lazy="joined")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "class_id",
+            "term_id",
+            "weekday",
+            "period_id",
+            name="uq_sch_timetable_slots_cell",
+        ),
+        CheckConstraint(
+            "weekday >= 0 AND weekday <= 6", name="ck_sch_timetable_slots_weekday"
+        ),
+        # A teacher teaches one class at a time.
+        Index(
+            "uq_sch_timetable_slots_teacher",
+            "term_id",
+            "weekday",
+            "period_id",
+            "teacher_id",
+            unique=True,
+            postgresql_where=text("teacher_id IS NOT NULL"),
+        ),
+        # A room holds one class at a time. Rooms are stored normalised
+        # (trimmed, inner spaces collapsed), so lower() is the whole key.
+        Index(
+            "uq_sch_timetable_slots_room",
+            "company_id",
+            "term_id",
+            "weekday",
+            "period_id",
+            text("lower(room)"),
+            unique=True,
+            postgresql_where=text("room IS NOT NULL"),
+        ),
+    )

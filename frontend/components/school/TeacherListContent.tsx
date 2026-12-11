@@ -8,7 +8,9 @@
  */
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarDays } from "lucide-react";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -267,7 +269,7 @@ function TeacherListInner() {
   };
 
   const filtered = Boolean(filters.q || filters.active);
-  const colCount = canConfigure ? 8 : 7;
+  const colCount = canConfigure ? 9 : 8;
 
   return (
     <>
@@ -359,6 +361,7 @@ function TeacherListInner() {
               <SortableTh field="is_active" state={sortState} onSort={onSort}>
                 Active
               </SortableTh>
+              <Th className="w-0"><span className="sr-only">Timetable</span></Th>
             </>
           }
         >
@@ -422,6 +425,16 @@ function TeacherListInner() {
                     {t.is_active ? "Active" : "Inactive"}
                   </StatusPill>
                 )}
+              </Td>
+              <Td>
+                <Link
+                  href={`/school/timetable?view=teacher&teacher_id=${t.id}`}
+                  aria-label={`Timetable of ${t.name}`}
+                  title="Timetable"
+                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <CalendarDays className="size-3.5" />
+                </Link>
               </Td>
             </Tr>
           ))}

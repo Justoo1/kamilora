@@ -133,6 +133,19 @@ def _load_and_check(
     return current_user
 
 
+def check_permission_now(
+    db: Session,
+    current_user: TokenData,
+    request: Request,
+    app_name: str,
+    access_rights: list[str] | None,
+) -> TokenData:
+    """The ``require_permission`` check, run inside a handler — for a route
+    whose verb depends on the data (e.g. *create* a record that doesn't exist
+    yet, *update* one that does). Same admin bypass and 403 messages."""
+    return _load_and_check(db, current_user, request, app_name, access_rights)
+
+
 # The checkers below stay `async` (Chatter and attachments `await` them
 # directly), but their database work runs in a worker thread. On the event
 # loop, a pooled checkout blocks the whole server while the pool is busy, and

@@ -21,6 +21,7 @@ from ..models import (
     SchClass,
     SchEnrollment,
     SchTerm,
+    SchTimetableSlot,
 )
 from ..schemas import (
     AcademicYearCreate,
@@ -182,6 +183,25 @@ def _check_terms(terms: list[TermIn], start: date, end: date) -> None:
             )
 
 
+def _guard_removed_terms(db: Session, year: SchAcademicYear, kept: set) -> None:
+    """A term with lessons on the timetable stays until its grids are cleared."""
+    for term in year.terms:
+        if term.id in kept:
+            continue
+        lessons = (
+            db.query(func.count(SchTimetableSlot.id))
+            .filter(SchTimetableSlot.term_id == term.id)
+            .scalar()
+        )
+        if lessons:
+            raise field_error(
+                "terms",
+                f"{term.name} has {lessons} lesson{'s' if lessons != 1 else ''} on the "
+                "timetable and can't be removed. Clear its timetables first.",
+                409,
+            )
+
+
 def _clear_current_years(db: Session, company_id: UUID, keep_id: UUID | None) -> None:
     q = db.query(SchAcademicYear).filter(
         SchAcademicYear.company_id == company_id, SchAcademicYear.is_current.is_(True)
@@ -312,6 +332,7 @@ def update_year(
     if terms is not None:
         term_models = [TermIn(**t) for t in terms]
         _check_terms(term_models, start, end)
+        _guard_removed_terms(db, year, {t.id for t in term_models if t.id})
     else:
         term_models = None
         _check_terms(

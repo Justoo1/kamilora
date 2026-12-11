@@ -5,6 +5,7 @@ before the ``/{id}`` routes they share a prefix with: a UUID path parameter
 would otherwise answer them with a 422.
 """
 
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -32,6 +33,10 @@ from .schemas import (
     ClassStudentItem,
     ClassSubjectIn,
     ClassUpdate,
+    ClosureCreate,
+    ClosureResponse,
+    ClosureUpdate,
+    ClosureWhen,
     EmployeeOption,
     EnrollmentCreate,
     EnrollmentEnd,
@@ -44,6 +49,9 @@ from .schemas import (
     GuardianLinkUpdate,
     GuardianListItem,
     GuardianSummary,
+    PeriodCreate,
+    PeriodResponse,
+    PeriodUpdate,
     ProgrammeCreate,
     ProgrammeResponse,
     ProgrammeUpdate,
@@ -62,14 +70,23 @@ from .schemas import (
     TeacherCreate,
     TeacherResponse,
     TeacherUpdate,
+    TimetableCopy,
+    TimetableCopyResult,
+    TimetablePublishResult,
+    TimetableResponse,
+    TimetableSlotIn,
 )
 from .services import classes as class_services
+from .services import closures as closure_services
 from .services import curriculum
 from .services import enrollments as enrollment_services
 from .services import guardians as guardian_services
+from .services import periods as period_services
 from .services import profile as profile_services
+from .services import rooms as room_services
 from .services import students as student_services
 from .services import teachers as teacher_services
+from .services import timetable as timetable_services
 from .services import years as year_services
 
 router = APIRouter()
@@ -212,6 +229,117 @@ def update_grade_level(
 )
 def delete_grade_level(db: DbSession, company_id: CurrentCompany, level_id: UUID):
     curriculum.delete_grade_level(db, level_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+# ── Periods ───────────────────────────────────────────────────────────────────
+
+
+@router.get("/periods", response_model=list[PeriodResponse], dependencies=[can_read])
+def list_periods(db: DbSession, company_id: CurrentCompany):
+    return period_services.list_periods(db, company_id=company_id)
+
+
+@router.post(
+    "/periods",
+    response_model=PeriodResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_configure],
+)
+def create_period(db: DbSession, company_id: CurrentCompany, data: PeriodCreate):
+    return period_services.create_period(db, data, company_id=company_id)
+
+
+@router.patch(
+    "/periods/{period_id}",
+    response_model=PeriodResponse,
+    dependencies=[can_configure],
+)
+def update_period(
+    db: DbSession, company_id: CurrentCompany, period_id: UUID, data: PeriodUpdate
+):
+    return period_services.update_period(db, period_id, data, company_id=company_id)
+
+
+@router.delete(
+    "/periods/{period_id}", status_code=NO_CONTENT, dependencies=[can_configure]
+)
+def delete_period(db: DbSession, company_id: CurrentCompany, period_id: UUID):
+    period_services.delete_period(db, period_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
+
+
+# ── Closures ──────────────────────────────────────────────────────────────────
+
+
+@router.get("/closures", response_model=Page[ClosureResponse], dependencies=[can_read])
+def list_closures(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    when: ClosureWhen = "all",
+    date_from: date | None = None,
+    date_to: date | None = None,
+    sort: str | None = None,
+):
+    query = closure_services.closures_query(
+        db,
+        company_id=company_id,
+        q=q,
+        when=when,
+        date_from=date_from,
+        date_to=date_to,
+        sort=sort,
+    )
+    return paginate_query(
+        db,
+        query,
+        transformer=lambda rows: closure_services.decorate(db, company_id, rows),
+    )
+
+
+@router.post(
+    "/closures",
+    response_model=ClosureResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_configure],
+)
+def create_closure(db: DbSession, company_id: CurrentCompany, data: ClosureCreate):
+    return closure_services.create_closure(db, data, company_id=company_id)
+
+
+@router.post(
+    "/closures/bulk-delete",
+    response_model=BulkDeleteResult,
+    dependencies=[can_configure],
+)
+def bulk_delete_closures(db: DbSession, company_id: CurrentCompany, data: BulkIds):
+    return closure_services.bulk_delete_closures(db, data.ids, company_id=company_id)
+
+
+@router.get(
+    "/closures/{closure_id}", response_model=ClosureResponse, dependencies=[can_read]
+)
+def get_closure(db: DbSession, company_id: CurrentCompany, closure_id: UUID):
+    return closure_services.get_closure(db, closure_id, company_id=company_id)
+
+
+@router.patch(
+    "/closures/{closure_id}",
+    response_model=ClosureResponse,
+    dependencies=[can_configure],
+)
+def update_closure(
+    db: DbSession, company_id: CurrentCompany, closure_id: UUID, data: ClosureUpdate
+):
+    return closure_services.update_closure(db, closure_id, data, company_id=company_id)
+
+
+@router.delete(
+    "/closures/{closure_id}", status_code=NO_CONTENT, dependencies=[can_configure]
+)
+def delete_closure(db: DbSession, company_id: CurrentCompany, closure_id: UUID):
+    closure_services.delete_closure(db, closure_id, company_id=company_id)
     return Response(status_code=NO_CONTENT)
 
 
@@ -856,3 +984,108 @@ def delete_enrollment(
         db, enrollment_id, company_id=company_id, actor_id=current_user.get_uuid()
     )
     return Response(status_code=NO_CONTENT)
+
+
+# ── Timetable ─────────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/timetable/mine", response_model=TimetableResponse, dependencies=[can_read]
+)
+def my_timetable(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    term_id: UUID | None = None,
+):
+    return timetable_services.my_timetable(
+        db, company_id=company_id, user_id=current_user.get_uuid(), term_id=term_id
+    )
+
+
+@router.get("/rooms/options", response_model=list[str], dependencies=[can_read])
+def room_options(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    term_id: UUID | None = None,
+    limit: int = Query(100, ge=1, le=500),
+):
+    return room_services.room_options(
+        db, company_id=company_id, q=q, term_id=term_id, limit=limit
+    )
+
+
+@router.get("/timetable", response_model=TimetableResponse, dependencies=[can_read])
+def get_timetable(
+    db: DbSession,
+    company_id: CurrentCompany,
+    term_id: UUID,
+    class_id: UUID | None = None,
+    teacher_id: UUID | None = None,
+    room: str | None = Query(None, max_length=64),
+):
+    return timetable_services.get_timetable(
+        db,
+        company_id=company_id,
+        term_id=term_id,
+        class_id=class_id,
+        teacher_id=teacher_id,
+        room=room,
+    )
+
+
+@router.put(
+    "/classes/{class_id}/timetable",
+    response_model=TimetableResponse,
+    dependencies=[can_update],
+)
+def set_class_timetable(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    class_id: UUID,
+    term_id: UUID,
+    rows: list[TimetableSlotIn],
+):
+    return timetable_services.set_class_timetable(
+        db,
+        class_id,
+        term_id,
+        rows,
+        company_id=company_id,
+        actor_id=current_user.get_uuid(),
+    )
+
+
+@router.post(
+    "/terms/{term_id}/timetable/copy",
+    response_model=TimetableCopyResult,
+    dependencies=[can_configure],
+)
+def copy_timetable(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    term_id: UUID,
+    data: TimetableCopy,
+):
+    return timetable_services.copy_timetable(
+        db, term_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.post(
+    "/terms/{term_id}/timetable/publish",
+    response_model=TimetablePublishResult,
+    dependencies=[can_configure],
+)
+def publish_timetable(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    term_id: UUID,
+):
+    return timetable_services.publish_timetable(
+        db, term_id, company_id=company_id, actor_id=current_user.get_uuid()
+    )

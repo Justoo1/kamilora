@@ -53,6 +53,7 @@ INVENTORY_EXPIRY = "inventory_expiry"
 STUDY_RADAR = "study_radar"
 TEST_MANAGEMENT_DUE = "test_management_due"
 AI_DAILY_DIGEST = "ai_daily_digest"
+ATTENDANCE_ABSENCE_NOTICES = "attendance_absence_notices"
 
 # The page lists them in this order.
 KINDS: tuple[EmailKind, ...] = (
@@ -147,6 +148,14 @@ KINDS: tuple[EmailKind, ...] = (
         "Morning digest",
         'Emails people who switched on "Email me this each morning" in the AI '
         "Assistant a count of what needs their attention that day.",
+    ),
+    EmailKind(
+        ATTENDANCE_ABSENCE_NOTICES,
+        "Attendance",
+        "Absence notices to guardians",
+        "Emails the guardians of a student marked absent when that day's "
+        "register is saved (once per absence; registers entered for an earlier "
+        "day send nothing).",
     ),
 )
 KINDS_BY_KEY = {k.key: k for k in KINDS}

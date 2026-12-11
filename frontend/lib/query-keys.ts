@@ -840,6 +840,28 @@ export const queryKeys = {
       students: (id: string, includePast: boolean) =>
         ["school", "classes", "students", id, includePast] as const,
     },
+    periods:      () => ["school", "periods"] as const,
+    rooms:        (p: object) => ["school", "rooms", p] as const,
+    closures: {
+      all:  () => ["school", "closures"] as const,
+      list: (p: object) => ["school", "closures", "list", p] as const,
+    },
+    timetable: {
+      all:  () => ["school", "timetable"] as const,
+      view: (p: object) => ["school", "timetable", "view", p] as const,
+      mine: (termId: string) => ["school", "timetable", "mine", termId] as const,
+    },
+  },
+  attendance: {
+    all:            () => ["attendance"] as const,
+    day:            (date: string) => ["attendance", "day", date] as const,
+    sheet:          (classId: string, date: string) => ["attendance", "sheet", classId, date] as const,
+    registers: {
+      all:  () => ["attendance", "registers"] as const,
+      list: (p: object) => ["attendance", "registers", "list", p] as const,
+    },
+    classSummary:   (p: object) => ["attendance", "summary", "class", p] as const,
+    studentSummary: (p: object) => ["attendance", "summary", "student", p] as const,
   },
   maintenance: {
     equipment: {

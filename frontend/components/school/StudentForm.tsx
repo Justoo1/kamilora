@@ -18,6 +18,7 @@ import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { StudentAttendancePanel } from "@/components/attendance/StudentAttendancePanel";
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { Chatter } from "@/components/shared/Chatter/Chatter";
 import { PermissionGate } from "@/components/shared/PermissionGate";
@@ -198,13 +199,15 @@ function StudentFormLoader() {
 
 // ── Fields ────────────────────────────────────────────────────────────────────
 
-type PanelTab = "guardians" | "classes";
+type PanelTab = "guardians" | "classes" | "attendance";
 
 function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: () => void }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { settings, formatDate } = useSettings();
   const perms = useAppPermissions("school");
+  // The Attendance app adds its tab here for people who can read it.
+  const attendancePerms = useAppPermissions("attendance");
   const isEdit = Boolean(initial);
   const readOnly = isEdit && !perms.canUpdate;
   const today = todayIsoInZone(settings.timezone);
@@ -595,6 +598,9 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
               tabs={[
                 { key: "guardians", label: `Guardians (${initial!.guardians.length})` },
                 { key: "classes", label: `Classes (${initial!.enrollments.length})` },
+                ...(attendancePerms.canRead
+                  ? [{ key: "attendance" as const, label: "Attendance" }]
+                  : []),
               ]}
               value={tab}
               onChange={setTab}
@@ -602,8 +608,10 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
             <div className="px-6 py-5">
               {tab === "guardians" ? (
                 <StudentGuardiansPanel student={initial!} />
-              ) : (
+              ) : tab === "classes" ? (
                 <StudentClassesPanel student={initial!} formatDate={formatDate} />
+              ) : (
+                <StudentAttendancePanel studentId={initial!.id} />
               )}
             </div>
             <div className="border-t border-border px-6 py-5">

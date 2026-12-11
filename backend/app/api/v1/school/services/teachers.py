@@ -16,7 +16,7 @@ from core.db import safe_commit
 from core.search import ilike_any
 from core.validators import field_error
 
-from ..models import SchClass, SchClassSubject, SchTeacher
+from ..models import SchClass, SchClassSubject, SchTeacher, SchTimetableSlot
 from ..schemas import (
     BulkDeleteFailure,
     BulkDeleteResult,
@@ -240,7 +240,12 @@ def _in_use(db: Session, teacher: SchTeacher) -> str | None:
         .filter(SchClassSubject.teacher_id == teacher.id)
         .scalar()
     )
-    if classes or subjects:
+    lessons = (
+        db.query(func.count(SchTimetableSlot.id))
+        .filter(SchTimetableSlot.teacher_id == teacher.id)
+        .scalar()
+    )
+    if classes or subjects or lessons:
         parts = []
         if classes:
             parts.append(
@@ -249,6 +254,10 @@ def _in_use(db: Session, teacher: SchTeacher) -> str | None:
         if subjects:
             parts.append(
                 f"teaches {subjects} class subject{'s' if subjects != 1 else ''}"
+            )
+        if lessons:
+            parts.append(
+                f"timetabled for {lessons} lesson{'s' if lessons != 1 else ''}"
             )
         return (
             f"{teacher.name} is {' and '.join(parts)}, past or present, and can't be "

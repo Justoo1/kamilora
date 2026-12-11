@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+.stat-row { display: flex; gap: 8pt; margin-bottom: 14pt; }
+.stat-box { flex: 1; text-align: center; padding: 8pt 6pt; border-radius: 4pt; background: #f1f5f9; }
+.stat-box .stat-num { font-size: 15pt; font-weight: bold; display: block; color: #0f172a; }
+.stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+.num { text-align: right; }
+.left-note { color: #64748b; font-size: 7.5pt; }
+.empty { color: #64748b; padding: 8pt 0; }
+{% endblock %}
+
+{% block content %}
+<div class="stat-row">
+  <div class="stat-box"><span class="stat-num">{{ summary.registers_taken }}</span><span class="stat-label">Registers taken</span></div>
+  <div class="stat-box"><span class="stat-num">{{ summary.counts.present }}</span><span class="stat-label">Present</span></div>
+  <div class="stat-box"><span class="stat-num">{{ summary.counts.absent }}</span><span class="stat-label">Absent</span></div>
+  <div class="stat-box"><span class="stat-num">{{ summary.counts.late }}</span><span class="stat-label">Late</span></div>
+  <div class="stat-box"><span class="stat-num">{{ summary.counts.excused }}</span><span class="stat-label">Excused</span></div>
+  <div class="stat-box"><span class="stat-num">{{ overall_rate }}</span><span class="stat-label">Attendance rate</span></div>
+</div>
+
+{% if students %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:13%">Number</th>
+      <th>Student</th>
+      <th class="num" style="width:9%">Present</th>
+      <th class="num" style="width:9%">Absent</th>
+      <th class="num" style="width:8%">Late</th>
+      <th class="num" style="width:9%">Excused</th>
+      <th class="num" style="width:9%">Marked</th>
+      <th class="num" style="width:9%">Rate</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in students %}
+    <tr>
+      <td>{{ s.number }}</td>
+      <td>{{ s.name }}{% if s.left %} <span class="left-note">(no longer in the class)</span>{% endif %}</td>
+      <td class="num">{{ s.present }}</td>
+      <td class="num">{{ s.absent }}</td>
+      <td class="num">{{ s.late }}</td>
+      <td class="num">{{ s.excused }}</td>
+      <td class="num">{{ s.marked }}</td>
+      <td class="num">{{ s.rate }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">No students were in {{ summary.class_name }} during this term.</p>
+{% endif %}
+<p class="left-note">Rate = (present + late) ÷ registers the student was marked on.</p>
+{% endblock %}

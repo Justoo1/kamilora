@@ -221,6 +221,18 @@ export const ALL_APPS: AppModule[] = [
     roles: ["admin", "manager"],
   },
   {
+    // Kamilora Phase 3: daily class registers. Launcher id, route and
+    // permission app are all `attendance` (the backend module name).
+    id: "attendance",
+    name: "Attendance",
+    description: "Daily class registers, absences & term summaries",
+    icon: ClipboardCheck,
+    href: "/attendance",
+    tags: ["attendance", "register", "roll call", "absent", "late", "school", "education"],
+    category: "education",
+    roles: ["admin", "manager"],
+  },
+  {
     id: "maintenance",
     name: "Maintenance",
     description: "Equipment register & maintenance requests",

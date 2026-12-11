@@ -1765,8 +1765,9 @@ export const SCHOOL_NAV: AppSidebarConfig = {
       label: "Teaching",
       icon: School,
       children: [
-        { type: "leaf", label: "Classes",  href: "/school/classes" },
-        { type: "leaf", label: "Subjects", href: "/school/config/subjects" },
+        { type: "leaf", label: "Classes",   href: "/school/classes" },
+        { type: "leaf", label: "Subjects",  href: "/school/config/subjects" },
+        { type: "leaf", label: "Timetable", href: "/school/timetable" },
       ],
     },
     {
@@ -1777,8 +1778,35 @@ export const SCHOOL_NAV: AppSidebarConfig = {
       children: [
         { type: "leaf", label: "Academic Years", href: "/school/config/academic-years" },
         { type: "leaf", label: "Grade Levels",   href: "/school/config/grade-levels" },
+        { type: "leaf", label: "Periods",        href: "/school/config/periods" },
+        { type: "leaf", label: "Closures",       href: "/school/config/closures" },
         { type: "leaf", label: "Programmes",     href: "/school/config/programmes" },
         { type: "leaf", label: "School Profile", href: "/school/config/profile" },
+      ],
+    },
+  ],
+};
+
+// ── Attendance ────────────────────────────────────────────────────────────────
+// Kamilora Phase 3. A class's register for a day, taken by its teacher; the
+// day's board and the per-class term summary are what the office reads.
+export const ATTENDANCE_NAV: AppSidebarConfig = {
+  appId: "attendance",
+  appName: "Attendance",
+  appSubtitle: "Daily registers",
+  appIcon: ClipboardCheck,
+  cta: { label: "Take register", href: "/attendance/take" },
+  defaultOpen: ["Reports"],
+  nav: [
+    { type: "link", label: "Today",         icon: CalendarDays,   href: "/attendance" },
+    { type: "link", label: "Take register", icon: ClipboardCheck, href: "/attendance/take" },
+    { type: "link", label: "Registers",     icon: ClipboardList,  href: "/attendance/registers" },
+    {
+      type: "group",
+      label: "Reports",
+      icon: BarChart3,
+      children: [
+        { type: "leaf", label: "Class summary", href: "/attendance/reports/class" },
       ],
     },
   ],
@@ -1816,4 +1844,5 @@ export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   document_library: DOCUMENT_LIBRARY_NAV,
   crm:          CRM_NAV,
   school:       SCHOOL_NAV,
+  attendance:   ATTENDANCE_NAV,
 };

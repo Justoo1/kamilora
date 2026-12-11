@@ -11,6 +11,26 @@
     "voice_calls"
   ],
   "modules": {
+    "attendance": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list registers",
+          "route": "GET /attendance/registers",
+          "permission": "attendance:read",
+          "search": "q",
+          "filters": [
+            "class_id",
+            "term_id",
+            "academic_year_id",
+            "date_from",
+            "date_to",
+            "sort"
+          ]
+        }
+      ]
+    },
     "calendar": {
       "access": "read",
       "data_class": "general",
@@ -1449,6 +1469,23 @@
           "permission": "school:read"
         },
         {
+          "op": "list closures",
+          "route": "GET /school/closures",
+          "permission": "school:read",
+          "search": "q",
+          "filters": [
+            "when",
+            "date_from",
+            "date_to",
+            "sort"
+          ]
+        },
+        {
+          "op": "get closures",
+          "route": "GET /school/closures/{closure_id}",
+          "permission": "school:read"
+        },
+        {
           "op": "list grade_levels",
           "route": "GET /school/grade-levels",
           "permission": "school:read",
@@ -1465,6 +1502,13 @@
           "filters": [
             "sort"
           ]
+        },
+        {
+          "op": "list periods",
+          "route": "GET /school/periods",
+          "permission": "school:read",
+          "search": null,
+          "filters": []
         },
         {
           "op": "list programmes",

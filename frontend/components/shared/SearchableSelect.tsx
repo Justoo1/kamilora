@@ -55,6 +55,7 @@ export function SearchableSelect({
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const selected = options.find((o) => o.value === value) ?? null;
   const filtered =
@@ -115,6 +116,9 @@ export function SearchableSelect({
   function handleSelect(opt: SearchableSelectOption) {
     onChange(opt.value);
     closeDropdown();
+    // Back on the field, so Tab carries on to the next one (a grid of these
+    // is filled from the keyboard) instead of starting again from the page.
+    triggerRef.current?.focus();
   }
 
   function openDropdown() {
@@ -140,6 +144,7 @@ export function SearchableSelect({
       // the whole form (QA CB-22 / CAL-BUG-06).
       e.preventDefault();
       closeDropdown();
+      triggerRef.current?.focus();
     }
   }
 
@@ -192,6 +197,7 @@ export function SearchableSelect({
   return (
     <div ref={containerRef} className={cn("relative", className)}>
       <button
+        ref={triggerRef}
         type="button"
         id={id}
         disabled={disabled}

@@ -344,3 +344,20 @@ def test_profile_round_trip_and_dashboard(client, manager, viewer, setup):
     d = client.get(f"{S}/dashboard", headers=viewer["headers"]).json()
     assert d["current_year"]["name"] == "2025/26"
     assert d["class_count"] == 1
+
+
+def test_school_days_default_to_weekdays_and_are_kept_in_order(client, manager):
+    h = manager["headers"]
+    assert client.get(f"{S}/profile", headers=h).json()["school_days"] == [
+        0,
+        1,
+        2,
+        3,
+        4,
+    ]
+    r = client.put(f"{S}/profile", headers=h, json={"school_days": [5, 0, 2, 2]})
+    assert r.status_code == 200 and r.json()["school_days"] == [0, 2, 5]
+    r = client.put(f"{S}/profile", headers=h, json={"school_days": []})
+    assert r.status_code == 422 and "at least one" in r.text
+    r = client.put(f"{S}/profile", headers=h, json={"school_days": [7]})
+    assert r.status_code == 422

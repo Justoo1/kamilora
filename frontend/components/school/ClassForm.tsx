@@ -10,6 +10,7 @@
  */
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -257,16 +258,33 @@ function ClassFormFields({ initial }: { initial?: SchoolClass }) {
           ]}
           title={title}
           actions={
-            canEdit ? (
+            canEdit || isEdit ? (
               <div className="flex flex-wrap items-center gap-2">
-                <GhostButton onClick={cancel} disabled={isEdit && !dirty}>
-                  {isEdit ? "Discard" : "Cancel"}
-                </GhostButton>
-                <span title={isEdit && !dirty ? "Nothing has changed yet" : undefined}>
-                  <PrimaryButton type="submit" disabled={mutation.isPending || (isEdit && !dirty)}>
-                    {mutation.isPending ? "Saving…" : isEdit ? "Save changes" : "Create"}
-                  </PrimaryButton>
-                </span>
+                {isEdit && (
+                  <Link
+                    href={
+                      perms.canUpdate
+                        ? `/school/classes/${initial!.id}/timetable`
+                        : `/school/timetable?class_id=${initial!.id}`
+                    }
+                    title={perms.canUpdate ? "Edit this class's week" : "See this class's week"}
+                    className="flex h-8 items-center rounded-md bg-muted px-3 text-sm font-medium text-foreground hover:bg-muted/70"
+                  >
+                    Timetable
+                  </Link>
+                )}
+                {canEdit && (
+                  <>
+                    <GhostButton onClick={cancel} disabled={isEdit && !dirty}>
+                      {isEdit ? "Discard" : "Cancel"}
+                    </GhostButton>
+                    <span title={isEdit && !dirty ? "Nothing has changed yet" : undefined}>
+                      <PrimaryButton type="submit" disabled={mutation.isPending || (isEdit && !dirty)}>
+                        {mutation.isPending ? "Saving…" : isEdit ? "Save changes" : "Create"}
+                      </PrimaryButton>
+                    </span>
+                  </>
+                )}
               </div>
             ) : undefined
           }

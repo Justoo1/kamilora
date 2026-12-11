@@ -125,6 +125,7 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
       queryClient.invalidateQueries({ queryKey: queryKeys.school.classes.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.school.teachers.all() });
       queryClient.invalidateQueries({ queryKey: queryKeys.school.subjects.all() });
+      queryClient.invalidateQueries({ queryKey: queryKeys.school.timetable.all() });
       refreshChatter(CLASS_RES_MODEL, updated.id);
       setSaved(updated);
       setRows(rowsFrom(updated));
@@ -174,11 +175,19 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
     if (Object.keys(next).length === 0) mutation.mutate(toInput(rows));
   };
 
+  // Row messages ("0.subject_id") sit under their row; anything else the
+  // server names (`subjects`: "English is on the timetable…") belongs to no
+  // row, so it goes in the banner rather than nowhere.
   const rowErrorKeys = /^\d+\./;
+  const strayErrors = Object.entries(errors)
+    .filter(([k]) => !rowErrorKeys.test(k))
+    .map(([, v]) => v);
   const bannerError =
-    mutation.error && !Object.keys(errors).some((k) => rowErrorKeys.test(k))
-      ? formErrorFrom(mutation.error, "Couldn't save the subjects.")
-      : null;
+    strayErrors.length > 0
+      ? strayErrors.join(" ")
+      : mutation.error && Object.keys(errors).length === 0
+        ? formErrorFrom(mutation.error, "Couldn't save the subjects.")
+        : null;
 
   return (
     <section className="border-t border-border px-6 py-6">

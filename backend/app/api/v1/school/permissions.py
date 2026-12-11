@@ -9,7 +9,7 @@
 #   update     edit them; move a student to another class; promote a class
 #   delete     delete records nothing else uses (a student with class history,
 #              a class with students, a year with classes are refused)
-#   configure  academic years and terms, grade levels, programmes, subjects,
+#   configure  academic years and terms, closures, grade levels, programmes, subjects,
 #              teachers and the school profile
 #
 #   School Viewer   e.g. a bursar or a teacher who only looks things up

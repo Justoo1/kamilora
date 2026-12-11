@@ -41,6 +41,7 @@ from ..schemas import (
     Ref,
 )
 from .common import conflict, get_or_404, get_or_422, post_note
+from .timetable import class_subject_lessons, drop_class_events
 
 RES_MODEL = SchClass.__chatter_model__
 
@@ -418,6 +419,19 @@ def set_class_subjects(
             ):
                 raise field_error(f"{i}.teacher_id", f"{teacher.name} is inactive.")
 
+    removed = [cur for sid, cur in existing.items() if sid not in seen]
+    placed = class_subject_lessons(db, [cur.id for cur in removed])
+    for cur in removed:
+        n = placed.get(cur.id)
+        if n:
+            raise field_error(
+                "subjects",
+                f"{cur.subject.name} is on the timetable in {n} period"
+                f"{'s' if n != 1 else ''} and can't be removed. Take it off the "
+                "timetable first.",
+                409,
+            )
+
     changes: list[str] = []
     for subject_id, current in list(existing.items()):
         if subject_id not in seen:
@@ -485,6 +499,7 @@ def delete_class(db: Session, class_id: UUID, *, company_id: UUID) -> None:
     reason = _delete_blocker(db, cls)
     if reason:
         raise conflict(reason)
+    drop_class_events(db, company_id=company_id, class_id=cls.id)
     db.delete(cls)
     safe_commit(db)
 
@@ -504,6 +519,7 @@ def bulk_delete_classes(
         if reason:
             failed.append(BulkDeleteFailure(id=cls.id, label=cls.name, reason=reason))
             continue
+        drop_class_events(db, company_id=company_id, class_id=cls.id)
         db.delete(cls)
         deleted += 1
     safe_commit(db)

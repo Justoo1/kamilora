@@ -6,8 +6,10 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from core.db import safe_commit
+from core.validators import company_today
 
 from ..models import (
+    DEFAULT_SCHOOL_DAYS,
     EnrollmentStatus,
     SchClass,
     SchEnrollment,
@@ -19,6 +21,7 @@ from ..models import (
     StudentStatus,
 )
 from ..schemas import Ref, SchoolDashboard, SchoolProfile
+from . import closures
 from .common import current_year
 
 
@@ -33,6 +36,7 @@ def get_profile(db: Session, *, company_id: UUID) -> SchoolProfile:
         region=row.region,
         district=row.district,
         established_year=row.established_year,
+        school_days=list(row.school_days or DEFAULT_SCHOOL_DAYS),
     )
 
 
@@ -127,6 +131,7 @@ def dashboard(db: Session, *, company_id: UUID) -> SchoolDashboard:
         .filter(SchTeacher.company_id == company_id, SchTeacher.is_active.is_(True))
         .scalar()
     )
+    running, later = closures.upcoming(db, company_id, company_today(db, company_id))
     return SchoolDashboard(
         current_year=Ref(id=year.id, name=year.name) if year else None,
         current_term=Ref(id=term.id, name=term.name) if term else None,
@@ -137,4 +142,6 @@ def dashboard(db: Session, *, company_id: UUID) -> SchoolDashboard:
         teacher_count=teacher_count,
         by_gender=by_gender,
         by_grade_level=by_grade,
+        closed_today=closures.brief(running) if running else None,
+        upcoming_closures=[closures.brief(c) for c in later],
     )

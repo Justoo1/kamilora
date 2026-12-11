@@ -84,6 +84,8 @@ MODULE_DATA_CLASS: dict[str, DataClass] = {
     "hr": DataClass.PERSONAL,
     # Students are mostly minors: dates of birth, guardians, medical notes.
     "school": DataClass.PERSONAL,
+    # Who was absent, late or excused, and why: minors' personal data.
+    "attendance": DataClass.PERSONAL,
 }
 
 # Modules whose auto create/update operations are switched on, one at a time;

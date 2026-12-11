@@ -2,8 +2,9 @@
 
 /**
  * The school's own details beside the company record: type, code, motto,
- * region, district, founding year. The name, address and logo are the
- * company's and are edited in Settings. Saved as a full replace (PUT).
+ * region, district, founding year, and the days it teaches (the columns of
+ * every timetable). The name, address and logo are the company's and are
+ * edited in Settings. Saved as a full replace (PUT).
  */
 
 import { useState } from "react";
@@ -13,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { PermissionGate } from "@/components/shared/PermissionGate";
 import {
+  CheckField,
   ErpInput,
   Field,
   FormSection,
@@ -27,7 +29,13 @@ import {
   type FieldErrors,
 } from "@/lib/api-errors";
 import { queryKeys } from "@/lib/query-keys";
-import { MAX_LEN, fetchSchoolProfile, saveSchoolProfile, type SchoolProfile } from "@/lib/school";
+import {
+  MAX_LEN,
+  WEEKDAY_LABELS,
+  fetchSchoolProfile,
+  saveSchoolProfile,
+  type SchoolProfile,
+} from "@/lib/school";
 import { toast } from "@/lib/toast";
 import { useAppPermissions } from "@/lib/use-app-permissions";
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
@@ -44,7 +52,11 @@ interface Draft {
   region: string;
   district: string;
   established_year: string;
+  /** Sorted weekday numbers, 0 = Monday. */
+  school_days: number[];
 }
+
+type StringKey = Exclude<keyof Draft, "school_days">;
 
 const draftFrom = (p: SchoolProfile): Draft => ({
   school_type: p.school_type ?? "",
@@ -53,10 +65,21 @@ const draftFrom = (p: SchoolProfile): Draft => ({
   region: p.region ?? "",
   district: p.district ?? "",
   established_year: p.established_year == null ? "" : String(p.established_year),
+  school_days: [...(p.school_days ?? [0, 1, 2, 3, 4])].sort((x, y) => x - y),
 });
 
+const STRING_KEYS: StringKey[] = [
+  "school_type",
+  "school_code",
+  "motto",
+  "region",
+  "district",
+  "established_year",
+];
+
 const sameDraft = (a: Draft, b: Draft) =>
-  (Object.keys(a) as (keyof Draft)[]).every((k) => a[k].trim() === b[k].trim());
+  STRING_KEYS.every((k) => a[k].trim() === b[k].trim()) &&
+  a.school_days.join(",") === b.school_days.join(",");
 
 function FieldError({ message }: { message?: string }) {
   return message ? <p className="mt-1 text-xs text-destructive">{message}</p> : null;
@@ -106,6 +129,7 @@ function ProfileFields({ initial }: { initial: SchoolProfile }) {
         region: text("region"),
         district: text("district"),
         established_year: draft.established_year.trim() ? Number(draft.established_year) : null,
+        school_days: draft.school_days,
       });
     },
     onSuccess: (profile) => {
@@ -125,13 +149,24 @@ function ProfileFields({ initial }: { initial: SchoolProfile }) {
 
   const { guard, dialog } = useUnsavedChanges(dirty && !mutation.isPending);
 
-  const set = (key: keyof Draft, value: string) => {
+  const set = (key: StringKey, value: string) => {
     setDraft((d) => ({ ...d, [key]: value }));
     setErrors((prev) => clearField(prev, key));
   };
 
+  const toggleDay = (day: number, on: boolean) => {
+    setDraft((d) => ({
+      ...d,
+      school_days: on
+        ? [...new Set([...d.school_days, day])].sort((x, y) => x - y)
+        : d.school_days.filter((x) => x !== day),
+    }));
+    setErrors((prev) => clearField(prev, "school_days"));
+  };
+
   const validate = (): boolean => {
     const next: FieldErrors = {};
+    if (draft.school_days.length === 0) next.school_days = "Pick at least one school day.";
     const y = draft.established_year.trim();
     if (y) {
       const n = Number(y);
@@ -233,6 +268,27 @@ function ProfileFields({ initial }: { initial: SchoolProfile }) {
         <FormSection heading="Location" columns={2}>
           {text("region", "Region", MAX_LEN.region)}
           {text("district", "District", MAX_LEN.region)}
+        </FormSection>
+
+        <FormSection heading="School days" columns={1}>
+          <div role="group" aria-label="School days" className="flex flex-col gap-2">
+            <p className="text-[13px] text-muted-foreground">
+              The days the school teaches. They are the columns of every timetable; at least one
+              is needed.
+            </p>
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              {WEEKDAY_LABELS.map((label, day) => (
+                <CheckField
+                  key={label}
+                  label={label}
+                  checked={draft.school_days.includes(day)}
+                  disabled={readOnly}
+                  onChange={(on) => toggleDay(day, on)}
+                />
+              ))}
+            </div>
+            <FieldError message={errors.school_days} />
+          </div>
         </FormSection>
       </div>
       {dialog}

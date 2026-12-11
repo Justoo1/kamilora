@@ -7,7 +7,7 @@ here when both arrive together, and again in the services against the
 stored row on a PATCH (CB-01).
 """
 
-from datetime import date
+from datetime import date, datetime, time
 from typing import Literal
 from uuid import UUID
 
@@ -21,7 +21,13 @@ from core.validators import (
     normalize_name,
 )
 
-from .models import EnrollmentStatus, Gender, GuardianRelationship, StudentStatus
+from .models import (
+    DEFAULT_SCHOOL_DAYS,
+    EnrollmentStatus,
+    Gender,
+    GuardianRelationship,
+    StudentStatus,
+)
 
 AcademicYearState = Literal["upcoming", "active", "completed"]
 
@@ -760,6 +766,17 @@ class SchoolProfile(BaseModel):
     region: str | None = Field(default=None, max_length=100)
     district: str | None = Field(default=None, max_length=100)
     established_year: int | None = Field(default=None, ge=1000, le=2999)
+    # 0 = Monday … 6 = Sunday.
+    school_days: list[int] = Field(default_factory=lambda: list(DEFAULT_SCHOOL_DAYS))
+
+    @field_validator("school_days")
+    @classmethod
+    def _days(cls, v: list[int]) -> list[int]:
+        if any(d < 0 or d > 6 for d in v):
+            raise FieldValueError("school_days", "School days must be weekdays 0 to 6.")
+        if not v:
+            raise FieldValueError("school_days", "Pick at least one school day.")
+        return sorted(set(v))
 
     @field_validator("school_type", "motto", "region", "district", mode="before")
     @classmethod
@@ -770,6 +787,80 @@ class SchoolProfile(BaseModel):
     @classmethod
     def _code(cls, v):
         return clean_code(v, label="School code")
+
+
+# ── Closures ──────────────────────────────────────────────────────────────────
+
+#: The list's filter: closures not over yet (running today or later), those
+#: that are over, or every one.
+ClosureWhen = Literal["upcoming", "past", "all"]
+ClosureState = Literal["upcoming", "current", "past"]
+
+
+def _closure_name(v):
+    return _required_name(v, "Name")
+
+
+class ClosureCreate(BaseModel):
+    name: str = Field(max_length=120)
+    start_date: date
+    end_date: date
+    note: str | None = Field(default=None, max_length=255)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v):
+        return _closure_name(v)
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _note(cls, v):
+        return _optional_text(v)
+
+    @model_validator(mode="after")
+    def _dates(self):
+        check_date_order(
+            self.start_date,
+            self.end_date,
+            start_label="Start date",
+            end_label="End date",
+            end_field="end_date",
+        )
+        return self
+
+
+class ClosureUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    start_date: date | None = None
+    end_date: date | None = None
+    note: str | None = Field(default=None, max_length=255)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v):
+        return None if v is None else _closure_name(v)
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _note(cls, v):
+        return _optional_text(v)
+
+
+class ClosureBrief(BaseModel):
+    """A closure as the timetable, the dashboard and the day's board show it."""
+
+    id: UUID
+    name: str
+    start_date: date
+    end_date: date
+
+
+class ClosureResponse(ClosureBrief):
+    note: str | None = None
+    #: Calendar days closed, both ends counted.
+    days: int
+    #: Against today in the company's time zone.
+    state: ClosureState
 
 
 # ── Dashboard ─────────────────────────────────────────────────────────────────
@@ -785,3 +876,184 @@ class SchoolDashboard(BaseModel):
     teacher_count: int
     by_gender: dict[str, int]
     by_grade_level: list[dict]
+    #: The school is closed today: the closure.
+    closed_today: ClosureBrief | None = None
+    #: The next closures that start after today, soonest first.
+    upcoming_closures: list[ClosureBrief] = []
+
+
+# ── Periods ───────────────────────────────────────────────────────────────────
+
+
+def _check_times(start: time | None, end: time | None) -> None:
+    if start is not None and end is not None and end <= start:
+        raise FieldValueError("end_time", "End time must be after Start time.")
+
+
+class PeriodCreate(BaseModel):
+    name: str = Field(max_length=64)
+    sequence: int = Field(ge=1, le=99)
+    start_time: time
+    end_time: time
+    is_break: bool = False
+    is_active: bool = True
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v):
+        return _required_name(v, "Name")
+
+    @model_validator(mode="after")
+    def _times(self):
+        _check_times(self.start_time, self.end_time)
+        return self
+
+
+class PeriodUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=64)
+    sequence: int | None = Field(default=None, ge=1, le=99)
+    start_time: time | None = None
+    end_time: time | None = None
+    is_break: bool | None = None
+    is_active: bool | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v):
+        return None if v is None else _required_name(v, "Name")
+
+
+class PeriodResponse(BaseModel):
+    id: UUID
+    name: str
+    sequence: int
+    start_time: time
+    end_time: time
+    is_break: bool
+    is_active: bool
+    #: Lessons placed in this period, in every term.
+    lesson_count: int = 0
+
+
+# ── Timetable ─────────────────────────────────────────────────────────────────
+
+
+class TimetableSlotIn(BaseModel):
+    """One lesson of a class's grid. Leave ``teacher_id`` out to use the
+    class subject's teacher, and ``room`` out to use the class's room; send
+    ``null`` for no teacher / no room."""
+
+    weekday: int = Field(ge=0, le=6)
+    period_id: UUID
+    class_subject_id: UUID
+    teacher_id: UUID | None = None
+    room: str | None = Field(default=None, max_length=64)
+
+    @field_validator("room", mode="before")
+    @classmethod
+    def _room(cls, v):
+        return normalize_name(v) if isinstance(v, str) else v
+
+
+class TimetableTerm(BaseModel):
+    id: UUID
+    name: str
+    academic_year_id: UUID
+    academic_year: str
+    start_date: date
+    end_date: date
+
+
+class TimetableSlotResponse(BaseModel):
+    id: UUID
+    class_id: UUID
+    class_name: str
+    term_id: UUID
+    weekday: int
+    weekday_label: str
+    period_id: UUID
+    period_name: str
+    period_sequence: int
+    start_time: time
+    end_time: time
+    class_subject_id: UUID
+    subject_id: UUID
+    subject_name: str
+    subject_code: str
+    teacher_id: UUID | None
+    teacher_name: str | None
+    room: str | None
+
+
+class PeriodsPlaced(BaseModel):
+    """A class subject's lessons in the grid against its periods per week.
+    A difference is shown, not refused."""
+
+    class_subject_id: UUID
+    subject: Ref
+    subject_code: str
+    teacher: Ref | None
+    periods_per_week: int | None
+    placed: int
+
+
+class TimetableResponse(BaseModel):
+    term: TimetableTerm
+    #: What the view is of: the class, teacher or room name.
+    title: str
+    #: The weekdays the school teaches (0 = Monday), the grid's columns.
+    school_days: list[int]
+    slots: list[TimetableSlotResponse]
+    #: Class view only: periods placed per class subject.
+    summary: list[PeriodsPlaced] = []
+    #: Lessons of this term are on teachers' calendars.
+    calendar_published: bool = False
+    #: The term was published and its lessons changed since: publish again.
+    calendar_needs_publish: bool = False
+    #: When the term's lessons were last put on teachers' calendars.
+    calendar_published_at: datetime | None = None
+    #: The teacher the view is of (teacher view, and "mine" for a teacher).
+    teacher_id: UUID | None = None
+    #: Closures that fall in the term, first first: no lessons on those days.
+    closures: list[ClosureBrief] = []
+
+
+class TimetableCopy(BaseModel):
+    source_term_id: UUID
+    #: Only these classes; all classes of the year when left out.
+    class_ids: list[UUID] | None = Field(default=None, max_length=500)
+
+
+class TimetableCopyItem(BaseModel):
+    class_id: UUID
+    class_name: str
+    lessons: int = 0
+    reason: str | None = None
+
+
+class TimetableCopyResult(BaseModel):
+    copied: list[TimetableCopyItem] = []
+    skipped: list[TimetableCopyItem] = []
+
+
+class PublishSkipped(BaseModel):
+    slot_id: UUID
+    class_name: str
+    weekday_label: str
+    period_name: str
+    subject_name: str
+    teacher_name: str | None
+    reason: str
+
+
+class TimetablePublishResult(BaseModel):
+    term: Ref
+    #: Lessons (grid slots) put on a calendar, each a weekly series.
+    lessons_published: int
+    #: Calendar events written (one per week per lesson).
+    events_created: int
+    #: Teachers whose calendars now carry lessons.
+    teachers: int
+    #: Earlier lesson events of this term removed first.
+    events_removed: int
+    skipped: list[PublishSkipped] = []
