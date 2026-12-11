@@ -26,6 +26,7 @@ from .schemas import (
     BulkDeleteResult,
     BulkIds,
     ClassCreate,
+    ClassElective,
     ClassListItem,
     ClassOption,
     ClassPromotion,
@@ -37,6 +38,7 @@ from .schemas import (
     ClosureResponse,
     ClosureUpdate,
     ClosureWhen,
+    ElectiveStudentsIn,
     EmployeeOption,
     EnrollmentCreate,
     EnrollmentEnd,
@@ -60,6 +62,8 @@ from .schemas import (
     SchoolDashboard,
     SchoolProfile,
     StudentCreate,
+    StudentElectives,
+    StudentElectivesIn,
     StudentListItem,
     StudentOption,
     StudentResponse,
@@ -79,6 +83,7 @@ from .schemas import (
 from .services import classes as class_services
 from .services import closures as closure_services
 from .services import curriculum
+from .services import electives as elective_services
 from .services import enrollments as enrollment_services
 from .services import guardians as guardian_services
 from .services import periods as period_services
@@ -894,6 +899,64 @@ def class_students(
 ):
     return enrollment_services.class_students(
         db, class_id, company_id=company_id, include_past=include_past
+    )
+
+
+@router.get(
+    "/classes/{class_id}/electives",
+    response_model=list[ClassElective],
+    dependencies=[can_read],
+)
+def class_electives(db: DbSession, company_id: CurrentCompany, class_id: UUID):
+    return elective_services.class_electives(db, class_id, company_id=company_id)
+
+
+@router.put(
+    "/classes/{class_id}/electives/{class_subject_id}",
+    response_model=list[ClassElective],
+    dependencies=[can_update],
+)
+def set_class_elective(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    class_id: UUID,
+    class_subject_id: UUID,
+    data: ElectiveStudentsIn,
+):
+    return elective_services.set_class_elective(
+        db,
+        class_id,
+        class_subject_id,
+        data,
+        company_id=company_id,
+        actor_id=current_user.get_uuid(),
+    )
+
+
+@router.get(
+    "/students/{student_id}/electives",
+    response_model=StudentElectives,
+    dependencies=[can_read],
+)
+def student_electives(db: DbSession, company_id: CurrentCompany, student_id: UUID):
+    return elective_services.student_electives(db, student_id, company_id=company_id)
+
+
+@router.put(
+    "/students/{student_id}/electives",
+    response_model=StudentElectives,
+    dependencies=[can_update],
+)
+def set_student_electives(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    student_id: UUID,
+    data: StudentElectivesIn,
+):
+    return elective_services.set_student_electives(
+        db, student_id, data, company_id=company_id, actor_id=current_user.get_uuid()
     )
 
 

@@ -76,6 +76,8 @@ import {
   GraduationCap,
   School,
   UsersRound,
+  FileSpreadsheet,
+  Table2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -1812,6 +1814,37 @@ export const ATTENDANCE_NAV: AppSidebarConfig = {
   ],
 };
 
+// ── Exams ─────────────────────────────────────────────────────────────────────
+// Kamilora Phase 4. Teachers set assessments and enter scores for their own
+// subjects; the results and term reports are where the head teacher publishes.
+export const EXAMS_NAV: AppSidebarConfig = {
+  appId: "exams",
+  appName: "Exams",
+  appSubtitle: "Scores & report cards",
+  appIcon: FileSpreadsheet,
+  cta: { label: "Enter scores", href: "/exams/scores" },
+  defaultOpen: ["Configuration"],
+  nav: [
+    { type: "link", label: "Dashboard",    icon: LayoutDashboard, href: "/exams" },
+    { type: "link", label: "Assessments",  icon: ClipboardList,   href: "/exams/assessments" },
+    { type: "link", label: "Score sheets", icon: Table2,          href: "/exams/scores" },
+    { type: "link", label: "Results",      icon: BarChart3,       href: "/exams/results" },
+    { type: "link", label: "Term reports", icon: FileText,        href: "/exams/reports" },
+    {
+      type: "group",
+      label: "Configuration",
+      icon: Settings,
+      requiredPermissions: ["configure"],
+      children: [
+        { type: "leaf", label: "Settings",         href: "/exams/config/settings" },
+        { type: "leaf", label: "Assessment types", href: "/exams/config/assessment-types" },
+        { type: "leaf", label: "Grading scales",   href: "/exams/config/grading-scales" },
+        { type: "leaf", label: "Comment bank",     href: "/exams/config/comments" },
+      ],
+    },
+  ],
+};
+
 export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   hr:           HR_NAV,
   "study-radar": SR_NAV,
@@ -1845,4 +1878,5 @@ export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   crm:          CRM_NAV,
   school:       SCHOOL_NAV,
   attendance:   ATTENDANCE_NAV,
+  exams:        EXAMS_NAV,
 };

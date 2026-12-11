@@ -1057,3 +1057,49 @@ class TimetablePublishResult(BaseModel):
     #: Earlier lesson events of this term removed first.
     events_removed: int
     skipped: list[PublishSkipped] = []
+
+
+# ── Electives ─────────────────────────────────────────────────────────────────
+
+
+class ElectiveStudent(BaseModel):
+    id: UUID
+    name: str
+    student_number: str
+
+
+class ClassElective(BaseModel):
+    """An elective subject of a class (its subject is not core) and the
+    students in the class who take it."""
+
+    class_subject_id: UUID
+    subject: Ref
+    teacher: Ref | None = None
+    students: list[ElectiveStudent]
+
+
+class ElectiveStudentsIn(BaseModel):
+    """Everyone in the class who takes the elective (students who have left
+    the class keep their link, for the terms they were in it)."""
+
+    student_ids: list[UUID] = Field(default_factory=list, max_length=500)
+
+
+class StudentElective(BaseModel):
+    class_subject_id: UUID
+    subject: Ref
+    teacher: Ref | None = None
+    taken: bool
+
+
+class StudentElectives(BaseModel):
+    """The electives of the student's current class, and which they take.
+    No class: nothing to choose from."""
+
+    school_class: Ref | None = None
+    academic_year: Ref | None = None
+    electives: list[StudentElective]
+
+
+class StudentElectivesIn(BaseModel):
+    class_subject_ids: list[UUID] = Field(default_factory=list, max_length=100)

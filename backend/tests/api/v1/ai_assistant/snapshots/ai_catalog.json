@@ -402,6 +402,64 @@
         }
       ]
     },
+    "exams": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list assessment_types",
+          "route": "GET /exams/assessment-types",
+          "permission": "exams:read",
+          "search": null,
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list assessments",
+          "route": "GET /exams/assessments",
+          "permission": "exams:read",
+          "search": "q",
+          "filters": [
+            "class_id",
+            "class_subject_id",
+            "subject_id",
+            "term_id",
+            "academic_year_id",
+            "type_id",
+            "mine",
+            "sort"
+          ]
+        },
+        {
+          "op": "get assessments",
+          "route": "GET /exams/assessments/{assessment_id}",
+          "permission": "exams:read"
+        },
+        {
+          "op": "list comment_templates",
+          "route": "GET /exams/comment-templates",
+          "permission": "exams:read",
+          "search": null,
+          "filters": [
+            "kind",
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list grading_scales",
+          "route": "GET /exams/grading-scales",
+          "permission": "exams:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "get grading_scales",
+          "route": "GET /exams/grading-scales/{scale_id}",
+          "permission": "exams:read"
+        }
+      ]
+    },
     "facility": {
       "access": "read",
       "data_class": "general",

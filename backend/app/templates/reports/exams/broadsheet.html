@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+@page { size: A4 landscape; }
+.broadsheet { font-size: 7pt; }
+.broadsheet thead th { font-size: 6.5pt; white-space: normal; padding: 3pt 3pt; }
+.broadsheet tbody td { padding: 2pt 3pt; }
+.grade { color: #475569; font-size: 6.5pt; }
+.meta { font-size: 8pt; color: #475569; margin-bottom: 6pt; }
+{% endblock %}
+
+{% block content %}
+<p class="meta">
+  Class score {{ sheet.class_score_weight }}%, exam score {{ sheet.exam_weight }}%.
+  {% if sheet.scale %}Grading scale: {{ sheet.scale.name }}.{% endif %}
+  Pass mark {{ mark(sheet.pass_mark) }}.
+  {% if sheet.missing_scores %}{{ sheet.missing_scores }} score{{ "s" if sheet.missing_scores != 1 else "" }} not entered yet.{% endif %}
+</p>
+{% if sheet.students %}
+<table class="report-table broadsheet">
+  <thead>
+    <tr>
+      <th>No.</th>
+      <th>Student</th>
+      {% for s in sheet.subjects %}<th class="num">{{ s.code }}</th>{% endfor %}
+      <th class="num">Total</th>
+      <th class="num">Average</th>
+      <th class="num">Position</th>
+      {% if sheet.show_aggregate %}<th class="num">Aggregate</th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for st in sheet.students %}
+    <tr>
+      <td>{{ st.student_number }}</td>
+      <td>{{ st.full_name }}</td>
+      {% for s in sheet.subjects %}
+      {% set r = st.subjects.get(s.class_subject_id) %}
+      <td class="num">{% if r %}{{ mark(r.total) }}{% if r.grade %} <span class="grade">{{ r.grade }}</span>{% endif %}{% else %}<span class="muted">·</span>{% endif %}</td>
+      {% endfor %}
+      <td class="num bold">{{ mark(st.total) }}</td>
+      <td class="num">{{ mark(st.average) }}</td>
+      <td class="num">{{ ordinal(st.position) }}</td>
+      {% if sheet.show_aggregate %}<td class="num">{{ st.aggregate if st.aggregate is not none else "—" }}</td>{% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p class="meta">
+  {% for s in sheet.subjects %}{{ s.code }} = {{ s.subject.name }}{% if not loop.last %}; {% endif %}{% endfor %}.
+  “·” = doesn't take the subject.
+</p>
+{% else %}
+<p class="muted">No students in {{ sheet.school_class.name }} for {{ sheet.term.name }}.</p>
+{% endif %}
+{% endblock %}

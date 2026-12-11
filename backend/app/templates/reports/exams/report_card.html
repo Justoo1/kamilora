@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{# One report card per page. The letterhead is drawn on every card (base's
+   header blocks are left empty), so a class's cards print as separate pages. #}
+
+{% block extra_style %}
+.card { page-break-after: always; position: relative; }
+.card:last-child { page-break-after: auto; }
+.draft-mark {
+  position: absolute; top: 120pt; left: 0; right: 0; text-align: center;
+  font-size: 60pt; font-weight: bold; color: rgba(239, 68, 68, 0.12);
+  transform: rotate(-20deg);
+}
+.school-head { text-align: center; border-bottom: 2.5pt solid {{ company.primary_color }}; padding-bottom: 6pt; margin-bottom: 8pt; }
+.school-head img { max-height: 48pt; max-width: 120pt; }
+.school-name { font-size: 15pt; font-weight: bold; color: {{ company.primary_color }}; }
+.school-meta { font-size: 8pt; color: #475569; }
+.motto { font-style: italic; font-size: 8pt; color: #475569; }
+.card-title { text-align: center; font-size: 11pt; font-weight: bold; margin: 4pt 0 8pt; text-transform: uppercase; letter-spacing: 0.5pt; }
+.info { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 8pt; }
+.info td { padding: 2pt 4pt; }
+.info .label { color: #475569; width: 18%; }
+.info .value { font-weight: 600; width: 32%; }
+.boxes { display: flex; gap: 6pt; margin-bottom: 8pt; }
+.box { flex: 1; text-align: center; padding: 5pt 4pt; border-radius: 3pt; background: #f1f5f9; }
+.box .n { display: block; font-size: 12pt; font-weight: bold; color: #0f172a; }
+.box .l { font-size: 7pt; text-transform: uppercase; color: #475569; }
+.section-title { font-size: 8pt; font-weight: bold; text-transform: uppercase; color: #334155; margin: 8pt 0 3pt; }
+.ratings { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+.ratings td { padding: 3pt 4pt; border-bottom: 0.4pt solid #e2e8f0; vertical-align: top; }
+.ratings .label { color: #475569; width: 26%; }
+.key { width: 100%; border-collapse: collapse; font-size: 7pt; margin-top: 4pt; }
+.key td { padding: 1.5pt 3pt; border: 0.4pt solid #e2e8f0; text-align: center; }
+.signatures { display: flex; gap: 16pt; margin-top: 22pt; }
+.signature { flex: 1; border-top: 0.6pt solid #334155; padding-top: 2pt; font-size: 7.5pt; color: #475569; text-align: center; }
+.note { font-size: 7.5pt; color: #64748b; }
+{% endblock %}
+
+{% block company_header %}{% endblock %}
+{% block header_meta %}{% endblock %}
+
+{% block content %}
+{% for card in cards %}
+{% set d = card.data %}
+<div class="card">
+  {% if draft %}<div class="draft-mark">DRAFT</div>{% endif %}
+  <div class="school-head">
+    {% if company.logo_b64 %}<img src="{{ company.logo_b64 }}" alt=""><br>{% endif %}
+    <div class="school-name">{{ company.name }}</div>
+    {% if company.address %}<div class="school-meta">{{ company.address }}</div>{% endif %}
+    {% if company.school_code %}<div class="school-meta">School code: {{ company.school_code }}</div>{% endif %}
+    {% if company.motto %}<div class="motto">“{{ company.motto }}”</div>{% endif %}
+  </div>
+  <div class="card-title">Terminal report — {{ d.term }}, {{ d.year }}</div>
+
+  <table class="info">
+    <tr>
+      <td class="label">Name</td><td class="value">{{ d.student.name }}</td>
+      <td class="label">Student number</td><td class="value">{{ d.student.number }}</td>
+    </tr>
+    <tr>
+      <td class="label">Class</td><td class="value">{{ d['class'] }}</td>
+      <td class="label">Gender</td><td class="value">{{ d.student.gender or "—" }}</td>
+    </tr>
+    <tr>
+      <td class="label">Term</td>
+      <td class="value">{{ d.term_start | format_date(company.date_format) }} – {{ d.term_end | format_date(company.date_format) }}</td>
+      <td class="label">Date of birth</td>
+      <td class="value">{{ d.student.date_of_birth | format_date(company.date_format) if d.student.date_of_birth else "—" }}</td>
+    </tr>
+    <tr>
+      <td class="label">Position</td>
+      <td class="value">{% if d.position %}{{ ordinal(d.position) }} of {{ d.out_of }}{% else %}—{% endif %}</td>
+      <td class="label">Next term begins</td>
+      <td class="value">{{ d.next_term_begins | format_date(company.date_format) if d.next_term_begins else "—" }}</td>
+    </tr>
+  </table>
+
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th>Subject</th>
+        <th class="num">Class score ({{ d.class_score_weight }}%)</th>
+        <th class="num">Exam score ({{ d.exam_weight }}%)</th>
+        <th class="num">Total</th>
+        <th>Grade</th>
+        <th class="num">Position</th>
+        <th>Remark</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in d.subjects %}
+      <tr>
+        <td>{{ s.name }}</td>
+        <td class="num">{{ mark(s.class_score) }}</td>
+        <td class="num">{{ mark(s.exam_score) }}</td>
+        <td class="num bold">{{ mark(s.total) }}</td>
+        <td>{{ s.grade or "—" }}</td>
+        <td class="num">{{ ordinal(s.position) }}</td>
+        <td>{{ s.interpretation or "" }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="muted">No subjects.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="boxes">
+    <div class="box"><span class="n">{{ mark(d.total) }}</span><span class="l">Total marks</span></div>
+    <div class="box"><span class="n">{{ mark(d.average) }}</span><span class="l">Average</span></div>
+    <div class="box"><span class="n">{{ d.subjects_passed }} / {{ d.subjects|length }}</span><span class="l">Subjects passed</span></div>
+    {% if d.show_aggregate %}
+    <div class="box"><span class="n">{{ d.aggregate if d.aggregate is not none else "—" }}</span><span class="l">Aggregate</span></div>
+    {% endif %}
+    {% if d.attendance %}
+    <div class="box"><span class="n">{{ d.attendance.present + d.attendance.late }} / {{ d.attendance.marked }}</span><span class="l">Days present</span></div>
+    {% endif %}
+  </div>
+  {% if d.show_aggregate and d.aggregate is none and d.aggregate_note %}
+  <p class="note">Aggregate: {{ d.aggregate_note }}</p>
+  {% endif %}
+  {% if d.attendance %}
+  <p class="note">Attendance: present {{ d.attendance.present }}, late {{ d.attendance.late }}, absent {{ d.attendance.absent }}, excused {{ d.attendance.excused }}{% if d.attendance.rate is not none %} — {{ d.attendance.rate }}%{% endif %}.</p>
+  {% endif %}
+
+  <div class="section-title">Conduct and comments</div>
+  <table class="ratings">
+    <tr><td class="label">Conduct</td><td>{{ card.conduct or "" }}</td></tr>
+    <tr><td class="label">Attitude</td><td>{{ card.attitude or "" }}</td></tr>
+    <tr><td class="label">Interest</td><td>{{ card.interest or "" }}</td></tr>
+    <tr><td class="label">Class teacher's comment</td><td>{{ card.class_teacher_comment or "" }}</td></tr>
+    <tr><td class="label">Head teacher's comment</td><td>{{ card.head_comment or "" }}</td></tr>
+    {% if d.is_last_term %}
+    <tr><td class="label">Promotion</td><td class="bold">{{ d.promotion or "—" }}</td></tr>
+    {% endif %}
+  </table>
+
+  {% if d.bands %}
+  <div class="section-title">Grading key{% if d.scale %} ({{ d.scale }}){% endif %}</div>
+  <table class="key">
+    <tr>{% for b in d.bands %}<td><strong>{{ b.grade }}</strong><br>{{ b.min }}–{{ b.max }}{% if b.interpretation %}<br>{{ b.interpretation }}{% endif %}</td>{% endfor %}</tr>
+  </table>
+  {% endif %}
+
+  <div class="signatures">
+    <div class="signature">Class teacher{% if d.class_teacher %}: {{ d.class_teacher }}{% endif %}</div>
+    <div class="signature">Head teacher</div>
+    <div class="signature">Parent or guardian</div>
+  </div>
+</div>
+{% else %}
+<p class="muted">No report cards to print.</p>
+{% endfor %}
+{% endblock %}

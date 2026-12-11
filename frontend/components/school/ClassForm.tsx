@@ -53,6 +53,7 @@ import {
 } from "@/lib/school";
 
 import { ClassFieldError } from "./ClassFailureList";
+import { ClassElectivesPanel } from "./ClassElectivesPanel";
 import { ClassStudentsPanel } from "./ClassStudentsPanel";
 import { ClassSubjectsPanel } from "./ClassSubjectsPanel";
 
@@ -422,6 +423,7 @@ function ClassFormFields({ initial }: { initial?: SchoolClass }) {
           <>
             <ClassStudentsPanel schoolClass={initial!} />
             <ClassSubjectsPanel schoolClass={initial!} />
+            <ClassElectivesPanel schoolClass={initial!} />
             <div className="px-6 pb-8">
               <Chatter resModel={CLASS_RES_MODEL} resId={initial!.id} />
             </div>

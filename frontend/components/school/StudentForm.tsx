@@ -19,6 +19,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StudentAttendancePanel } from "@/components/attendance/StudentAttendancePanel";
+import { StudentResultsPanel } from "@/components/exams/StudentResultsPanel";
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { Chatter } from "@/components/shared/Chatter/Chatter";
 import { PermissionGate } from "@/components/shared/PermissionGate";
@@ -68,6 +69,7 @@ import {
 } from "@/lib/school";
 
 import { StudentClassesPanel } from "./StudentClassesPanel";
+import { StudentElectivesPanel } from "./StudentElectivesPanel";
 import { StudentGuardiansPanel } from "./StudentGuardiansPanel";
 
 function FieldError({ message }: { message?: string }) {
@@ -199,7 +201,7 @@ function StudentFormLoader() {
 
 // ── Fields ────────────────────────────────────────────────────────────────────
 
-type PanelTab = "guardians" | "classes" | "attendance";
+type PanelTab = "guardians" | "classes" | "attendance" | "exams";
 
 function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: () => void }) {
   const router = useRouter();
@@ -208,6 +210,8 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
   const perms = useAppPermissions("school");
   // The Attendance app adds its tab here for people who can read it.
   const attendancePerms = useAppPermissions("attendance");
+  // And the Exams app its results tab.
+  const examsPerms = useAppPermissions("exams");
   const isEdit = Boolean(initial);
   const readOnly = isEdit && !perms.canUpdate;
   const today = todayIsoInZone(settings.timezone);
@@ -601,6 +605,7 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
                 ...(attendancePerms.canRead
                   ? [{ key: "attendance" as const, label: "Attendance" }]
                   : []),
+                ...(examsPerms.canRead ? [{ key: "exams" as const, label: "Exams" }] : []),
               ]}
               value={tab}
               onChange={setTab}
@@ -609,7 +614,12 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
               {tab === "guardians" ? (
                 <StudentGuardiansPanel student={initial!} />
               ) : tab === "classes" ? (
-                <StudentClassesPanel student={initial!} formatDate={formatDate} />
+                <>
+                  <StudentClassesPanel student={initial!} formatDate={formatDate} />
+                  <StudentElectivesPanel studentId={initial!.id} />
+                </>
+              ) : tab === "exams" ? (
+                <StudentResultsPanel studentId={initial!.id} />
               ) : (
                 <StudentAttendancePanel studentId={initial!.id} />
               )}

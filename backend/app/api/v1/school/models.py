@@ -520,6 +520,37 @@ class SchClassSubject(BaseModel):
     )
 
 
+class SchStudentSubject(BaseModel):
+    """A student taking an elective class subject. A core subject (its
+    ``SchSubject.is_core``) is taken by everyone in the class and has no rows
+    here; an elective is taken only by the students linked to it. Exams reads
+    this to decide who is on a subject's score sheet and report."""
+
+    __tablename__ = "sch_student_subjects"
+
+    student_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_students.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    class_subject_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_class_subjects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    student = relationship("SchStudent", lazy="joined")
+    class_subject = relationship("SchClassSubject", lazy="joined")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "student_id", "class_subject_id", name="uq_sch_student_subjects"
+        ),
+    )
+
+
 class SchEnrollment(BaseModel):
     """A student's place in a class. ``academic_year_id`` repeats the class's
     year so the database itself can hold "one active class per student per

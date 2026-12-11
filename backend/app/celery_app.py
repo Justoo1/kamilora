@@ -22,6 +22,7 @@ celery = Celery(
     include=[
         "app.tasks.email",
         "app.tasks.cleanup",
+        "app.tasks.exams",
         "api.v1.accounting.tasks",
         "api.v1.sop_tracker.tasks",
         "api.v1.calendar.tasks",

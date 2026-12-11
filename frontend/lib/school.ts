@@ -976,3 +976,51 @@ export function defaultTermId(years: AcademicYear[]): string {
     ""
   );
 }
+
+// ── Electives ─────────────────────────────────────────────────────────────────
+// A core subject is taken by everyone in the class; an elective only by the
+// students linked to it (`sch_student_subjects`). Exams reads these links to
+// decide who is on an elective's score sheet and report.
+
+export interface ElectiveStudent extends Ref {
+  student_number: string;
+}
+
+export interface ClassElective {
+  class_subject_id: string;
+  subject: Ref;
+  teacher: Ref | null;
+  students: ElectiveStudent[];
+}
+
+export interface StudentElective {
+  class_subject_id: string;
+  subject: Ref;
+  teacher: Ref | null;
+  taken: boolean;
+}
+
+/** The electives of the student's current class, and which they take.
+ *  No class: `school_class` is null and there is nothing to choose. */
+export interface StudentElectives {
+  school_class: Ref | null;
+  academic_year: Ref | null;
+  electives: StudentElective[];
+}
+
+export const getClassElectives = (classId: string) =>
+  apiClient.get<ClassElective[]>(`${BASE}/classes/${classId}/electives`);
+export const setClassElectiveStudents = (
+  classId: string,
+  classSubjectId: string,
+  studentIds: string[],
+) =>
+  apiClient.put<ClassElective[]>(`${BASE}/classes/${classId}/electives/${classSubjectId}`, {
+    student_ids: studentIds,
+  });
+export const getStudentElectives = (studentId: string) =>
+  apiClient.get<StudentElectives>(`${BASE}/students/${studentId}/electives`);
+export const setStudentElectives = (studentId: string, classSubjectIds: string[]) =>
+  apiClient.put<StudentElectives>(`${BASE}/students/${studentId}/electives`, {
+    class_subject_ids: classSubjectIds,
+  });

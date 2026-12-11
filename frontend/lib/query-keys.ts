@@ -846,6 +846,11 @@ export const queryKeys = {
       all:  () => ["school", "closures"] as const,
       list: (p: object) => ["school", "closures", "list", p] as const,
     },
+    electives: {
+      all:     () => ["school", "electives"] as const,
+      class:   (classId: string) => ["school", "electives", "class", classId] as const,
+      student: (studentId: string) => ["school", "electives", "student", studentId] as const,
+    },
     timetable: {
       all:  () => ["school", "timetable"] as const,
       view: (p: object) => ["school", "timetable", "view", p] as const,
@@ -862,6 +867,32 @@ export const queryKeys = {
     },
     classSummary:   (p: object) => ["attendance", "summary", "class", p] as const,
     studentSummary: (p: object) => ["attendance", "summary", "student", p] as const,
+  },
+  exams: {
+    all:              () => ["exams"] as const,
+    dashboard:        (termId?: string) => ["exams", "dashboard", termId ?? null] as const,
+    settings:         () => ["exams", "settings"] as const,
+    assessmentTypes:  (includeInactive = false) => ["exams", "assessment-types", includeInactive] as const,
+    scales: {
+      all:    () => ["exams", "scales"] as const,
+      list:   () => ["exams", "scales", "list"] as const,
+      detail: (id: string) => ["exams", "scales", "detail", id] as const,
+    },
+    commentTemplates: (p: object = {}) => ["exams", "comment-templates", p] as const,
+    classSubjects:    (p: object) => ["exams", "class-subjects", p] as const,
+    assessments: {
+      all:    () => ["exams", "assessments"] as const,
+      list:   (p: object) => ["exams", "assessments", "list", p] as const,
+      detail: (id: string) => ["exams", "assessments", "detail", id] as const,
+    },
+    sheet:            (classSubjectId: string, termId: string) => ["exams", "sheet", classSubjectId, termId] as const,
+    broadsheet:       (classId: string, termId: string) => ["exams", "broadsheet", classId, termId] as const,
+    studentResults:   (p: object) => ["exams", "student-results", p] as const,
+    reportSets: {
+      all:    () => ["exams", "report-sets"] as const,
+      list:   (p: object) => ["exams", "report-sets", "list", p] as const,
+      detail: (id: string) => ["exams", "report-sets", "detail", id] as const,
+    },
   },
   maintenance: {
     equipment: {

@@ -35,6 +35,7 @@ DIRECT_SENDERS = {
     "api/v1/synapse/tasks.py": "skips a company whose reminders are off",
     "api/v1/study_radar/services/notifications.py": "records the delivery as off",
     "api/v1/sales/services.py": "a quotation the user composed and sent (COMPOSED)",
+    "api/v1/exams/services/notices.py": "report cards with a PDF: checks email_enabled",
 }
 
 

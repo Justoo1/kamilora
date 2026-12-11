@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  FileSpreadsheet,
   Users,
   Users2,
   ShoppingCart,
@@ -229,6 +230,18 @@ export const ALL_APPS: AppModule[] = [
     icon: ClipboardCheck,
     href: "/attendance",
     tags: ["attendance", "register", "roll call", "absent", "late", "school", "education"],
+    category: "education",
+    roles: ["admin", "manager"],
+  },
+  {
+    // Kamilora Phase 4: assessments, scores, results and term reports.
+    // Launcher id, route and permission app are all `exams`.
+    id: "exams",
+    name: "Exams",
+    description: "Assessments, scores, results & report cards",
+    icon: FileSpreadsheet,
+    href: "/exams",
+    tags: ["exams", "assessments", "scores", "grades", "results", "report cards", "school", "education"],
     category: "education",
     roles: ["admin", "manager"],
   },
