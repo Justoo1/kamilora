@@ -55,6 +55,10 @@ TEST_MANAGEMENT_DUE = "test_management_due"
 AI_DAILY_DIGEST = "ai_daily_digest"
 ATTENDANCE_ABSENCE_NOTICES = "attendance_absence_notices"
 EXAMS_REPORT_CARDS = "exams_report_cards"
+FEES_BILLS = "fees_bills"
+FEES_RECEIPTS = "fees_receipts"
+FEES_REMINDERS = "fees_reminders"
+PAYROLL_PAYSLIPS = "payroll_payslips"
 
 # The page lists them in this order.
 KINDS: tuple[EmailKind, ...] = (
@@ -164,6 +168,35 @@ KINDS: tuple[EmailKind, ...] = (
         "Report cards to guardians",
         "Emails each student's report card (PDF) to their guardians when a "
         "class's term reports are published (once per report).",
+    ),
+    EmailKind(
+        FEES_BILLS,
+        "Fees",
+        "Bills to guardians",
+        "Emails each fee bill (PDF) to the student's guardians when it is "
+        "posted (once per bill).",
+    ),
+    EmailKind(
+        FEES_RECEIPTS,
+        "Fees",
+        "Receipts to guardians",
+        "Emails the receipt (PDF) to the student's guardians when a fee "
+        "payment is recorded (once per receipt).",
+    ),
+    EmailKind(
+        FEES_REMINDERS,
+        "Fees",
+        "Fee reminders",
+        "Emails guardians a list of a student's overdue bills: sent from the "
+        "outstanding fees report, and daily on the schedule set in Fees "
+        "settings (at most the number of reminders set there per bill).",
+    ),
+    EmailKind(
+        PAYROLL_PAYSLIPS,
+        "Payroll",
+        "Payslips to employees",
+        "Emails each employee their payslip (PDF) at their work email, else "
+        "their personal email, when a pay run is posted (once per payslip).",
     ),
 )
 KINDS_BY_KEY = {k.key: k for k in KINDS}

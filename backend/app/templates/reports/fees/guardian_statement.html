@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+.child { font-size: 10pt; font-weight: bold; margin: 10pt 0 4pt; color: #0f172a; }
+.summary { font-size: 9pt; margin-bottom: 10pt; }
+.summary strong { font-size: 11pt; }
+.totals { width: 50%; margin-left: auto; border-collapse: collapse; font-size: 9pt; margin-top: 8pt; }
+.totals td { padding: 3pt 6pt; border-bottom: 0.4pt solid #e2e8f0; }
+.totals tr:last-child td { font-weight: bold; border-top: 1.5pt solid {{ company.primary_color }}; }
+{% endblock %}
+
+{% block content %}
+<p class="summary">
+  {{ guardian.name }}{% if guardian.email %} · {{ guardian.email }}{% endif %}.
+  Total owed: <strong>{{ closing | format_currency(currency) }}</strong>
+</p>
+{% for st in sections %}
+<div class="child">{{ st.student.full_name }} ({{ st.student.student_number }})</div>
+{% include "fees/_statement_table.html" %}
+{% else %}
+<p class="muted">No fee bills have been addressed to this guardian.</p>
+{% endfor %}
+{% if sections | length > 1 %}
+<table class="totals">
+  {% if show_opening %}<tr><td>Opening balance</td><td class="num">{{ opening | format_currency(currency) }}</td></tr>{% endif %}
+  <tr><td>Charges</td><td class="num">{{ charges | format_currency(currency) }}</td></tr>
+  <tr><td>Payments</td><td class="num">{{ payments | format_currency(currency) }}</td></tr>
+  <tr><td>Total owed</td><td class="num">{{ closing | format_currency(currency) }}</td></tr>
+</table>
+{% endif %}
+{% endblock %}

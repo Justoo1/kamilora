@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StudentAttendancePanel } from "@/components/attendance/StudentAttendancePanel";
 import { StudentResultsPanel } from "@/components/exams/StudentResultsPanel";
+import { StudentFeesPanel } from "@/components/fees/StudentFeesPanel";
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { Chatter } from "@/components/shared/Chatter/Chatter";
 import { PermissionGate } from "@/components/shared/PermissionGate";
@@ -37,6 +38,7 @@ import {
   StatusPill,
   TabRow,
 } from "@/components/erp";
+import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import {
   clearField,
@@ -45,6 +47,7 @@ import {
   isNotFound,
   type FieldErrors,
 } from "@/lib/api-errors";
+import { isAppEnabledForRegion } from "@/lib/apps-registry";
 import { todayIsoInZone } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
@@ -201,7 +204,7 @@ function StudentFormLoader() {
 
 // ── Fields ────────────────────────────────────────────────────────────────────
 
-type PanelTab = "guardians" | "classes" | "attendance" | "exams";
+type PanelTab = "guardians" | "classes" | "attendance" | "exams" | "fees";
 
 function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: () => void }) {
   const router = useRouter();
@@ -212,6 +215,13 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
   const attendancePerms = useAppPermissions("attendance");
   // And the Exams app its results tab.
   const examsPerms = useAppPermissions("exams");
+  // And the Fees app its tab, where the app is enabled.
+  const feesPerms = useAppPermissions("fees");
+  const { state: authState } = useAuth();
+  const showFees =
+    feesPerms.canRead &&
+    (authState.status !== "authenticated" ||
+      isAppEnabledForRegion("fees", authState.user.enabled_apps));
   const isEdit = Boolean(initial);
   const readOnly = isEdit && !perms.canUpdate;
   const today = todayIsoInZone(settings.timezone);
@@ -606,6 +616,7 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
                   ? [{ key: "attendance" as const, label: "Attendance" }]
                   : []),
                 ...(examsPerms.canRead ? [{ key: "exams" as const, label: "Exams" }] : []),
+                ...(showFees ? [{ key: "fees" as const, label: "Fees" }] : []),
               ]}
               value={tab}
               onChange={setTab}
@@ -620,6 +631,8 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
                 </>
               ) : tab === "exams" ? (
                 <StudentResultsPanel studentId={initial!.id} />
+              ) : tab === "fees" ? (
+                <StudentFeesPanel studentId={initial!.id} />
               ) : (
                 <StudentAttendancePanel studentId={initial!.id} />
               )}

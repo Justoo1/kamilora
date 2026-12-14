@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+.variance-good { color: #15803d; }
+.variance-bad { color: #b91c1c; }
+.subtotal-row td { font-weight: bold; background-color: #f1f5f9; border-top: 0.8pt solid #cbd5e1; }
+.line-note { color: #64748b; font-size: 7.5pt; }
+{% endblock %}
+
+{% block header_meta %}
+<div class="report-title-block">
+  <div class="report-title">Budget vs Actual</div>
+  <div class="report-subtitle">{{ data.budget_name }} · {{ state_label }}</div>
+  <div class="report-subtitle">
+    Budget {{ data.date_from | format_date(company.date_format) }} – {{ data.date_to | format_date(company.date_format) }}
+    · actuals to {{ data.as_of_date | format_date(company.date_format) }}
+  </div>
+</div>
+{% endblock %}
+
+{% set cur = company.currency %}
+{% set dec = company.decimal_accuracy %}
+
+{% macro pct(value) %}{% if value is none %}—{% else %}{{ "%.1f" | format(value | float) }}%{% endif %}{% endmacro %}
+
+{% macro section(title, sec) %}
+<tr class="section-header">
+  <td colspan="6">{{ title }}</td>
+</tr>
+{% for row in sec.lines %}
+<tr>
+  <td class="muted mono">{{ row.account_code }}</td>
+  <td>
+    {{ row.account_name }}
+    {% if row.note %}<div class="line-note">{{ row.note }}</div>{% endif %}
+  </td>
+  <td class="num mono">{{ row.budget | format_currency(cur, dec) }}</td>
+  <td class="num mono">{{ row.actual | format_currency(cur, dec) }}</td>
+  <td class="num mono {{ 'variance-good' if row.favourable else 'variance-bad' }}">{{ row.variance | format_currency(cur, dec) }}</td>
+  <td class="num mono">{{ pct(row.pct_used) }}</td>
+</tr>
+{% else %}
+<tr>
+  <td></td>
+  <td class="muted" colspan="5">No {{ title | lower }} lines on this budget.</td>
+</tr>
+{% endfor %}
+<tr class="subtotal-row">
+  <td></td>
+  <td>Total {{ title | lower }}</td>
+  <td class="num mono">{{ sec.budget | format_currency(cur, dec) }}</td>
+  <td class="num mono">{{ sec.actual | format_currency(cur, dec) }}</td>
+  <td class="num mono {{ 'variance-good' if sec.favourable else 'variance-bad' }}">{{ sec.variance | format_currency(cur, dec) }}</td>
+  <td class="num mono">{{ pct(sec.pct_used) }}</td>
+</tr>
+{% endmacro %}
+
+{% block content %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:9%">Code</th>
+      <th style="width:33%">Account</th>
+      <th class="num" style="width:15%">Budget</th>
+      <th class="num" style="width:15%">Actual</th>
+      <th class="num" style="width:16%">Variance</th>
+      <th class="num" style="width:12%">% used</th>
+    </tr>
+  </thead>
+  <tbody>
+    {{ section("Income", data.income) }}
+    {{ section("Expense", data.expense) }}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td></td>
+      <td>Net (income less expense)</td>
+      <td class="num mono">{{ data.net_budget | format_currency(cur, dec) }}</td>
+      <td class="num mono">{{ data.net_actual | format_currency(cur, dec) }}</td>
+      <td class="num mono">{{ data.net_variance | format_currency(cur, dec) }}</td>
+      <td></td>
+    </tr>
+  </tfoot>
+</table>
+<p class="muted" style="font-size:7.5pt;">
+  Actuals are posted journal entries only (drafts are left out). Expense actual = debits − credits;
+  income actual = credits − debits. Variance = actual − budget: green is favourable (spending under
+  budget, income over it), red is not.
+</p>
+{% endblock %}

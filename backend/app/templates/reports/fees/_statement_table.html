@@ -1,0 +1,41 @@
+{# One student's statement lines: `st` is a reports.Statement. #}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Reference</th>
+      <th>Description</th>
+      <th class="num">Charges</th>
+      <th class="num">Payments</th>
+      <th class="num">Balance</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% if show_opening %}
+    <tr>
+      <td colspan="5"><em>Opening balance</em></td>
+      <td class="num">{{ st.opening | format_currency(currency) }}</td>
+    </tr>
+    {% endif %}
+    {% for line in st.lines %}
+    <tr>
+      <td>{{ line.date | format_date(company.date_format) }}</td>
+      <td class="mono">{{ line.reference }}</td>
+      <td>{{ line.description }}</td>
+      <td class="num">{% if line.charge %}{{ line.charge | format_currency(currency) }}{% endif %}</td>
+      <td class="num">{% if line.payment %}{{ line.payment | format_currency(currency) }}{% endif %}</td>
+      <td class="num">{{ line.balance | format_currency(currency) }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">No bills or payments in this period.</td></tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="3">Closing balance</td>
+      <td class="num">{{ st.charges | format_currency(currency) }}</td>
+      <td class="num">{{ st.payments | format_currency(currency) }}</td>
+      <td class="num">{{ st.closing | format_currency(currency) }}</td>
+    </tr>
+  </tfoot>
+</table>

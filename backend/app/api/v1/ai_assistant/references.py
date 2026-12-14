@@ -54,6 +54,7 @@ SEQUENCE_CODE_OWNERS: dict[str, str] = {
     "dvt_capa": "deviation_tracker",
     "vet_case": "veterinary",
     "sch_student": "school",
+    "fee_receipt": "fees",
 }
 
 

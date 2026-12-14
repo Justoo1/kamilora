@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+@page { size: A4 landscape; }
+{% endblock %}
+
+{% block content %}
+{% if rows %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th>No.</th>
+      <th>Employee</th>
+      <th>SSNIT number</th>
+      <th class="num">Basic salary</th>
+      <th class="num">Insurable earnings</th>
+      <th class="num">{{ labels.employee }}</th>
+      <th class="num">{{ labels.employer }}</th>
+      <th class="num">Total</th>
+      <th class="num">{{ labels.tier1 }}</th>
+      <th class="num">{{ labels.tier2 }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.employee_number or "" }}</td>
+      <td>{{ r.employee }}{% if r.exempt %} <span class="muted">(exempt)</span>{% endif %}</td>
+      <td class="mono">{{ r.ssnit_number or "—" }}</td>
+      <td class="num">{{ money(r.basic) }}</td>
+      <td class="num">{{ money(r.base) }}</td>
+      <td class="num">{{ money(r.employee_ssnit) }}</td>
+      <td class="num">{{ money(r.employer_ssnit) }}</td>
+      <td class="num">{{ money(r.total) }}</td>
+      <td class="num">{{ money(r.tier1) }}</td>
+      <td class="num">{{ money(r.tier2) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td></td>
+      <td>Total ({{ rows | length }} employee{{ "s" if rows | length != 1 else "" }})</td>
+      <td></td>
+      <td class="num">{{ money(totals.basic) }}</td>
+      <td class="num">{{ money(totals.base) }}</td>
+      <td class="num">{{ money(totals.employee_ssnit) }}</td>
+      <td class="num">{{ money(totals.employer_ssnit) }}</td>
+      <td class="num">{{ money(totals.total) }}</td>
+      <td class="num">{{ money(totals.tier1) }}</td>
+      <td class="num">{{ money(totals.tier2) }}</td>
+    </tr>
+  </tfoot>
+</table>
+<p class="muted">Amounts in {{ company.currency }}. {{ labels.cap }}</p>
+{% else %}
+<p class="muted">No payslips in this pay run yet.</p>
+{% endif %}
+{% endblock %}

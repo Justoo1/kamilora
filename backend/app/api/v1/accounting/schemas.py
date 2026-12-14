@@ -17,8 +17,11 @@ from core.validators import (
 )
 
 from .models import (
+    BUDGET_LINE_NOTE_MAX,
+    BUDGET_NAME_MAX,
     AccountType,
     BankStatementState,
+    BudgetState,
     CashFlowSection,
     InvoiceStatus,
     InvoiceType,
@@ -1248,3 +1251,225 @@ class BankLineSuggestions(BaseModel):
     amount: Decimal | None = None
     payment_ref: str | None = None
     suggestions: list[BankMatchSuggestion] = []
+
+
+# ── Budgets ───────────────────────────────────────────────────────────────────
+
+#: Lengths the budget form's inputs share with the API (CB-10).
+BUDGET_NOTES_MAX = 2000
+BUDGET_REASON_MAX = 500
+#: The most lines one budget may carry (a chart of accounts is smaller).
+BUDGET_MAX_LINES = 500
+
+_BUDGET_DATE_LABELS = {"start_label": "Start date", "end_label": "End date"}
+
+
+def _check_budget_dates(date_from: date | None, date_to: date | None) -> None:
+    check_date_order(date_from, date_to, end_field="date_to", **_BUDGET_DATE_LABELS)
+
+
+class BudgetLineIn(BaseModel):
+    account_id: UUID
+    # Money a person types: 2 decimals, never negative, never past the column
+    # (Numeric(12, 2)) — CB-06/07/09.
+    amount: Decimal = Field(ge=0, le=MAX_MONEY, decimal_places=2)
+    note: str | None = Field(default=None, max_length=BUDGET_LINE_NOTE_MAX)
+
+    @field_validator("note")
+    @classmethod
+    def _note(cls, v: str | None) -> str | None:
+        return clean_text(v)
+
+
+def _check_budget_lines(lines: list[BudgetLineIn] | None) -> None:
+    """One line per account: the second use of an account is refused under
+    its own row, naming the row that already has it."""
+    if not lines:
+        return
+    seen: dict[UUID, int] = {}
+    for index, line in enumerate(lines):
+        if line.account_id in seen:
+            raise FieldValueError(
+                f"lines.{index}.account_id",
+                f"Row {index + 1}: this account is already on row "
+                f"{seen[line.account_id] + 1}.",
+            )
+        seen[line.account_id] = index
+
+
+class BudgetCreate(BaseModel):
+    name: str = Field(max_length=BUDGET_NAME_MAX)
+    date_from: Date
+    date_to: Date
+    notes: str | None = Field(default=None, max_length=BUDGET_NOTES_MAX)
+    lines: list[BudgetLineIn] = Field(default_factory=list, max_length=BUDGET_MAX_LINES)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v):
+        return required_name(v, "Name") if isinstance(v, str) or v is None else v
+
+    @field_validator("notes")
+    @classmethod
+    def _notes(cls, v: str | None) -> str | None:
+        return clean_text(v)
+
+    @model_validator(mode="after")
+    def _rules(self):
+        _check_budget_dates(self.date_from, self.date_to)
+        _check_budget_lines(self.lines)
+        return self
+
+
+class BudgetUpdate(BaseModel):
+    """Partial update of a draft budget. ``lines``, when sent, replaces them
+    all. The date order is checked again by the service on the merged values."""
+
+    name: str | None = Field(default=None, max_length=BUDGET_NAME_MAX)
+    date_from: Date | None = None
+    date_to: Date | None = None
+    notes: str | None = Field(default=None, max_length=BUDGET_NOTES_MAX)
+    lines: list[BudgetLineIn] | None = Field(default=None, max_length=BUDGET_MAX_LINES)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        return optional_name(v, "Name")
+
+    @field_validator("notes")
+    @classmethod
+    def _notes(cls, v: str | None) -> str | None:
+        return clean_text(v)
+
+    @model_validator(mode="after")
+    def _rules(self):
+        _check_budget_dates(self.date_from, self.date_to)
+        _check_budget_lines(self.lines)
+        return self
+
+
+class BudgetDuplicateIn(BaseModel):
+    """A copy of a budget's lines as a new draft for another period."""
+
+    name: str = Field(max_length=BUDGET_NAME_MAX)
+    date_from: Date
+    date_to: Date
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v):
+        return required_name(v, "Name") if isinstance(v, str) or v is None else v
+
+    @model_validator(mode="after")
+    def _rules(self):
+        _check_budget_dates(self.date_from, self.date_to)
+        return self
+
+
+class BudgetReasonIn(BaseModel):
+    reason: str = Field(max_length=BUDGET_REASON_MAX)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _reason(cls, v):
+        if isinstance(v, str) or v is None:
+            cleaned = clean_text(v)
+            if cleaned is None:
+                raise ValueError("Reason is required.")
+            return cleaned
+        return v
+
+
+class BudgetBulkIds(BaseModel):
+    ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
+class BudgetBulkDeleteFailure(BaseModel):
+    id: UUID
+    label: str
+    reason: str
+
+
+class BudgetBulkDeleteResult(BaseModel):
+    deleted: int
+    failed: list[BudgetBulkDeleteFailure] = Field(default_factory=list)
+
+
+class BudgetLineResponse(BaseModel):
+    id: UUID
+    account_id: UUID
+    account_code: str
+    account_name: str
+    account_type: AccountType
+    account_active: bool
+    amount: Decimal
+    note: str | None
+
+
+class BudgetListItem(BaseModel):
+    id: UUID
+    name: str
+    date_from: Date
+    date_to: Date
+    state: BudgetState
+    line_count: int
+    total_income: Decimal
+    total_expense: Decimal
+    updated_at: datetime | None = None
+
+
+class BudgetOption(BaseModel):
+    id: UUID
+    name: str
+    date_from: Date
+    date_to: Date
+    state: BudgetState
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class BudgetResponse(BudgetListItem):
+    notes: str | None
+    lines: list[BudgetLineResponse]
+    created_at: datetime | None = None
+
+
+class BudgetVsActualLine(BaseModel):
+    line_id: UUID
+    account_id: UUID
+    account_code: str
+    account_name: str
+    note: str | None
+    budget: Decimal
+    actual: Decimal
+    # actual - budget; ``favourable`` says which way is good for the section
+    # (spending under an expense budget, earning over an income one).
+    variance: Decimal
+    # actual / budget x 100, one decimal; None when the budget is 0.
+    pct_used: Decimal | None
+    favourable: bool
+
+
+class BudgetVsActualSection(BaseModel):
+    lines: list[BudgetVsActualLine]
+    budget: Decimal
+    actual: Decimal
+    variance: Decimal
+    pct_used: Decimal | None
+    favourable: bool
+
+
+class BudgetVsActualReport(BaseModel):
+    budget_id: UUID
+    budget_name: str
+    state: BudgetState
+    date_from: Date
+    date_to: Date
+    # The last day counted: the as-of date asked for, or the budget's end.
+    as_of_date: Date
+    income: BudgetVsActualSection
+    expense: BudgetVsActualSection
+    # Income less expense, budgeted and actual.
+    net_budget: Decimal
+    net_actual: Decimal
+    net_variance: Decimal

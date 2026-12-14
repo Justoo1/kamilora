@@ -47,6 +47,7 @@ def get_or_create(db: Session) -> Company:
             seed_glp_subsections_for_company,
         )
         from api.v1.maintenance.seed import seed_maintenance_for_company
+        from api.v1.payroll.seed import seed_payroll_for_company
         from api.v1.qadm.document_links import seed_quality_assurance_folder
         from api.v1.qadm.services.audit_types import seed_audit_types_for_company
         from api.v1.sequences.seed import seed_sequences_for_company
@@ -58,6 +59,7 @@ def get_or_create(db: Session) -> Company:
         seed_glp_subsections_for_company(db, company.id)
         seed_maintenance_for_company(db, company.id)
         seed_veterinary_for_company(db, company.id)
+        seed_payroll_for_company(db, company.id)
         safe_commit(db)
     return company
 

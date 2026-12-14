@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{# One payslip per page. The letterhead is drawn on every payslip (base's
+   header blocks are left empty), so a whole run prints as separate pages. #}
+
+{% block extra_style %}
+.card { page-break-after: always; position: relative; }
+.card:last-child { page-break-after: auto; }
+.draft-mark {
+  position: absolute; top: 160pt; left: 0; right: 0; text-align: center;
+  font-size: 60pt; font-weight: bold; color: rgba(239, 68, 68, 0.12);
+  transform: rotate(-20deg);
+}
+.head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2.5pt solid {{ company.primary_color }}; padding-bottom: 6pt; margin-bottom: 8pt; }
+.head img { max-height: 44pt; max-width: 110pt; }
+.co-name { font-size: 14pt; font-weight: bold; color: {{ company.primary_color }}; }
+.co-meta { font-size: 8pt; color: #475569; }
+.slip-title { text-align: right; }
+.slip-title .t { font-size: 13pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5pt; }
+.slip-title .m { font-size: 9pt; color: #475569; }
+.info { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 8pt; }
+.info td { padding: 2pt 4pt; }
+.info .label { color: #475569; width: 18%; }
+.info .value { font-weight: 600; width: 32%; }
+.cols { display: flex; gap: 12pt; }
+.col { flex: 1; }
+.section-title { font-size: 8pt; font-weight: bold; text-transform: uppercase; color: #334155; margin: 8pt 0 3pt; }
+.lines { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+.lines td { padding: 2.5pt 4pt; border-bottom: 0.4pt solid #e2e8f0; }
+.lines .total td { font-weight: bold; border-top: 1pt solid #334155; border-bottom: none; }
+.net { margin-top: 10pt; padding: 8pt 10pt; background: #f1f5f9; border-radius: 3pt; display: flex; justify-content: space-between; font-size: 12pt; font-weight: bold; }
+.note { font-size: 7.5pt; color: #64748b; margin-top: 6pt; }
+{% endblock %}
+
+{% block company_header %}{% endblock %}
+{% block header_meta %}{% endblock %}
+
+{% block content %}
+{% for card in cards %}
+{% set s = card.slip %}
+<div class="card">
+  {% if draft %}<div class="draft-mark">DRAFT</div>{% endif %}
+  <div class="head">
+    <div>
+      {% if company.logo_b64 %}<img src="{{ company.logo_b64 }}" alt=""><br>{% endif %}
+      <div class="co-name">{{ company.name }}</div>
+      {% if company.address %}<div class="co-meta">{{ company.address }}</div>{% endif %}
+      {% if company.tax_id %}<div class="co-meta">TIN: {{ company.tax_id }}</div>{% endif %}
+    </div>
+    <div class="slip-title">
+      <div class="t">Payslip</div>
+      <div class="m">{{ month }}</div>
+      <div class="m">Pay date {{ run.pay_date | format_date(company.date_format) }}</div>
+    </div>
+  </div>
+
+  <table class="info">
+    <tr>
+      <td class="label">Employee</td><td class="value">{{ s.employee_name }}</td>
+      <td class="label">Employee number</td><td class="value">{{ s.employee_number or "—" }}</td>
+    </tr>
+    <tr>
+      <td class="label">Department</td><td class="value">{{ s.department or "—" }}</td>
+      <td class="label">Job title</td><td class="value">{{ s.job_title or "—" }}</td>
+    </tr>
+    <tr>
+      <td class="label">TIN / Ghana Card</td><td class="value">{{ s.tax_id or "—" }}</td>
+      <td class="label">SSNIT number</td><td class="value">{{ s.ssnit_number or "—" }}{% if s.ssnit_exempt %} (exempt){% endif %}</td>
+    </tr>
+    <tr>
+      <td class="label">Paid by</td><td class="value">{{ card.method }}</td>
+      <td class="label">Paid to</td><td class="value">{{ card.paid_to or "—" }}</td>
+    </tr>
+  </table>
+
+  <div class="cols">
+    <div class="col">
+      <div class="section-title">Earnings</div>
+      <table class="lines">
+        <tr><td>Basic salary</td><td class="num">{{ money(s.basic_salary) }}</td></tr>
+        {% for a in card.allowances %}
+        <tr><td>{{ a.label }}{% if not a.taxable %} <span class="muted">(not taxable)</span>{% endif %}</td><td class="num">{{ money(a.amount) }}</td></tr>
+        {% endfor %}
+        <tr class="total"><td>Gross pay</td><td class="num">{{ money(s.gross_pay) }}</td></tr>
+      </table>
+    </div>
+    <div class="col">
+      <div class="section-title">Deductions</div>
+      <table class="lines">
+        <tr><td>SSNIT, employee {{ rates.employee }}{% if s.ssnit_exempt %} (exempt){% endif %}</td><td class="num">{{ money(s.employee_ssnit) }}</td></tr>
+        {% for d in card.before_tax %}
+        <tr><td>{{ d.label }} <span class="muted">(before tax)</span></td><td class="num">{{ money(d.amount) }}</td></tr>
+        {% endfor %}
+        <tr><td>PAYE{% if s.paye_exempt %} (exempt){% endif %}</td><td class="num">{{ money(s.paye) }}</td></tr>
+        {% for d in card.after_tax %}
+        <tr><td>{{ d.label }}</td><td class="num">{{ money(d.amount) }}</td></tr>
+        {% endfor %}
+        <tr class="total"><td>Total deductions</td><td class="num">{{ money(s.total_deductions) }}</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="net"><span>Net pay</span><span>{{ company.currency }} {{ money(s.net_pay) }}</span></div>
+
+  <div class="cols">
+    <div class="col">
+      <div class="section-title">Tax</div>
+      <table class="lines">
+        <tr><td>Taxable income</td><td class="num">{{ money(s.taxable_income) }}</td></tr>
+        {% for b in card.bands %}
+        <tr><td class="muted">{{ money(b.amount) }} at {{ b.rate }}</td><td class="num muted">{{ money(b.tax) }}</td></tr>
+        {% endfor %}
+        <tr class="total"><td>PAYE</td><td class="num">{{ money(s.paye) }}</td></tr>
+      </table>
+    </div>
+    <div class="col">
+      <div class="section-title">Employer contributions</div>
+      <table class="lines">
+        <tr><td>SSNIT, employer {{ rates.employer }}</td><td class="num">{{ money(s.employer_ssnit) }}</td></tr>
+        <tr><td class="muted">Tier 1 ({{ rates.tier1 }})</td><td class="num muted">{{ money(s.tier1) }}</td></tr>
+        <tr><td class="muted">Tier 2 ({{ rates.tier2 }})</td><td class="num muted">{{ money(s.tier2) }}</td></tr>
+      </table>
+    </div>
+  </div>
+  <p class="note">Amounts in {{ company.currency }}. Taxable income is basic salary plus taxable allowances, less employee SSNIT and deductions taken before tax.</p>
+</div>
+{% endfor %}
+{% endblock %}

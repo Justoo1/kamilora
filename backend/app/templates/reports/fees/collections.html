@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% if data.journals %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Receipt</th>
+      <th>Student</th>
+      <th>Reference</th>
+      <th>Payer</th>
+      <th class="num">Amount</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for j in data.journals %}
+    <tr class="section-header"><td colspan="6">{{ j.journal.name }}</td></tr>
+    {% for r in j.rows %}
+    <tr>
+      <td>{{ r.date | format_date(company.date_format) }}</td>
+      <td class="mono">{{ r.number }}</td>
+      <td>{{ r.student.full_name }} <span class="muted">{{ r.student.student_number }}</span></td>
+      <td>{{ r.reference or "" }}</td>
+      <td>{{ r.payer_name or "" }}</td>
+      <td class="num">{{ r.amount | format_currency(currency) }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="subtotal-row">
+      <td colspan="5">{{ j.journal.name }}: {{ j.count }} receipt{{ "s" if j.count != 1 else "" }}</td>
+      <td class="num">{{ j.total | format_currency(currency) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="5">Total: {{ data.count }} receipt{{ "s" if data.count != 1 else "" }}</td>
+      <td class="num">{{ data.total | format_currency(currency) }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% else %}
+<p class="muted">No receipts in this period.</p>
+{% endif %}
+{% endblock %}

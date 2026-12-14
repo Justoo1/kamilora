@@ -50,6 +50,13 @@ APP_PERMISSIONS = {
         ],
         "Bank Reconciliation User": ["read"],
     },
+    # Budgets and Budget vs actual. ``approve`` moves a budget between states
+    # (approve, back to draft with a reason, cancel); only drafts are edited.
+    "budgets": {
+        "Budget Admin": ["read", "create", "update", "delete", "approve"],
+        "Budget Manager": ["read", "create", "update", "approve"],
+        "Budget User": ["read"],
+    },
 }
 
 # Companion groups (core/permissions.py): any accounting grant also reads
@@ -62,6 +69,7 @@ COMPANION_GROUPS = [
     ("taxes", "Tax User"),
     ("journal_entries", "Journal Entry User"),
     ("bank_reconciliation", "Bank Reconciliation User"),
+    ("budgets", "Budget User"),
     ("partners", "Contact User"),
     ("products", "Product Viewer"),
 ]

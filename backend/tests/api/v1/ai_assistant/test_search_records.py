@@ -118,7 +118,7 @@ class TestSearchRecords:
             db,
             ctx,
             name="search_records",
-            arguments={"module": "payroll", "q": "whatever"},
+            arguments={"module": "no_such_app", "q": "whatever"},
         )
         assert outcome.status == "error" and outcome.is_error
         assert "No searchable module" in outcome.content

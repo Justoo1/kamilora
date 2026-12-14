@@ -11,6 +11,27 @@
     "voice_calls"
   ],
   "modules": {
+    "accounting": {
+      "access": "read",
+      "data_class": "general",
+      "operations": [
+        {
+          "op": "list budgets",
+          "route": "GET /accounting/budgets",
+          "permission": "budgets:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "sort"
+          ]
+        },
+        {
+          "op": "get budgets",
+          "route": "GET /accounting/budgets/{budget_id}",
+          "permission": "budgets:read"
+        }
+      ]
+    },
     "attendance": {
       "access": "read",
       "data_class": "personal",
@@ -613,6 +634,107 @@
         }
       ]
     },
+    "fees": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list bills",
+          "route": "GET /fees/bills",
+          "permission": "fees:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "kind",
+            "term_id",
+            "class_id",
+            "academic_year_id",
+            "student_id",
+            "guardian_id",
+            "overdue",
+            "sort"
+          ]
+        },
+        {
+          "op": "get bills",
+          "route": "GET /fees/bills/{bill_id}",
+          "permission": "fees:read"
+        },
+        {
+          "op": "list items",
+          "route": "GET /fees/items",
+          "permission": "fees:read",
+          "search": "q",
+          "filters": [
+            "include_inactive"
+          ]
+        },
+        {
+          "op": "list receipts",
+          "route": "GET /fees/receipts",
+          "permission": "fees:read",
+          "search": "q",
+          "filters": [
+            "student_id",
+            "journal_id",
+            "status",
+            "date_from",
+            "date_to",
+            "sort"
+          ]
+        },
+        {
+          "op": "get receipts",
+          "route": "GET /fees/receipts/{receipt_id}",
+          "permission": "fees:read"
+        },
+        {
+          "op": "list reminders",
+          "route": "GET /fees/reminders",
+          "permission": "fees:read",
+          "search": null,
+          "filters": [
+            "student_id",
+            "kind"
+          ]
+        },
+        {
+          "op": "list structures",
+          "route": "GET /fees/structures",
+          "permission": "fees:read",
+          "search": "q",
+          "filters": [
+            "academic_year_id",
+            "grade_level_id",
+            "programme_id",
+            "sort"
+          ]
+        },
+        {
+          "op": "get structures",
+          "route": "GET /fees/structures/{structure_id}",
+          "permission": "fees:read"
+        },
+        {
+          "op": "list students",
+          "route": "GET /fees/students",
+          "permission": "fees:read",
+          "search": "q",
+          "filters": [
+            "class_id",
+            "owing",
+            "overdue",
+            "include_left",
+            "sort"
+          ]
+        },
+        {
+          "op": "get students",
+          "route": "GET /fees/students/{student_id}",
+          "permission": "fees:read"
+        }
+      ]
+    },
     "hr": {
       "access": "read",
       "data_class": "personal",
@@ -1157,6 +1279,56 @@
           "required": [
             "name"
           ]
+        }
+      ]
+    },
+    "payroll": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list profiles",
+          "route": "GET /payroll/profiles",
+          "permission": "hr_payroll:read",
+          "search": "q",
+          "filters": [
+            "on_payroll",
+            "payment_method",
+            "sort"
+          ]
+        },
+        {
+          "op": "get profiles",
+          "route": "GET /payroll/profiles/{profile_id}",
+          "permission": "hr_payroll:read"
+        },
+        {
+          "op": "list runs",
+          "route": "GET /payroll/runs",
+          "permission": "hr_payroll:read",
+          "search": "q",
+          "filters": [
+            "state",
+            "year",
+            "sort"
+          ]
+        },
+        {
+          "op": "get runs",
+          "route": "GET /payroll/runs/{run_id}",
+          "permission": "hr_payroll:read"
+        },
+        {
+          "op": "list tax_bands",
+          "route": "GET /payroll/tax-bands",
+          "permission": "hr_payroll:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "get tax_bands",
+          "route": "GET /payroll/tax-bands/{set_id}",
+          "permission": "hr_payroll:read"
         }
       ]
     },

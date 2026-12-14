@@ -10,11 +10,12 @@ Report functions:
   profit_and_loss_report    — income vs expense for a period
   partner_ageing_report     — outstanding invoices bucketed by days overdue
   cash_flow_statement_report — cash inflows/outflows via cash/bank journal accounts
+  budget_vs_actual_report   — a budget's lines against posted actuals in its range
 """
 
 import re
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from sqlalchemy import func
@@ -23,6 +24,7 @@ from sqlalchemy.orm import Session
 from api.v1.partners.models import Partner
 
 from .models import (
+    AccBudget,
     Account,
     AccountMove,
     AccountMoveLine,
@@ -931,3 +933,119 @@ def partner_ledger_report(
         )
 
     return {"date_from": date_from, "date_to": date_to, "partners": result_partners}
+
+
+# ── Budget vs Actual ──────────────────────────────────────────────────────────
+
+_CENT = Decimal("0.01")
+_TENTH = Decimal("0.1")
+
+
+def _money(value: Decimal) -> Decimal:
+    return Decimal(value).quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def _pct_used(actual: Decimal, budget: Decimal) -> Decimal | None:
+    """actual / budget x 100 to one decimal; nothing to measure against 0."""
+    if budget == D0:
+        return None
+    return (actual / budget * 100).quantize(_TENTH, rounding=ROUND_HALF_UP)
+
+
+def _favourable(account_type: AccountType, actual: Decimal, budget: Decimal) -> bool:
+    """Under budget is good for spending, over budget is good for earning."""
+    if account_type == AccountType.income:
+        return actual >= budget
+    return actual <= budget
+
+
+def budget_vs_actual_report(
+    db: Session,
+    *,
+    company_id: UUID,
+    budget: AccBudget,
+    as_of_date: date | None = None,
+) -> dict:
+    """Each budget line against what was posted to its account from the
+    budget's start to ``as_of_date`` (default and at most the budget's end).
+
+    Posted journal lines only; draft entries never count. Expense actual =
+    debit - credit, income actual = credit - debit. Variance = actual -
+    budget. Lines are grouped into Income and Expense, by account code, with
+    subtotals summed from the rounded line figures (CB-09), and the net
+    (income less expense) of both.
+    """
+    date_to = budget.date_to
+    if as_of_date is not None and as_of_date < date_to:
+        date_to = as_of_date
+
+    lines = sorted(budget.lines, key=lambda line: (line.account.code, line.id))
+    balances = _agg_move_lines(
+        db,
+        company_id=company_id,
+        account_ids=[line.account_id for line in lines],
+        date_gte=budget.date_from,
+        date_lte=date_to,
+    )
+
+    sections: dict[AccountType, list[dict]] = {
+        AccountType.income: [],
+        AccountType.expense: [],
+    }
+    for line in lines:
+        account = line.account
+        if account.type not in sections:
+            # Lines are only ever income or expense; anything else is skipped
+            # rather than mis-signed.
+            continue
+        debit, credit = balances.get(line.account_id, (D0, D0))
+        raw = (
+            (credit - debit) if account.type == AccountType.income else (debit - credit)
+        )
+        actual = _money(raw)
+        amount = _money(line.amount or D0)
+        sections[account.type].append(
+            {
+                "line_id": line.id,
+                "account_id": account.id,
+                "account_code": account.code,
+                "account_name": account.name,
+                "note": line.note,
+                "budget": amount,
+                "actual": actual,
+                "variance": actual - amount,
+                "pct_used": _pct_used(actual, amount),
+                "favourable": _favourable(account.type, actual, amount),
+            }
+        )
+
+    def _section(account_type: AccountType) -> dict:
+        rows = sections[account_type]
+        budget_total = sum((r["budget"] for r in rows), D0)
+        actual_total = sum((r["actual"] for r in rows), D0)
+        return {
+            "lines": rows,
+            "budget": budget_total,
+            "actual": actual_total,
+            "variance": actual_total - budget_total,
+            "pct_used": _pct_used(actual_total, budget_total),
+            "favourable": _favourable(account_type, actual_total, budget_total),
+        }
+
+    income = _section(AccountType.income)
+    expense = _section(AccountType.expense)
+    net_budget = income["budget"] - expense["budget"]
+    net_actual = income["actual"] - expense["actual"]
+    return {
+        "budget_id": budget.id,
+        "budget_name": budget.name,
+        "state": budget.state,
+        "date_from": budget.date_from,
+        "date_to": budget.date_to,
+        "as_of_date": date_to,
+        "income": income,
+        "expense": expense,
+        "net_budget": net_budget,
+        "net_actual": net_actual,
+        "net_variance": net_actual - net_budget,
+    }

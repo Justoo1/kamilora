@@ -89,6 +89,14 @@ export const queryKeys = {
       list:   (p: object) => ["accounting", "bank-statements", "list", p] as const,
       detail: (id: string) => ["accounting", "bank-statements", "detail", id] as const,
     },
+    // Budget vs actual sits under `all()`, so every budget mutation refetches it.
+    budgets: {
+      all:     () => ["accounting", "budgets"] as const,
+      list:    (p: object) => ["accounting", "budgets", "list", p] as const,
+      options: () => ["accounting", "budgets", "options"] as const,
+      detail:  (id: string) => ["accounting", "budgets", "detail", id] as const,
+      report:  (id: string, p: object) => ["accounting", "budgets", "report", id, p] as const,
+    },
     dashboard: () => ["accounting", "dashboard"] as const,
     reports: {
       trialBalance:   (p: object) => ["accounting", "reports", "trial-balance", p] as const,
@@ -892,6 +900,62 @@ export const queryKeys = {
       all:    () => ["exams", "report-sets"] as const,
       list:   (p: object) => ["exams", "report-sets", "list", p] as const,
       detail: (id: string) => ["exams", "report-sets", "detail", id] as const,
+    },
+  },
+  fees: {
+    all:             () => ["fees"] as const,
+    dashboard:       (termId?: string) => ["fees", "dashboard", termId ?? null] as const,
+    settings:        () => ["fees", "settings"] as const,
+    journalOptions:  (kind?: string) => ["fees", "journal-options", kind ?? null] as const,
+    incomeAccounts:  () => ["fees", "income-accounts"] as const,
+    paymentJournals: () => ["fees", "payment-journals"] as const,
+    items:           (p: object = {}) => ["fees", "items", p] as const,
+    structures: {
+      all:    () => ["fees", "structures"] as const,
+      list:   (p: object) => ["fees", "structures", "list", p] as const,
+      detail: (id: string) => ["fees", "structures", "detail", id] as const,
+    },
+    students: {
+      all:       () => ["fees", "students"] as const,
+      list:      (p: object) => ["fees", "students", "list", p] as const,
+      detail:    (id: string) => ["fees", "students", "detail", id] as const,
+      options:   (id: string, yearId?: string) => ["fees", "students", "options", id, yearId ?? null] as const,
+      reminders: (id: string) => ["fees", "students", "reminders", id] as const,
+    },
+    billingPreview: (p: object) => ["fees", "billing-preview", p] as const,
+    bills: {
+      all:    () => ["fees", "bills"] as const,
+      list:   (p: object) => ["fees", "bills", "list", p] as const,
+      detail: (id: string) => ["fees", "bills", "detail", id] as const,
+    },
+    receipts: {
+      all:    () => ["fees", "receipts"] as const,
+      list:   (p: object) => ["fees", "receipts", "list", p] as const,
+      detail: (id: string) => ["fees", "receipts", "detail", id] as const,
+    },
+    outstanding: (p: object) => ["fees", "outstanding", p] as const,
+    collections: (p: object) => ["fees", "collections", p] as const,
+    reminders:   (p: object) => ["fees", "reminders", p] as const,
+  },
+  payroll: {
+    all:      () => ["payroll"] as const,
+    settings: () => ["payroll", "settings"] as const,
+    options:  () => ["payroll", "options"] as const,
+    bandSets: {
+      all:    () => ["payroll", "band-sets"] as const,
+      list:   () => ["payroll", "band-sets", "list"] as const,
+      detail: (id: string) => ["payroll", "band-sets", "detail", id] as const,
+    },
+    profiles: {
+      all:             () => ["payroll", "profiles"] as const,
+      list:            (p: object) => ["payroll", "profiles", "list", p] as const,
+      detail:          (id: string) => ["payroll", "profiles", "detail", id] as const,
+    },
+    runs: {
+      all:     () => ["payroll", "runs"] as const,
+      list:    (p: object) => ["payroll", "runs", "list", p] as const,
+      detail:  (id: string) => ["payroll", "runs", "detail", id] as const,
+      payslip: (runId: string, payslipId: string) => ["payroll", "runs", "payslip", runId, payslipId] as const,
     },
   },
   maintenance: {

@@ -32,11 +32,8 @@ APP_PERMISSIONS = {
         "Department Manager": ["read", "create", "update"],
         "Department User": ["read"],
     },
-    "hr_payroll": {
-        "Payroll Admin": ["read", "create", "update", "delete"],
-        "Payroll Manager": ["read", "create", "update"],
-        "Payroll User": ["read"],
-    },
+    # hr_payroll (Payroll Admin / Manager / User) is declared by the payroll
+    # module (api/v1/payroll/permissions.py); it still opens this module.
     "hr_time_off": {
         "Time Off Admin": ["read", "create", "update", "delete"],
         "Time Off Manager": ["read", "create", "update"],

@@ -56,6 +56,7 @@ from core.validators import FieldValueError, field_error, name_taken
 
 from . import audit, outstanding, reconciliation
 from .models import (
+    AccBudgetLine,
     Account,
     AccountMove,
     AccountMoveLine,
@@ -442,6 +443,7 @@ def _build_invoice_lines(
             account_id=line_data.account_id,
             product_id=getattr(line_data, "product_id", None),
             description=line_data.description,
+            sequence=index,
             quantity=line_data.quantity,
             price_unit=line_data.price_unit,
             discount=discount,
@@ -537,6 +539,20 @@ def delete_account(db: Session, account_id: UUID, *, company_id: UUID) -> None:
             detail=(
                 f"This account is used on {line_count} invoice or bill line(s) and "
                 "can't be deleted. Archive it instead."
+            ),
+        )
+
+    budget_count = (
+        db.query(func.count(func.distinct(AccBudgetLine.budget_id)))
+        .filter(AccBudgetLine.account_id == account_id)
+        .scalar()
+    ) or 0
+    if budget_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"This account is used on {budget_count} budget(s) and can't be "
+                "deleted. Archive it instead."
             ),
         )
 
@@ -2386,6 +2402,7 @@ def reverse_invoice(
             invoice_id=credit_note.id,
             account_id=line.account_id,
             description=line.description,
+            sequence=line.sequence,
             quantity=line.quantity,
             price_unit=line.price_unit,
             discount=line.discount,

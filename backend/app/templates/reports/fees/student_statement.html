@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+.summary { font-size: 9pt; margin-bottom: 10pt; }
+.summary strong { font-size: 11pt; }
+{% endblock %}
+
+{% block content %}
+{% set st = statement %}
+<p class="summary">
+  {{ st.student.full_name }} ({{ st.student.student_number }}).
+  Balance owed: <strong>{{ st.closing | format_currency(currency) }}</strong>
+</p>
+{% include "fees/_statement_table.html" %}
+{% endblock %}

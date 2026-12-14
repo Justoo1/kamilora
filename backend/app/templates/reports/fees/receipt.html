@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+.void-mark {
+  position: fixed; top: 260pt; left: 0; right: 0; text-align: center;
+  font-size: 72pt; font-weight: bold; color: rgba(239, 68, 68, 0.15);
+  transform: rotate(-20deg);
+}
+.info { width: 100%; border-collapse: collapse; font-size: 9pt; margin-bottom: 12pt; }
+.info td { padding: 2.5pt 4pt; vertical-align: top; }
+.info .label { color: #475569; width: 20%; }
+.info .value { font-weight: 600; width: 30%; }
+.amount-box {
+  border: 1.5pt solid {{ company.primary_color }}; border-radius: 4pt;
+  padding: 8pt 10pt; margin-bottom: 12pt; display: flex; justify-content: space-between;
+  align-items: center;
+}
+.amount-box .l { font-size: 8pt; text-transform: uppercase; color: #475569; }
+.amount-box .n { font-size: 16pt; font-weight: bold; color: #0f172a; }
+.note { font-size: 8pt; color: #64748b; margin-top: 8pt; }
+.signature { margin-top: 36pt; width: 40%; border-top: 0.6pt solid #334155; padding-top: 2pt; font-size: 8pt; color: #475569; }
+{% endblock %}
+
+{% block content %}
+{% set r = receipt %}
+{% if void %}<div class="void-mark">VOID</div>{% endif %}
+<table class="info">
+  <tr>
+    <td class="label">Receipt</td><td class="value">{{ r.number }}</td>
+    <td class="label">Date</td><td class="value">{{ r.date | format_date(company.date_format) }}</td>
+  </tr>
+  <tr>
+    <td class="label">Student</td><td class="value">{{ r.student.full_name }}</td>
+    <td class="label">Student number</td><td class="value">{{ r.student.student_number }}</td>
+  </tr>
+  <tr>
+    <td class="label">Paid by</td><td class="value">{{ r.payer_name or "—" }}</td>
+    <td class="label">Method</td><td class="value">{{ r.journal.name }}</td>
+  </tr>
+  {% if r.reference %}
+  <tr>
+    <td class="label">Reference</td><td class="value" colspan="3">{{ r.reference }}</td>
+  </tr>
+  {% endif %}
+</table>
+
+<div class="amount-box">
+  <span class="l">Amount received</span>
+  <span class="n">{{ r.amount | format_currency(currency) }}</span>
+</div>
+
+<table class="report-table">
+  <thead>
+    <tr>
+      <th>Bill</th>
+      <th>For</th>
+      <th class="num">Amount applied</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for a in r.allocations %}
+    <tr>
+      <td>{{ a.bill_number }}</td>
+      <td>{{ a.term.name if a.term else "Extra bill" }}</td>
+      <td class="num">{{ a.amount | format_currency(currency) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="2">Total</td>
+      <td class="num">{{ r.amount | format_currency(currency) }}</td>
+    </tr>
+  </tfoot>
+</table>
+
+{% if void %}
+<p class="note"><strong>This receipt was voided</strong>{% if r.voided_at %} on {{ r.voided_at | format_date(company.date_format) }}{% endif %}{% if r.void_reason %}: {{ r.void_reason }}{% endif %}.</p>
+{% else %}
+<p class="note">Balance still owed on {{ r.student.full_name }}'s fees: {{ r.student_balance | format_currency(currency) }}.</p>
+{% endif %}
+{% if r.created_by %}<p class="note">Received by {{ r.created_by }}.</p>{% endif %}
+
+<div class="signature">Signature</div>
+{% endblock %}

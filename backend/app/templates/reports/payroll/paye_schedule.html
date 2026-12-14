@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% if rows %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th>No.</th>
+      <th>Employee</th>
+      <th>TIN / Ghana Card</th>
+      <th class="num">Basic salary</th>
+      <th class="num">Allowances</th>
+      <th class="num">Taxable income</th>
+      <th class="num">PAYE</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.employee_number or "" }}</td>
+      <td>{{ r.employee }}{% if r.exempt %} <span class="muted">(exempt)</span>{% endif %}</td>
+      <td class="mono">{{ r.tin or "—" }}</td>
+      <td class="num">{{ money(r.basic) }}</td>
+      <td class="num">{{ money(r.allowances) }}</td>
+      <td class="num">{{ money(r.taxable_income) }}</td>
+      <td class="num">{{ money(r.paye) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td></td>
+      <td>Total ({{ rows | length }} employee{{ "s" if rows | length != 1 else "" }})</td>
+      <td></td>
+      <td class="num">{{ money(totals.basic) }}</td>
+      <td class="num">{{ money(totals.allowances) }}</td>
+      <td class="num">{{ money(totals.taxable_income) }}</td>
+      <td class="num">{{ money(totals.paye) }}</td>
+    </tr>
+  </tfoot>
+</table>
+<p class="muted">Amounts in {{ company.currency }}.</p>
+{% else %}
+<p class="muted">No payslips in this pay run yet.</p>
+{% endif %}
+{% endblock %}

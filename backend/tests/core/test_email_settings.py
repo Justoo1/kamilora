@@ -36,6 +36,8 @@ DIRECT_SENDERS = {
     "api/v1/study_radar/services/notifications.py": "records the delivery as off",
     "api/v1/sales/services.py": "a quotation the user composed and sent (COMPOSED)",
     "api/v1/exams/services/notices.py": "report cards with a PDF: checks email_enabled",
+    "api/v1/payroll/services/notices.py": "payslips with a PDF: checks email_enabled",
+    "api/v1/fees/services/notices.py": "bills, receipts, reminders: checks email_enabled",
 }
 
 

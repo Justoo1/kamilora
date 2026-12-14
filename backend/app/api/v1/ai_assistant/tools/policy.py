@@ -88,6 +88,10 @@ MODULE_DATA_CLASS: dict[str, DataClass] = {
     "attendance": DataClass.PERSONAL,
     # Marks, grades, positions and teachers' comments on minors.
     "exams": DataClass.PERSONAL,
+    # What each family owes and paid, discounts given, reminders sent.
+    "fees": DataClass.PERSONAL,
+    # Salaries, tax and SSNIT numbers, bank and mobile money accounts.
+    "payroll": DataClass.PERSONAL,
 }
 
 # Modules whose auto create/update operations are switched on, one at a time;

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+@page { size: A4 landscape; }
+{% endblock %}
+
+{% block content %}
+{% if data.groups %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th>No.</th>
+      <th>Student</th>
+      <th>Guardian</th>
+      <th class="num">Bills</th>
+      <th class="num">Billed</th>
+      <th class="num">Paid</th>
+      <th class="num">Outstanding</th>
+      <th class="num">Overdue</th>
+      <th>Oldest due</th>
+      <th class="num">Reminders</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for g in data.groups %}
+    <tr class="section-header"><td colspan="10">{{ g.school_class.name if g.school_class else "No class" }}</td></tr>
+    {% for r in g.rows %}
+    <tr>
+      <td>{{ r.student.student_number }}</td>
+      <td>{{ r.student.full_name }}</td>
+      <td>{{ r.guardian.name if r.guardian else "" }}</td>
+      <td class="num">{{ r.bills }}</td>
+      <td class="num">{{ r.billed | format_currency(currency) }}</td>
+      <td class="num">{{ r.paid | format_currency(currency) }}</td>
+      <td class="num">{{ r.outstanding | format_currency(currency) }}</td>
+      <td class="num">{% if r.overdue %}{{ r.overdue | format_currency(currency) }}{% endif %}</td>
+      <td>{{ r.oldest_due | format_date(company.date_format) if r.oldest_due else "" }}</td>
+      <td class="num">{{ r.reminders or "" }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="subtotal-row">
+      <td colspan="4">{{ g.school_class.name if g.school_class else "No class" }}: {{ g.rows | length }} student{{ "s" if g.rows | length != 1 else "" }}</td>
+      <td class="num">{{ g.billed | format_currency(currency) }}</td>
+      <td class="num">{{ g.paid | format_currency(currency) }}</td>
+      <td class="num">{{ g.outstanding | format_currency(currency) }}</td>
+      <td class="num">{{ g.overdue | format_currency(currency) }}</td>
+      <td colspan="2"></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="4">Total: {{ data.students }} student{{ "s" if data.students != 1 else "" }}</td>
+      <td class="num">{{ data.billed | format_currency(currency) }}</td>
+      <td class="num">{{ data.paid | format_currency(currency) }}</td>
+      <td class="num">{{ data.outstanding | format_currency(currency) }}</td>
+      <td class="num">{{ data.overdue | format_currency(currency) }}</td>
+      <td colspan="2"></td>
+    </tr>
+  </tfoot>
+</table>
+{% else %}
+<p class="muted">Nothing is outstanding.</p>
+{% endif %}
+{% endblock %}

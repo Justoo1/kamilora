@@ -134,6 +134,10 @@ SEQUENCE_DEFAULTS: dict[str, tuple[str, str, int, str]] = {
     # from admission to graduation, and it is printed on report cards and
     # fee receipts for years. A school with its own numbering types it.
     "sch_student": ("STU", "", 5, "false"),
+    # Fees receipt numbers (RCT/2026/00001). The year in the prefix and a
+    # counter that restarts with it, like a cash book a school starts afresh
+    # each January.
+    "fee_receipt": ("RCT/%(range_year)s/", "", 5, "yearly"),
 }
 
 

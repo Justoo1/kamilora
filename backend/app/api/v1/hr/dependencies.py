@@ -94,11 +94,7 @@ require_departments_create = require_permission("hr_departments", ["create"])
 require_departments_update = require_permission("hr_departments", ["update"])
 require_departments_delete = require_permission("hr_departments", ["delete"])
 
-# Sub-app: payroll. (No payroll routes yet — wire these up when they land.)
-require_payroll_read = require_permission("hr_payroll", ["read"])
-require_payroll_create = require_permission("hr_payroll", ["create"])
-require_payroll_update = require_permission("hr_payroll", ["update"])
-require_payroll_delete = require_permission("hr_payroll", ["delete"])
+# Sub-app: payroll — its routes and checks live in api/v1/payroll.
 
 # Sub-app: time off. (No time-off routes yet — wire these up when they land.)
 require_time_off_read = require_permission("hr_time_off", ["read"])

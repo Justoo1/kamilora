@@ -78,6 +78,8 @@ import {
   UsersRound,
   FileSpreadsheet,
   Table2,
+  Banknote,
+  Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -229,6 +231,20 @@ export const HR_NAV: AppSidebarConfig = {
         { type: "leaf", label: "Org Chart", href: "/hr/advanced-tools/org-chart", appId: "hr_employees" },
         { type: "leaf", label: "Time Off", href: "/hr/advanced-tools/time-off", appId: "hr_time_off" },
         // "Payroll Summary" leaf hidden for now (2026-11-02) — page and route untouched.
+      ],
+    },
+    // Payroll (api/v1/payroll, permission app hr_payroll): pay runs, pay
+    // profiles, and for whoever configures, settings and PAYE tax bands.
+    {
+      type: "group",
+      label: "Payroll",
+      icon: Banknote,
+      appId: "hr_payroll",
+      children: [
+        { type: "leaf", label: "Pay Runs", href: "/payroll/runs" },
+        { type: "leaf", label: "Pay Profiles", href: "/payroll/profiles" },
+        { type: "leaf", label: "Tax Bands", href: "/payroll/tax-bands" },
+        { type: "leaf", label: "Settings", href: "/payroll/settings" },
       ],
     },
     {
@@ -755,6 +771,7 @@ export const ACCOUNTING_NAV: AppSidebarConfig = {
     { type: "link", label: "Bank Reconciliation", icon: Landmark, href: "/accounting/bank-reconciliation", appId: "bank_reconciliation" },
     { type: "link", label: "Journal Entries", icon: BookOpen, href: "/accounting/journal-entries" },
     { type: "link", label: "Journal Items", icon: Rows3, href: "/accounting/journal-items" },
+    { type: "link", label: "Budgets", icon: Target, href: "/accounting/budgets", appId: "budgets" },
     {
       type: "group",
       label: "Reporting",
@@ -768,6 +785,7 @@ export const ACCOUNTING_NAV: AppSidebarConfig = {
         { type: "leaf", label: "Partner Ledger",  href: "/accounting/reports/partner-ledger",   appId: "accounts" },
         { type: "leaf", label: "Aged Receivable", href: "/accounting/reports/aged-receivable",  appId: "accounts" },
         { type: "leaf", label: "Aged Payable",    href: "/accounting/reports/aged-payable",     appId: "accounts" },
+        { type: "leaf", label: "Budget vs Actual", href: "/accounting/reports/budget-vs-actual", appId: "budgets" },
       ],
     },
     {
@@ -1845,6 +1863,46 @@ export const EXAMS_NAV: AppSidebarConfig = {
   ],
 };
 
+// ── Fees ──────────────────────────────────────────────────────────────────────
+// Kamilora Phase 5. The bursar records payments and raises extra bills; the
+// Fees Manager bills a term, sets discounts and configures items, structures
+// and settings. Bills are accounting invoices to the primary guardian.
+export const FEES_NAV: AppSidebarConfig = {
+  appId: "fees",
+  appName: "Fees",
+  appSubtitle: "Bills, payments & receipts",
+  appIcon: Wallet,
+  cta: { label: "Record payment", href: "/fees/payments/new" },
+  defaultOpen: ["Reports"],
+  nav: [
+    { type: "link", label: "Dashboard", icon: LayoutDashboard, href: "/fees" },
+    { type: "link", label: "Students",  icon: Users,           href: "/fees/students" },
+    { type: "link", label: "Bills",     icon: FileText,        href: "/fees/bills" },
+    { type: "link", label: "Receipts",  icon: Receipt,         href: "/fees/receipts" },
+    { type: "link", label: "Bill a term", icon: Banknote,      href: "/fees/billing", requiredPermissions: ["bill"] },
+    {
+      type: "group",
+      label: "Reports",
+      icon: BarChart3,
+      children: [
+        { type: "leaf", label: "Outstanding fees", href: "/fees/reports/outstanding" },
+        { type: "leaf", label: "Collections",      href: "/fees/reports/collections" },
+      ],
+    },
+    {
+      type: "group",
+      label: "Configuration",
+      icon: Settings,
+      requiredPermissions: ["configure"],
+      children: [
+        { type: "leaf", label: "Settings",        href: "/fees/config/settings" },
+        { type: "leaf", label: "Fee items",       href: "/fees/config/items" },
+        { type: "leaf", label: "Fee structures",  href: "/fees/config/structures" },
+      ],
+    },
+  ],
+};
+
 export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   hr:           HR_NAV,
   "study-radar": SR_NAV,
@@ -1879,4 +1937,5 @@ export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   school:       SCHOOL_NAV,
   attendance:   ATTENDANCE_NAV,
   exams:        EXAMS_NAV,
+  fees:         FEES_NAV,
 };

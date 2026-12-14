@@ -10,6 +10,7 @@ These are synchronous — call them from async endpoints via asyncio.to_thread()
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from api.v1.company.models import Company
 from api.v1.partners.models import Partner
 from core.report_engine import fetch_logo_as_base64
 
+from .budgets import STATE_LABELS, budget_report
 from .models import InvoiceType, Journal
 from .reports import (
     balance_sheet_report,
@@ -284,6 +286,29 @@ def partner_ledger_ctx(
             "Partner Ledger", _fmt_range(date_from, date_to, company["date_format"])
         ),
         "data": data,
+    }
+
+
+def budget_vs_actual_ctx(
+    db: Session,
+    *,
+    company_id: UUID,
+    budget_id: UUID,
+    as_of_date: date | None = None,
+) -> dict:
+    """Budget vs actual for one budget; ``file_slug`` names the PDF file."""
+    company = _company_ctx(db, company_id)
+    data = budget_report(db, budget_id, company_id=company_id, as_of_date=as_of_date)
+    slug = re.sub(r"[^a-z0-9]+", "-", data["budget_name"].lower()).strip("-")
+    return {
+        "company": company,
+        "report": _report_ctx(
+            "Budget vs Actual",
+            _fmt_range(data["date_from"], data["as_of_date"], company["date_format"]),
+        ),
+        "data": data,
+        "state_label": STATE_LABELS[data["state"]],
+        "file_slug": slug or "budget",
     }
 
 

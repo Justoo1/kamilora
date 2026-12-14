@@ -233,19 +233,19 @@ async def test_list_apps_then_open_app_then_tool_in_same_turn(
 async def test_open_app_unknown_or_forbidden_is_an_error_result(
     db, seeded_company, fake_llm, fake_apps
 ):
-    # No accounting group → accounting is forbidden; payroll does not exist.
+    # No accounting group → accounting is forbidden; no_such_app does not exist.
     ctx = _ctx(seeded_company.id, ["facility", *FAKE_APPS])
     fake_llm.reset(
         [
-            _call("open_app", {"app": "payroll"}),
+            _call("open_app", {"app": "no_such_app"}),
             _call("open_app", {"app": "accounting"}),
             _text("Those areas aren't available."),
         ]
     )
-    turn = await _run(db, ctx, "show payroll")
+    turn = await _run(db, ctx, "show no_such_app")
     assert turn.final_text == "Those areas aren't available."
     assert turn.active_apps == []
-    # payroll does not exist: the honest list of what IS open-able.
+    # no_such_app does not exist: the honest list of what IS open-able.
     unknown = turn.new_messages[1]
     assert unknown.is_error
     assert "not an app you can open" in unknown.content

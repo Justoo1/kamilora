@@ -33,6 +33,7 @@ import {
   Wrench,
   FolderOpen,
   GraduationCap,
+  Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -110,10 +111,19 @@ export const ALL_APPS: AppModule[] = [
     description: "Invoices, bills, payments & financial reporting",
     icon: Receipt,
     href: "/accounting",
-    tags: ["invoicing", "bills", "payments", "finance", "AP", "AR"],
+    tags: ["invoicing", "bills", "payments", "finance", "AP", "AR", "budgets"],
     category: "operations",
-    roles: ["admin", "manager", "accounting_manager", "accounting_admin", "accounting_user"],
-    subAppIds: ["accounts", "journals", "taxes"],
+    roles: [
+      "admin",
+      "manager",
+      "accounting_manager",
+      "accounting_admin",
+      "accounting_user",
+      "budget_admin",
+      "budget_manager",
+      "budget_user",
+    ],
+    subAppIds: ["accounts", "journals", "taxes", "budgets"],
   },
   {
     id: "purchase",
@@ -242,6 +252,16 @@ export const ALL_APPS: AppModule[] = [
     icon: FileSpreadsheet,
     href: "/exams",
     tags: ["exams", "assessments", "scores", "grades", "results", "report cards", "school", "education"],
+    category: "education",
+    roles: ["admin", "manager"],
+  },
+  {
+    id: "fees",
+    name: "Fees",
+    description: "Fee bills, payments, receipts & reminders",
+    icon: Wallet,
+    href: "/fees",
+    tags: ["fees", "school fees", "bills", "payments", "receipts", "bursar", "school", "education"],
     category: "education",
     roles: ["admin", "manager"],
   },

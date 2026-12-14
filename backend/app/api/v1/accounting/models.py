@@ -25,6 +25,7 @@ from sqlalchemy.orm import relationship
 
 from api.v1.chatter.mixin import Chattered
 from api.v1.chatter.registry import register_chatter_model
+from core.db import register_constraint_message
 from core.model import Base, BaseModel
 
 # ── Enumerations ──────────────────────────────────────────────────────────────
@@ -683,6 +684,9 @@ class Invoice(Chattered, BaseModel):
         back_populates="invoice",
         cascade="all, delete-orphan",
         passive_deletes=True,
+        # Lines come back in the order they were entered. Ids are random and
+        # every line of one save shares created_at, so neither orders them.
+        order_by=lambda: [InvoiceLine.sequence, InvoiceLine.id],
     )
     move = relationship("AccountMove", foreign_keys=[move_id])
     journal = relationship("Journal", back_populates="invoices")
@@ -750,6 +754,8 @@ class InvoiceLine(BaseModel):
     )
     # Rich text (sanitized HTML) — supports tables/styling like Odoo.
     description = Column(Text, nullable=False)
+    # Position on the document, from 0 in the order the lines were entered.
+    sequence = Column(Integer, nullable=False, default=0, server_default="0")
     quantity = Column(Numeric(18, 6), nullable=False, default=1)
     price_unit = Column(Numeric(18, 6), nullable=False, default=0)
     discount = Column(Numeric(5, 2), nullable=False, default=0)
@@ -1075,3 +1081,125 @@ class BankStatementLineMove(Base):
         Index("ix_bank_statement_line_moves_statement_line_id", "statement_line_id"),
         Index("ix_bank_statement_line_moves_move_line_id", "move_line_id"),
     )
+
+
+# ── Budgets ───────────────────────────────────────────────────────────────────
+
+
+class BudgetState(str, enum.Enum):
+    draft = "draft"
+    approved = "approved"
+    cancelled = "cancelled"
+
+
+#: The longest budget name (the column's length, CB-10).
+BUDGET_NAME_MAX = 128
+#: The longest note on a budget line.
+BUDGET_LINE_NOTE_MAX = 255
+
+
+class AccBudget(Chattered, BaseModel):
+    """A budget: an amount per income or expense account over a date range.
+
+    Lifecycle (one map, enforced in ``budgets.py``): draft → approved (lines
+    and header read-only) → back to draft with a reason; draft or approved →
+    cancelled; cancelled → back to draft with a reason. Only drafts can be
+    edited or deleted. Budget vs actual (``reports.py``) reads posted journal
+    lines in the range.
+
+    Chatter-enabled: header changes are tracked old → new; creation, line
+    edits, state changes and duplication are logged by ``budgets.py``.
+    """
+
+    __tablename__ = "acc_budgets"
+    __chatter_model__ = "acc_budgets"
+    __chatter_track__ = {
+        "name": "Name",
+        "date_from": "Start date",
+        "date_to": "End date",
+        "notes": "Notes",
+    }
+
+    # Stored normalised (trimmed, inner spaces collapsed), so lower(name) is
+    # the whole "same name" key of the unique index.
+    name = Column(String(BUDGET_NAME_MAX), nullable=False)
+    date_from = Column(Date, nullable=False)
+    date_to = Column(Date, nullable=False)
+    state = Column(
+        Enum(BudgetState, name="acc_budget_state", native_enum=True),
+        nullable=False,
+        default=BudgetState.draft,
+        server_default="draft",
+    )
+    notes = Column(Text, nullable=True)
+
+    lines = relationship(
+        "AccBudgetLine",
+        back_populates="budget",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    __table_args__ = (
+        Index("uq_acc_budgets_name", "company_id", text("lower(name)"), unique=True),
+        Index("ix_acc_budgets_company_state", "company_id", "state"),
+        CheckConstraint("date_to >= date_from", name="ck_acc_budgets_date_order"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<AccBudget({self.name} [{self.state}])>"
+
+
+register_chatter_model(
+    AccBudget, app_name="budgets", title_field="name", label="Budget"
+)
+
+
+class AccBudgetLine(BaseModel):
+    """One income or expense account's amount on a budget (one per account)."""
+
+    __tablename__ = "acc_budget_lines"
+
+    budget_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("acc_budgets.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    account_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("accounts.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    amount = Column(Numeric(12, 2), nullable=False, default=0, server_default="0")
+    note = Column(String(BUDGET_LINE_NOTE_MAX), nullable=True)
+
+    budget = relationship("AccBudget", back_populates="lines")
+    account = relationship("Account")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "budget_id", "account_id", name="uq_acc_budget_lines_budget_account"
+        ),
+        CheckConstraint("amount >= 0", name="ck_acc_budget_lines_amount"),
+        Index("ix_acc_budget_lines_budget", "budget_id"),
+        Index("ix_acc_budget_lines_account", "account_id"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<AccBudgetLine({self.account_id} {self.amount})>"
+
+
+register_constraint_message(
+    "uq_acc_budgets_name", "A budget with this name already exists."
+)
+register_constraint_message(
+    "uq_acc_budget_lines_budget_account",
+    "An account can appear only once on a budget.",
+)
+register_constraint_message(
+    "ck_acc_budgets_date_order", "End date must be on or after Start date."
+)
+register_constraint_message(
+    "acc_budget_lines_account_id_fkey",
+    "This account is used on a budget and can't be deleted. Archive it instead.",
+)

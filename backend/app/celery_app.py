@@ -23,6 +23,8 @@ celery = Celery(
         "app.tasks.email",
         "app.tasks.cleanup",
         "app.tasks.exams",
+        "app.tasks.fees",
+        "app.tasks.payroll",
         "api.v1.accounting.tasks",
         "api.v1.sop_tracker.tasks",
         "api.v1.calendar.tasks",
@@ -172,6 +174,13 @@ celery.conf.beat_schedule = {
         # capacity; a booking ending or starting overnight changes it.
         "task": "facility.refresh_room_statuses",
         "schedule": crontab(hour=0, minute=5),  # daily at 00:05 UTC
+    },
+    "fees-daily-reminders": {
+        # Overdue fee reminders to guardians, on each school's schedule (Fees
+        # settings). Hourly: a school's go at 08:00 on its own clock
+        # (run_daily_reminders), like the inventory expiry digest.
+        "task": "app.tasks.fees.daily_reminders",
+        "schedule": crontab(minute=10),
     },
     "test-management-due-digest": {
         # 07:00 like the inventory expiry digest and for the same reason: it is

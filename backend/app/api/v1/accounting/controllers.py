@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi_pagination import Page, paginate
+from fastapi_pagination.ext.sqlalchemy import paginate as paginate_query
 from starlette import status
 
 from api.v1.auth.dependencies import CurrentUser, require_permission
@@ -12,9 +13,10 @@ from core.dependencies import CurrentCompany, DbSession
 from core.report_engine import pdf_response, render_pdf
 from core.validators import FieldValueError, check_date_order, field_error
 
-from . import outstanding, reconciliation
+from . import budgets, outstanding, reconciliation
 from .models import (
     BankStatementState,
+    BudgetState,
     InvoiceStatus,
     InvoiceType,
     MoveState,
@@ -49,6 +51,16 @@ from .schemas import (
     BankStatementResponse,
     BankStatementUpdate,
     BillCreate,
+    BudgetBulkDeleteResult,
+    BudgetBulkIds,
+    BudgetCreate,
+    BudgetDuplicateIn,
+    BudgetListItem,
+    BudgetOption,
+    BudgetReasonIn,
+    BudgetResponse,
+    BudgetUpdate,
+    BudgetVsActualReport,
     CashFlowReport,
     CreditNoteCreate,
     CsvImportResponse,
@@ -1738,10 +1750,174 @@ def get_partner_ledger(
     )
 
 
+# ── Budgets ───────────────────────────────────────────────────────────────────
+# Static paths (``/budgets/bulk-delete``) before ``/budgets/{budget_id}``.
+
+_budget_read = Depends(require_permission("budgets", ["read"]))
+_budget_create = Depends(require_permission("budgets", ["create"]))
+_budget_update = Depends(require_permission("budgets", ["update"]))
+_budget_delete = Depends(require_permission("budgets", ["delete"]))
+_budget_approve = Depends(require_permission("budgets", ["approve"]))
+
+
+@router.get(
+    "/budgets",
+    response_model=Page[BudgetListItem],
+    summary="List budgets (paginated; search, state filter, sort)",
+    dependencies=[_budget_read],
+)
+def list_budgets_endpoint(
+    db: DbSession,
+    company_id: CurrentCompany,
+    state: BudgetState | None = Query(default=None),
+    q: str | None = SearchQuery,
+    sort: str | None = SortQuery,
+):
+    query = budgets.budgets_query(
+        db, company_id=company_id, q=q, state=state, sort=sort
+    )
+    return paginate_query(db, query, transformer=budgets.list_rows)
+
+
+@router.post(
+    "/budgets",
+    response_model=BudgetResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a draft budget with its lines",
+    dependencies=[_budget_create],
+)
+def create_budget_endpoint(
+    data: BudgetCreate, db: DbSession, company_id: CurrentCompany
+):
+    return budgets.create_budget(db, data, company_id=company_id)
+
+
+@router.get(
+    "/budgets/options",
+    response_model=list[BudgetOption],
+    summary="Every budget, newest first, for a picker",
+    dependencies=[_budget_read],
+)
+def budget_options_endpoint(db: DbSession, company_id: CurrentCompany):
+    return budgets.budget_options(db, company_id=company_id)
+
+
+@router.post(
+    "/budgets/bulk-delete",
+    response_model=BudgetBulkDeleteResult,
+    summary="Delete several draft budgets; the others are listed with the reason",
+    dependencies=[_budget_delete],
+)
+def bulk_delete_budgets_endpoint(
+    data: BudgetBulkIds, db: DbSession, company_id: CurrentCompany
+):
+    return budgets.bulk_delete_budgets(db, data.ids, company_id=company_id)
+
+
+@router.get(
+    "/budgets/{budget_id}",
+    response_model=BudgetResponse,
+    summary="Retrieve a budget with its lines",
+    dependencies=[_budget_read],
+)
+def get_budget_endpoint(budget_id: UUID, db: DbSession, company_id: CurrentCompany):
+    return budgets.get_budget(db, budget_id, company_id=company_id)
+
+
+@router.patch(
+    "/budgets/{budget_id}",
+    response_model=BudgetResponse,
+    summary="Update a draft budget (header and/or all its lines)",
+    dependencies=[_budget_update],
+)
+def update_budget_endpoint(
+    budget_id: UUID, data: BudgetUpdate, db: DbSession, company_id: CurrentCompany
+):
+    return budgets.update_budget(db, budget_id, data, company_id=company_id)
+
+
+@router.delete(
+    "/budgets/{budget_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a draft budget",
+    dependencies=[_budget_delete],
+)
+def delete_budget_endpoint(budget_id: UUID, db: DbSession, company_id: CurrentCompany):
+    budgets.delete_budget(db, budget_id, company_id=company_id)
+
+
+@router.post(
+    "/budgets/{budget_id}/approve",
+    response_model=BudgetResponse,
+    summary="Approve a draft budget (locks it)",
+    dependencies=[_budget_approve],
+)
+def approve_budget_endpoint(budget_id: UUID, db: DbSession, company_id: CurrentCompany):
+    return budgets.approve_budget(db, budget_id, company_id=company_id)
+
+
+@router.post(
+    "/budgets/{budget_id}/reset-to-draft",
+    response_model=BudgetResponse,
+    summary="Set an approved or cancelled budget back to draft, with a reason",
+    dependencies=[_budget_approve],
+)
+def reset_budget_to_draft_endpoint(
+    budget_id: UUID, data: BudgetReasonIn, db: DbSession, company_id: CurrentCompany
+):
+    return budgets.reset_budget_to_draft(
+        db, budget_id, company_id=company_id, reason=data.reason
+    )
+
+
+@router.post(
+    "/budgets/{budget_id}/cancel",
+    response_model=BudgetResponse,
+    summary="Cancel a draft or approved budget",
+    dependencies=[_budget_approve],
+)
+def cancel_budget_endpoint(budget_id: UUID, db: DbSession, company_id: CurrentCompany):
+    return budgets.cancel_budget(db, budget_id, company_id=company_id)
+
+
+@router.post(
+    "/budgets/{budget_id}/duplicate",
+    response_model=BudgetResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Copy a budget's lines into a new draft for another period",
+    dependencies=[_budget_create],
+)
+def duplicate_budget_endpoint(
+    budget_id: UUID,
+    data: BudgetDuplicateIn,
+    db: DbSession,
+    company_id: CurrentCompany,
+):
+    return budgets.duplicate_budget(db, budget_id, data, company_id=company_id)
+
+
+@router.get(
+    "/budgets/{budget_id}/report",
+    response_model=BudgetVsActualReport,
+    summary="Budget vs actual — each line against posted actuals in the range",
+    dependencies=[_budget_read],
+)
+def get_budget_report_endpoint(
+    budget_id: UUID,
+    db: DbSession,
+    company_id: CurrentCompany,
+    as_of_date: date | None = Query(default=None),
+):
+    return budgets.budget_report(
+        db, budget_id, company_id=company_id, as_of_date=as_of_date
+    )
+
+
 # ── PDF report endpoints ──────────────────────────────────────────────────────
 
 from .report_contexts import (  # noqa: E402
     balance_sheet_ctx,
+    budget_vs_actual_ctx,
     cash_flow_ctx,
     general_ledger_ctx,
     invoice_pdf_ctx,
@@ -1905,6 +2081,31 @@ async def get_partner_ledger_pdf(
     )
     pdf = await asyncio.to_thread(render_pdf, "accounting/partner_ledger.html", ctx)
     return pdf_response(pdf, f"partner-ledger-{date_from}-{date_to}.pdf", inline=inline)
+
+
+@router.get("/budgets/{budget_id}/report/pdf", summary="Budget vs actual PDF")
+async def get_budget_report_pdf(
+    budget_id: UUID,
+    db: DbSession,
+    company_id: CurrentCompany,
+    as_of_date: date | None = Query(default=None),
+    inline: bool = Query(default=True),
+    _=Depends(require_permission("budgets", ["read"])),
+):
+    ctx = await asyncio.to_thread(
+        budget_vs_actual_ctx,
+        db,
+        company_id=company_id,
+        budget_id=budget_id,
+        as_of_date=as_of_date,
+    )
+    pdf = await asyncio.to_thread(render_pdf, "accounting/budget_vs_actual.html", ctx)
+    data = ctx["data"]
+    return pdf_response(
+        pdf,
+        f"budget-vs-actual-{ctx['file_slug']}-{data['as_of_date']}.pdf",
+        inline=inline,
+    )
 
 
 @router.get("/invoices/{invoice_id}/pdf", summary="Invoice / bill / credit note PDF")
