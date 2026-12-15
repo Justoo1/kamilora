@@ -161,6 +161,17 @@ class Config:
     RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
     EMAIL_FROM = os.getenv("EMAIL_FROM", "noreply@example.com")
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+    # Public websites (api/v1/website). SITE_BASE_DOMAIN is the domain a
+    # company's free site address sits under ("sites.example.com" gives
+    # stmarys.sites.example.com); blank = companies use their own domains
+    # only. SITE_SCHEME is how those addresses are written in links and
+    # checked ("http" for local development). The Turnstile keys switch on
+    # Cloudflare's visitor check on public forms; blank = the built-in checks
+    # only.
+    SITE_BASE_DOMAIN: str = os.getenv("SITE_BASE_DOMAIN", "").strip().lower().strip(".")
+    SITE_SCHEME: str = os.getenv("SITE_SCHEME", "https").strip().lower() or "https"
+    TURNSTILE_SITE_KEY: str = os.getenv("TURNSTILE_SITE_KEY", "").strip()
+    TURNSTILE_SECRET_KEY: str = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
     # Notification emails (chat reminders, calendar invites, alarms, digests…):
     # whether a kind an administrator has not switched on Settings → Technical
     # → Email Configuration is sent. Off: only sign-in emails (activation,

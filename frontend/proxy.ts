@@ -41,6 +41,109 @@ const PUBLIC_PATHS = [
 //   so it needs no rebuild): Synapse shows Word and Excel attachments in its
 //   frame and hands it the file's pass with a form post. Behind nginx the
 //   editor is on the site's own address (/editor/), which 'self' covers.
+// What a page of a website may frame: the two video sites a video block can
+// name, OpenStreetMap for a map block, and Cloudflare's visitor check on
+// forms. The app allows the first three too, for the page editor's preview.
+const SITE_FRAMES =
+  "https://www.youtube-nocookie.com https://player.vimeo.com https://www.openstreetmap.org";
+const VISITOR_CHECK = "https://challenges.cloudflare.com";
+
+/**
+ * The hostname of a public website this request is for, or null when it is
+ * for the app itself.
+ *
+ * - `APP_HOSTS` (comma-separated hostnames the app answers on) set: every
+ *   other hostname is a website. Needed for a school's own domain.
+ * - else `SITE_BASE_DOMAIN` set: hostnames under it are websites.
+ * - else, in development only: `<anything>.localhost`.
+ *
+ * So a deployment that sets nothing never turns the app into a website.
+ */
+function siteHostOf(request: NextRequest): string | null {
+  // The Host header only: nginx passes the visitor's own, and a forwarded-host
+  // header is something a visitor could write themselves.
+  const raw = (request.headers.get("host") ?? "").trim().toLowerCase();
+  const host = raw.replace(/:\d+$/, "").replace(/\.$/, "");
+  if (!host || !/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(host)) return null;
+
+  const appHosts = (process.env.APP_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  if (appHosts.length > 0) return appHosts.includes(host) ? null : host;
+
+  const base = (process.env.SITE_BASE_DOMAIN ?? "").trim().toLowerCase();
+  if (base) return host.endsWith(`.${base}`) ? host : null;
+
+  if (process.env.NODE_ENV === "development" && host.endsWith(".localhost")) return host;
+  return null;
+}
+
+function buildSiteCsp(nonce: string, imgOrigins: (string | null)[]): string {
+  const isDev = process.env.NODE_ENV === "development";
+  const scriptSrc = isDev
+    ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval' 'sha256-c5Gm1Iytmxlbm7sLzBSUu/dpFv9EWweQTfDc8mG3PME='`
+    : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'sha256-c5Gm1Iytmxlbm7sLzBSUu/dpFv9EWweQTfDc8mG3PME=' 'sha256-osMMQj3FsFuFoINhDY6u/ERO7gP52tI8DTruJmDXHD8='`;
+  const img = ["img-src 'self' data:", ...imgOrigins.filter(Boolean)].join(" ");
+  return [
+    "default-src 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline'",
+    img,
+    "font-src 'self' data:",
+    `frame-src ${SITE_FRAMES} ${VISITOR_CHECK}`,
+    `connect-src 'self' ${VISITOR_CHECK}`,
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
+}
+
+/** A request on a website's hostname: its pages are drawn from
+ *  `/site/<host>/…`, and only the public parts of the API answer. */
+function siteResponse(request: NextRequest, host: string): NextResponse {
+  const { pathname, search } = request.nextUrl;
+  const backendUrl = process.env.BACKEND_URL ?? "http://backend:8000";
+
+  if (pathname.startsWith("/api/")) {
+    const open =
+      pathname.startsWith("/api/website/public/") ||
+      pathname.startsWith("/api/admissions/public/") ||
+      pathname.startsWith("/api/uploads/");
+    if (!open) return new NextResponse("Not found", { status: 404 });
+    // The backend has no /api prefix (nginx strips it in production too).
+    const url = new URL(pathname.slice(4), backendUrl);
+    url.search = search;
+    const headers = new Headers(request.headers);
+    headers.set("x-site-host", host);
+    return NextResponse.rewrite(url, { request: { headers } });
+  }
+  if (pathname.startsWith("/_next/")) return NextResponse.next();
+
+  let r2Origin: string | null = null;
+  try {
+    if (process.env.R2_PUBLIC_URL) r2Origin = new URL(process.env.R2_PUBLIC_URL).origin;
+  } catch { /* malformed URL — skip */ }
+
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = buildSiteCsp(nonce, [r2Origin]);
+  const headers = new Headers(request.headers);
+  headers.set("x-nonce", nonce);
+  headers.set("Content-Security-Policy", csp);
+  // Tells the root layout to leave out the app's own providers, and the
+  // site's pages which hostname and port they are being read on.
+  headers.set("x-site-host", host);
+  headers.set("x-site-port", request.nextUrl.port ?? "");
+
+  const url = request.nextUrl.clone();
+  url.pathname = `/site/${host}${pathname === "/" ? "" : pathname}`;
+  const response = NextResponse.rewrite(url, { request: { headers } });
+  response.headers.set("Content-Security-Policy", csp);
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  return response;
+}
+
 function buildCsp(
   nonce: string,
   extraApiOrigin: string | null,
@@ -79,7 +182,9 @@ function buildCsp(
     "style-src 'self' 'unsafe-inline'",
     imgSrc,
     "font-src 'self' data:",
-    editorOrigin ? `frame-src 'self' blob: ${editorOrigin}` : "frame-src 'self' blob:",
+    editorOrigin
+      ? `frame-src 'self' blob: ${SITE_FRAMES} ${editorOrigin}`
+      : `frame-src 'self' blob: ${SITE_FRAMES}`,
     connectSrc,
     "frame-ancestors 'none'",
     "base-uri 'self'",
@@ -91,6 +196,19 @@ function buildCsp(
 
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // ── Public websites: a hostname that is not the app's own ─────────────────
+  const siteHost = siteHostOf(request);
+  if (siteHost) return siteResponse(request, siteHost);
+  // On the app's own hostname these three are matched only so a website can
+  // have them; here they go on as they always did.
+  if (pathname === "/sitemap.xml" || pathname === "/robots.txt" || pathname.startsWith("/api/uploads/")) {
+    return NextResponse.next();
+  }
+  // Where websites are drawn from is not an address of the app.
+  if (pathname === "/site" || pathname.startsWith("/site/")) {
+    return new NextResponse("Not found", { status: 404 });
+  }
 
   // ── API proxy: forward /api/* to FastAPI backend ──────────────────────────
   // The backend sets its own CSP on these responses; don't override it.
@@ -167,6 +285,9 @@ export default function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", csp);
+  // Only the website branch above may say a page is a website's.
+  requestHeaders.delete("x-site-host");
+  requestHeaders.delete("x-site-port");
 
   const response = NextResponse.next({
     request: { headers: requestHeaders },
@@ -178,5 +299,12 @@ export default function proxy(request: NextRequest) {
 
 export const config = {
   // Match all routes except Next.js internals and static assets
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)"],
+  // …plus three addresses with a dot in them that a public website needs:
+  // its sitemap, its robots file and its stored pictures and documents.
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)",
+    "/sitemap.xml",
+    "/robots.txt",
+    "/api/uploads/:path*",
+  ],
 };

@@ -59,6 +59,9 @@ FEES_BILLS = "fees_bills"
 FEES_RECEIPTS = "fees_receipts"
 FEES_REMINDERS = "fees_reminders"
 PAYROLL_PAYSLIPS = "payroll_payslips"
+WEBSITE_FORM_SUBMISSIONS = "website_form_submissions"
+ADMISSIONS_APPLICANT_UPDATES = "admissions_applicant_updates"
+ADMISSIONS_NEW_APPLICATION = "admissions_new_application"
 
 # The page lists them in this order.
 KINDS: tuple[EmailKind, ...] = (
@@ -197,6 +200,28 @@ KINDS: tuple[EmailKind, ...] = (
         "Payslips to employees",
         "Emails each employee their payslip (PDF) at their work email, else "
         "their personal email, when a pay run is posted (once per payslip).",
+    ),
+    EmailKind(
+        WEBSITE_FORM_SUBMISSIONS,
+        "Website",
+        "Messages sent through the website",
+        "Emails the addresses listed on a website form each time a visitor "
+        "sends it (nothing is sent for a message filed as spam).",
+    ),
+    EmailKind(
+        ADMISSIONS_APPLICANT_UPDATES,
+        "Admissions",
+        "Updates to applicants",
+        "Emails the family their application reference and a private link "
+        "to its status when they apply, and again when a place is offered, "
+        "the child is put on the waiting list, declined or enrolled.",
+    ),
+    EmailKind(
+        ADMISSIONS_NEW_APPLICATION,
+        "Admissions",
+        "New applications to the office",
+        "Emails the addresses listed in the admissions settings each time "
+        "an application comes in through the website.",
     ),
 )
 KINDS_BY_KEY = {k.key: k for k in KINDS}

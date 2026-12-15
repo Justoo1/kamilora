@@ -39,6 +39,9 @@ export type PermissionAction =
   // Sits above the operator tier, so an Inventory User can move stock without
   // being able to reshape the warehouse it lives in.
   | "configure"
+  // Website: put a page or post on the public site, take it off, switch the
+  // site on. Exams and Fees gate the same word through `has("publish")`.
+  | "publish"
   // Sales: a manager reopening a lost quotation (CRM rebuild, decision N2) —
   // a Sales User can mark one lost but not undo it.
   | "restore"

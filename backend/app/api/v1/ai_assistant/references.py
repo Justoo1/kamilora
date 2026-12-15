@@ -55,6 +55,7 @@ SEQUENCE_CODE_OWNERS: dict[str, str] = {
     "vet_case": "veterinary",
     "sch_student": "school",
     "fee_receipt": "fees",
+    "adm_application": "admissions",
 }
 
 

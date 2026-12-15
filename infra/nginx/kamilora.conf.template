@@ -181,3 +181,84 @@ server {
         proxy_set_header Connection "upgrade";
     }
 }
+
+# =============================================================================
+#  Public websites (the Website app)
+#
+#  A company's public site answers on its own hostname: a name under
+#  SITE_BASE_DOMAIN (myschool.sites.example.com) or the company's own domain.
+#  Every hostname that is not the app's lands here. The frontend draws the
+#  site's pages (frontend/proxy.ts decides from the Host header, with APP_HOSTS
+#  or SITE_BASE_DOMAIN in infra/.env.production), and of the whole API only
+#  the public routes answer: published pages, form submissions, admission
+#  applications and stored pictures. Nothing that needs a sign-in is reachable
+#  on a website's hostname.
+#
+#  The tunnel must send those hostnames here too (docs/SERVER_SETUP_GUIDE.md,
+#  "Public websites"). With no website set up, this block is never reached.
+#
+#  A config installed before this block existed does not have it, and a deploy
+#  never rewrites an installed config: add it by hand, then
+#  sudo nginx -t && sudo nginx -s reload
+# =============================================================================
+server {
+    listen 127.0.0.1:__LOCAL_PORT__ default_server;
+    server_name _;
+
+    client_max_body_size 25M;
+
+    if ($request_uri ~* "(\x00|%00|\.\./|%2e%2e)") {
+        return 400;
+    }
+
+    # An application with its documents: up to 12 files of 5 MB each. The API
+    # checks every file's size and type itself.
+    location = /api/admissions/public/apply {
+        client_max_body_size 64M;
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://kamilora_backend;
+        include    snippets/kamilora-proxy.conf;
+        proxy_set_header X-Site-Host $host;
+    }
+
+    # The public half of the Website and Admissions APIs. X-Site-Host tells
+    # the backend which site was asked for; it is set here, so one a visitor
+    # sends is overwritten.
+    location ^~ /api/website/public/ {
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://kamilora_backend;
+        include    snippets/kamilora-proxy.conf;
+        proxy_set_header X-Site-Host $host;
+    }
+    location ^~ /api/admissions/public/ {
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://kamilora_backend;
+        include    snippets/kamilora-proxy.conf;
+        proxy_set_header X-Site-Host $host;
+    }
+
+    # Stored pictures and files, with the same hardening as on the app's
+    # hostname (see the notes there, including why /api/uploads/ has no ^~).
+    location ~* ^/api/uploads/.+\.(jpg|jpeg|png|pdf)$ {
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass http://kamilora_backend;
+        include    snippets/kamilora-proxy.conf;
+        limit_except GET HEAD { deny all; }
+        add_header X-Content-Type-Options  "nosniff"                                      always;
+        add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'" always;
+        add_header Content-Disposition     "attachment"                                   always;
+        add_header X-Frame-Options         "DENY"                                         always;
+        expires 30d;
+        add_header Cache-Control $uploads_cache_control always;
+    }
+    location /api/uploads/ { deny all; }
+
+    # The rest of the API is the app's, and does not answer here.
+    location ^~ /api/ { return 404; }
+
+    # The site's pages.
+    location / {
+        proxy_pass http://kamilora_frontend;
+        include    snippets/kamilora-proxy.conf;
+    }
+}

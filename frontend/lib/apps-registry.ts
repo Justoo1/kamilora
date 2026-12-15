@@ -34,6 +34,7 @@ import {
   FolderOpen,
   GraduationCap,
   Wallet,
+  Globe,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -227,9 +228,12 @@ export const ALL_APPS: AppModule[] = [
     description: "Students, classes, subjects & academic years",
     icon: GraduationCap,
     href: "/school",
-    tags: ["school", "students", "classes", "subjects", "teachers", "education", "guardians"],
+    tags: ["school", "students", "classes", "subjects", "teachers", "education", "guardians", "admissions", "applications"],
     category: "education",
     roles: ["admin", "manager"],
+    // Admissions is a section of this app's sidebar: someone who only
+    // handles applications still gets the card.
+    subAppIds: ["admissions"],
   },
   {
     // Kamilora Phase 3: daily class registers. Launcher id, route and
@@ -263,6 +267,18 @@ export const ALL_APPS: AppModule[] = [
     href: "/fees",
     tags: ["fees", "school fees", "bills", "payments", "receipts", "bursar", "school", "education"],
     category: "education",
+    roles: ["admin", "manager"],
+  },
+  {
+    // Kamilora Phase 7: the company's public website. Launcher id, route and
+    // permission app are all `website`. For any company, not only schools.
+    id: "website",
+    name: "Website",
+    description: "Your public site: pages, news, events & enquiries",
+    icon: Globe,
+    href: "/website",
+    tags: ["website", "site", "pages", "news", "events", "forms", "enquiries", "domain", "public"],
+    category: "core",
     roles: ["admin", "manager"],
   },
   {

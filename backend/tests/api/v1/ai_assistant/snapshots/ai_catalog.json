@@ -32,6 +32,38 @@
         }
       ]
     },
+    "admissions": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list applications",
+          "route": "GET /admissions/applications",
+          "permission": "admissions:read",
+          "search": "q",
+          "filters": [
+            "status",
+            "grade_level_id",
+            "source",
+            "sort"
+          ]
+        },
+        {
+          "op": "get applications",
+          "route": "GET /admissions/applications/{application_id}",
+          "permission": "admissions:read"
+        },
+        {
+          "op": "list classes",
+          "route": "GET /admissions/classes",
+          "permission": "admissions:read",
+          "search": null,
+          "filters": [
+            "academic_year_id"
+          ]
+        }
+      ]
+    },
     "attendance": {
       "access": "read",
       "data_class": "personal",
@@ -2372,6 +2404,107 @@
           "op": "get rounds",
           "route": "GET /veterinary/rounds/{round_id}",
           "permission": "veterinary:read"
+        }
+      ]
+    },
+    "website": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list domains",
+          "route": "GET /website/domains",
+          "permission": "website:read",
+          "search": null,
+          "filters": []
+        },
+        {
+          "op": "list forms",
+          "route": "GET /website/forms",
+          "permission": "website:read",
+          "search": "q",
+          "filters": [
+            "active",
+            "sort"
+          ]
+        },
+        {
+          "op": "get forms",
+          "route": "GET /website/forms/{form_id}",
+          "permission": "website:read"
+        },
+        {
+          "op": "list media",
+          "route": "GET /website/media",
+          "permission": "website:read",
+          "search": "q",
+          "filters": [
+            "kind",
+            "missing_alt",
+            "sort"
+          ]
+        },
+        {
+          "op": "get media",
+          "route": "GET /website/media/{media_id}",
+          "permission": "website:read"
+        },
+        {
+          "op": "list pages",
+          "route": "GET /website/pages",
+          "permission": "website:read",
+          "search": "q",
+          "filters": [
+            "status",
+            "sort"
+          ]
+        },
+        {
+          "op": "get pages",
+          "route": "GET /website/pages/{page_id}",
+          "permission": "website:read"
+        },
+        {
+          "op": "list posts",
+          "route": "GET /website/posts",
+          "permission": "website:read",
+          "search": "q",
+          "filters": [
+            "status",
+            "kind",
+            "sort"
+          ]
+        },
+        {
+          "op": "get posts",
+          "route": "GET /website/posts/{post_id}",
+          "permission": "website:read"
+        },
+        {
+          "op": "list redirects",
+          "route": "GET /website/redirects",
+          "permission": "website:read",
+          "search": "q",
+          "filters": [
+            "sort"
+          ]
+        },
+        {
+          "op": "list submissions",
+          "route": "GET /website/submissions",
+          "permission": "website:read",
+          "search": "q",
+          "filters": [
+            "form_id",
+            "status",
+            "box",
+            "sort"
+          ]
+        },
+        {
+          "op": "get submissions",
+          "route": "GET /website/submissions/{submission_id}",
+          "permission": "website:read"
         }
       ]
     }

@@ -618,6 +618,52 @@ Host ssh-<region>.kamilora.example.com
 ```
 From then on: `ssh deploy@ssh-<region>.kamilora.example.com` works from anywhere with internet access — no RDP, no VPN, no open inbound port on the router.
 
+#### Public websites (the Website app)
+
+A company can publish a public site from the Website app (and a school can take admission applications on it). A site answers on its own hostname, never on the app's: the app decides from the hostname alone whether a request is for the app or for a site, and on a site's hostname only published pages and the public form routes answer. Skip this section until a company wants a site.
+
+Two kinds of address, and you can offer either or both:
+
+| Address | Example | What it needs |
+|---|---|---|
+| A name under your own domain | `myschool.sites.example.com` | Once per region: a wildcard DNS record and tunnel route for `*.sites.example.com`, and `SITE_BASE_DOMAIN=sites.example.com` |
+| The company's own domain | `www.hilltopschool.example` | Per domain: the domain added to your Cloudflare account (or a CNAME to the tunnel from theirs), one ingress rule, and `APP_HOSTS` set |
+
+**1. Settings** in `infra/.env.production` (or `.env.staging`), then restart the stack (`make prod-deploy r=<region>`); no rebuild is needed:
+```bash
+SITE_BASE_DOMAIN=sites.example.com          # free addresses are handed out under this
+APP_HOSTS=<region>.kamilora.example.com     # the app's own hostname(s); every other hostname is then a website
+```
+`APP_HOSTS` is what makes a company's own domain work. Without it only names under `SITE_BASE_DOMAIN` are treated as websites. If `APP_HOSTS` is set, it must list every hostname people use for the app itself, or the app stops answering on the ones left out.
+
+**2. nginx**: the template's second `server` block ("Public websites") takes every hostname that is not the app's. A config generated before that block existed lacks it; regenerate the config as in C4, or copy the block in by hand, then `sudo nginx -t && sudo nginx -s reload`. Staging's in-compose nginx needs nothing.
+
+**3. Tunnel**: send the site hostnames to the same local nginx. In `/etc/cloudflared/config.yml`, above the catch-all:
+```yaml
+ingress:
+  - hostname: <region>.kamilora.example.com
+    service: http://localhost:8080
+  - hostname: "*.sites.example.com"          # every free address
+    service: http://localhost:8080
+  - hostname: www.hilltopschool.example      # one line per company domain
+    service: http://localhost:8080
+  - service: http_status:404
+```
+```bash
+cloudflared tunnel route dns <region> "*.sites.example.com"   # the wildcard DNS record, once
+sudo systemctl restart cloudflared
+```
+A wildcard hostname one level under your zone (`*.example.com`) is covered by Cloudflare's free certificate; two levels (`*.sites.example.com`) needs an Advanced Certificate or a dedicated zone for `sites.example.com`. For a company's own domain, either add that domain to your Cloudflare account and route it (`cloudflared tunnel route dns <region> www.hilltopschool.example`), or have the company create a CNAME from their name to `<tunnel-id>.cfargotunnel.com` in a Cloudflare zone they control.
+
+**4. In the app**: Website, Settings, Addresses. The company adds its address and presses Check; the app fetches `https://<address>/api/website/public/ping` and marks the address verified when the answer is that company's own site. Then the site is switched on from the Website overview.
+
+Things to know:
+- **Visitor check**: set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (Cloudflare dashboard, Turnstile, add the site hostnames or the whole zone) to put Cloudflare's check on every public form and on the admission application. Without them the forms still have a hidden trap field, a minimum fill time and per-address rate limits.
+- **Rate limits count per visitor address**, read from `X-Forwarded-For` with `TRUSTED_PROXY_COUNT`. A wrong count makes every visitor look like one address and the forms refuse after a few submissions.
+- **`IP_ALLOWLIST`** (where a deployment passes it to the backend) applies to the public routes too: a site on such a deployment shows its pages but its forms are refused for visitors outside the list.
+- **Uploads**: an application can carry up to 12 documents of 5 MB, so nginx allows 64 MB on `/api/admissions/public/apply` only.
+- **Email**: the notifications a site sends (a new enquiry, a new application, updates to the applicant) are each off until an administrator switches them on in Settings, Technical, Email Configuration.
+
 ### C6. CI/CD — self-hosted GitHub Actions runner
 
 A self-hosted runner is a small agent process that polls GitHub for jobs from your repo's workflows and executes them locally on this machine — this is what lets a `git push` automatically trigger a deploy on this exact server.

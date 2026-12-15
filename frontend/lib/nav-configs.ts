@@ -1790,6 +1790,19 @@ export const SCHOOL_NAV: AppSidebarConfig = {
         { type: "leaf", label: "Timetable", href: "/school/timetable" },
       ],
     },
+    // Admissions (api/v1/admissions, permission app `admissions`): the
+    // applications that come in from the website's form or the office, up to
+    // the day one becomes a student.
+    {
+      type: "group",
+      label: "Admissions",
+      icon: ClipboardList,
+      appId: "admissions",
+      children: [
+        { type: "leaf", label: "Applications", href: "/admissions/applications" },
+        { type: "leaf", label: "Application form", href: "/admissions/settings", requiredPermissions: ["configure"] },
+      ],
+    },
     {
       type: "group",
       label: "Configuration",
@@ -1903,6 +1916,40 @@ export const FEES_NAV: AppSidebarConfig = {
   ],
 };
 
+// ── Website ───────────────────────────────────────────────────────────────────
+// Kamilora Phase 7. Editors write pages, news and events; a Website Manager
+// publishes them and owns the look, the menus, the addresses and the settings.
+export const WEBSITE_NAV: AppSidebarConfig = {
+  appId: "website",
+  appName: "Website",
+  appSubtitle: "Your public site",
+  appIcon: Globe,
+  cta: { label: "Pages", href: "/website/pages" },
+  defaultOpen: ["Settings"],
+  nav: [
+    { type: "link", label: "Overview",   icon: LayoutDashboard, href: "/website" },
+    { type: "link", label: "Pages",      icon: FileText,        href: "/website/pages" },
+    { type: "link", label: "News",       icon: BookOpen,        href: "/website/posts" },
+    { type: "link", label: "Events",     icon: CalendarDays,    href: "/website/events" },
+    { type: "link", label: "Media",      icon: LayoutGrid,      href: "/website/media" },
+    { type: "link", label: "Forms",      icon: ClipboardList,   href: "/website/forms" },
+    { type: "link", label: "Messages",   icon: Inbox,           href: "/website/messages" },
+    { type: "link", label: "Menus",      icon: SlidersHorizontal, href: "/website/navigation" },
+    {
+      type: "group",
+      label: "Settings",
+      icon: Settings,
+      requiredPermissions: ["configure"],
+      children: [
+        { type: "leaf", label: "Appearance",     href: "/website/appearance" },
+        { type: "leaf", label: "Site settings",  href: "/website/settings" },
+        { type: "leaf", label: "Addresses",      href: "/website/settings/domains" },
+        { type: "leaf", label: "Redirects",      href: "/website/settings/redirects" },
+      ],
+    },
+  ],
+};
+
 export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   hr:           HR_NAV,
   "study-radar": SR_NAV,
@@ -1938,4 +1985,5 @@ export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   attendance:   ATTENDANCE_NAV,
   exams:        EXAMS_NAV,
   fees:         FEES_NAV,
+  website:      WEBSITE_NAV,
 };

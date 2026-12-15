@@ -25,6 +25,7 @@ celery = Celery(
         "app.tasks.exams",
         "app.tasks.fees",
         "app.tasks.payroll",
+        "app.tasks.website",
         "api.v1.accounting.tasks",
         "api.v1.sop_tracker.tasks",
         "api.v1.calendar.tasks",
@@ -127,6 +128,16 @@ celery.conf.beat_schedule = {
     "sop_reading_propagation": {
         "task": "sop_tracker.sop_reading_propagation",
         "schedule": crontab(minute="*/15"),
+    },
+    # A scheduled website post goes public within five minutes of its time.
+    "website-publish-due-posts": {
+        "task": "app.tasks.website.publish_due_posts",
+        "schedule": crontab(minute="*/5"),
+    },
+    # Spam after 30 days, and messages past a site's own retention.
+    "website-purge-old-submissions": {
+        "task": "app.tasks.website.purge_old_submissions",
+        "schedule": crontab(hour=3, minute=45),
     },
     "calendar-fire-due-alarms": {
         "task": "calendar.fire_due_alarms",

@@ -71,6 +71,12 @@ MODULE_ACCESS: dict[str, Access] = {
     # Controlled quality documents with an access log on every download:
     # filing, versions and trash stay with people.
     "document_library": Access.READ,
+    # What a company says in public, and what strangers wrote to it: the
+    # assistant can look things up, people write and publish.
+    "website": Access.READ,
+    # Who is offered a place is a person's decision, and a family is written
+    # to on each one: the assistant can look applications up, not move them.
+    "admissions": Access.READ,
 }
 
 MODULE_DATA_CLASS: dict[str, DataClass] = {
@@ -92,6 +98,10 @@ MODULE_DATA_CLASS: dict[str, DataClass] = {
     "fees": DataClass.PERSONAL,
     # Salaries, tax and SSNIT numbers, bank and mobile money accounts.
     "payroll": DataClass.PERSONAL,
+    # Messages visitors sent: names, emails, phone numbers, what they asked.
+    "website": DataClass.PERSONAL,
+    # Children applying, their guardians' contacts, medical notes, documents.
+    "admissions": DataClass.PERSONAL,
 }
 
 # Modules whose auto create/update operations are switched on, one at a time;

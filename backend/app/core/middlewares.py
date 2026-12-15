@@ -228,7 +228,14 @@ _CSRF_EXEMPT_PATHS = frozenset(
 
 # The live editor's server saves files back with a signed pass in the URL; it
 # has no browser session and no cookie (synapse/live_docs.py).
-_CSRF_EXEMPT_PREFIXES = ("/synapse/wopi/",)
+# Public websites (api/v1/website) are read and written to by visitors with
+# no session at all: those routes use no cookie, so there is nothing for a
+# forged request to ride on.
+_CSRF_EXEMPT_PREFIXES = (
+    "/synapse/wopi/",
+    "/website/public/",
+    "/admissions/public/",
+)
 
 
 class CSRFMiddleware(BaseHTTPMiddleware):

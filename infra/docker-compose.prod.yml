@@ -155,6 +155,11 @@ services:
       FEATURE_WORMING_TAB: ${FEATURE_WORMING_TAB:-true}
       FEATURE_VACCINATION_TAB: ${FEATURE_VACCINATION_TAB:-true}
       FEATURE_TB_TEST_TAB: ${FEATURE_TB_TEST_TAB:-true}
+      # Public websites (the Website app): see "Public websites" in the env example.
+      SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
+      SITE_SCHEME: ${SITE_SCHEME:-https}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       # Synapse calls: the company's coturn relay (docs/synapse-calls/README.md §6).
       # Unset = browsers connect directly only (one office network).
       VOICE_STUN_URLS: ${VOICE_STUN_URLS:-}
@@ -288,6 +293,11 @@ services:
       FEATURE_WORMING_TAB: ${FEATURE_WORMING_TAB:-true}
       FEATURE_VACCINATION_TAB: ${FEATURE_VACCINATION_TAB:-true}
       FEATURE_TB_TEST_TAB: ${FEATURE_TB_TEST_TAB:-true}
+      # Public websites (the Website app): see "Public websites" in the env example.
+      SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
+      SITE_SCHEME: ${SITE_SCHEME:-https}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       FEATURE_FECAL_TAB: ${FEATURE_FECAL_TAB:-true}
       FEATURE_PROCEDURE_TAB: ${FEATURE_PROCEDURE_TAB:-true}
       FEATURE_SUPPLEMENTATION_TAB: ${FEATURE_SUPPLEMENTATION_TAB:-true}
@@ -382,6 +392,11 @@ services:
       FEATURE_WORMING_TAB: ${FEATURE_WORMING_TAB:-true}
       FEATURE_VACCINATION_TAB: ${FEATURE_VACCINATION_TAB:-true}
       FEATURE_TB_TEST_TAB: ${FEATURE_TB_TEST_TAB:-true}
+      # Public websites (the Website app): see "Public websites" in the env example.
+      SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
+      SITE_SCHEME: ${SITE_SCHEME:-https}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       FEATURE_FECAL_TAB: ${FEATURE_FECAL_TAB:-true}
       FEATURE_PROCEDURE_TAB: ${FEATURE_PROCEDURE_TAB:-true}
       FEATURE_SUPPLEMENTATION_TAB: ${FEATURE_SUPPLEMENTATION_TAB:-true}
@@ -574,6 +589,11 @@ services:
       FEATURE_WORMING_TAB: ${FEATURE_WORMING_TAB:-true}
       FEATURE_VACCINATION_TAB: ${FEATURE_VACCINATION_TAB:-true}
       FEATURE_TB_TEST_TAB: ${FEATURE_TB_TEST_TAB:-true}
+      # Public websites (the Website app): see "Public websites" in the env example.
+      SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
+      SITE_SCHEME: ${SITE_SCHEME:-https}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       FEATURE_FECAL_TAB: ${FEATURE_FECAL_TAB:-true}
       FEATURE_PROCEDURE_TAB: ${FEATURE_PROCEDURE_TAB:-true}
       FEATURE_SUPPLEMENTATION_TAB: ${FEATURE_SUPPLEMENTATION_TAB:-true}
@@ -672,6 +692,10 @@ services:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
       BACKEND_URL: http://backend:8000
       R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      # Which hostnames are public websites (frontend/proxy.ts). Read when
+      # the server runs, so changing them needs a restart, not a rebuild.
+      SITE_BASE_DOMAIN: ${SITE_BASE_DOMAIN:-}
+      APP_HOSTS: ${APP_HOSTS:-}
       # Only matters when the live editor is on another address than the site.
       COLLABORA_URL: ${COLLABORA_URL-${FRONTEND_URL}}
       # Next.js standalone server binds to $HOSTNAME if set. Docker auto-sets

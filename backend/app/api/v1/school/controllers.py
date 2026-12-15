@@ -17,7 +17,10 @@ from starlette import status
 from api.v1.auth.dependencies import CurrentUser, require_permission
 from core.dependencies import CurrentCompany, DbSession
 
-from . import bulk_import
+from . import (
+    bulk_import,
+    website_sources,  # noqa: F401  (registers School's content for the public site)
+)
 from .models import StudentStatus
 from .schemas import (
     AcademicYearCreate,

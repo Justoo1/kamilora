@@ -138,6 +138,9 @@ SEQUENCE_DEFAULTS: dict[str, tuple[str, str, int, str]] = {
     # counter that restarts with it, like a cash book a school starts afresh
     # each January.
     "fee_receipt": ("RCT/%(range_year)s/", "", 5, "yearly"),
+    # Admission application references (ADM/2026/00001): what a family quotes
+    # when they ring the school, so it carries the year they applied in.
+    "adm_application": ("ADM/%(range_year)s/", "", 5, "yearly"),
 }
 
 

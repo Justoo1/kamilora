@@ -29,7 +29,18 @@ export default async function RootLayout({
   // React 19 propagates the nonce from <html> to every inline <script> and
   // <style> React generates during server rendering, which covers Next.js RSC
   // payload scripts. The nonce value is injected per-request by proxy.ts.
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
+
+  // A page of a company's public website (proxy.ts sets this for a hostname
+  // that is not the app's): no sign-in, no app theme, no app data.
+  if (requestHeaders.get("x-site-host")) {
+    return (
+      <html lang="en" nonce={nonce}>
+        <body className={inter.className}>{children}</body>
+      </html>
+    );
+  }
 
   return (
     <html lang="en" suppressHydrationWarning nonce={nonce}>
