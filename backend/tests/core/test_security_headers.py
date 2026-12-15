@@ -1,5 +1,7 @@
 """Tests for AUTH-6: Security headers middleware and tightened CORS."""
 
+from core.config import config
+
 EXPECTED_HEADERS = {
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
@@ -57,7 +59,7 @@ class TestTightenedCORS:
         resp = client.options(
             "/auth/token",
             headers={
-                "Origin": "http://localhost:3000",
+                "Origin": config.ALLOWED_ORIGINS[0],
                 "Access-Control-Request-Method": "POST",
                 "Access-Control-Request-Headers": "Authorization,Content-Type",
             },
@@ -69,7 +71,7 @@ class TestTightenedCORS:
         resp = client.options(
             "/auth/token",
             headers={
-                "Origin": "http://localhost:3000",
+                "Origin": config.ALLOWED_ORIGINS[0],
                 "Access-Control-Request-Method": "POST",
                 "Access-Control-Request-Headers": "Authorization,Content-Type",
             },

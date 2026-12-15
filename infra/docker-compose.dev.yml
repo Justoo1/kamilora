@@ -1,5 +1,15 @@
 name: kamilora-dev
 
+# Host ports. Kamilora's own, not the 3000/8000/5432/6379/5672 other stacks on
+# this machine use: a dev stack elsewhere (ART's, in the Ubuntu WSL Docker)
+# that holds localhost:8000 wins over this one, and the browser then signs in
+# to that stack's backend and shows its database. Override any of them in
+# infra/.env; KAMILORA_FRONTEND_PORT and KAMILORA_BACKEND_PORT also set the
+# addresses below, so the two always match.
+x-kamilora-urls: &kamilora-urls
+  FRONTEND_URL: http://localhost:${KAMILORA_FRONTEND_PORT:-3100}
+  ALLOWED_ORIGINS: '["http://localhost:${KAMILORA_FRONTEND_PORT:-3100}"]'
+
 services:
 
   # ---- Backend (FastAPI) ----------------------------------------
@@ -8,7 +18,7 @@ services:
       context: ..
       dockerfile: infra/backend.Dockerfile
     ports:
-      - "8000:8000"
+      - "${KAMILORA_BACKEND_PORT:-8100}:8000"
     volumes:
       - ../backend:/app       # hot-reload in dev
     environment:
@@ -20,7 +30,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: redis://redis:6379/1
-      ALLOWED_ORIGINS: '["http://localhost:3000"]'
+      <<: *kamilora-urls
       # Synapse live editing (the collabora service below). Empty
       # COLLABORA_URL = off: Word and Excel attachments download as before.
       COLLABORA_URL: ${COLLABORA_URL:-}
@@ -47,7 +57,7 @@ services:
       dockerfile: infra/frontend.Dockerfile
       target: dev          # dev stage: skips build, runs `next dev`
     ports:
-      - "3000:3000"
+      - "${KAMILORA_FRONTEND_PORT:-3100}:3000"
     volumes:
       - ../frontend:/app               # mount source → hot reload
       - /app/node_modules              # keep container's node_modules isolated
@@ -55,7 +65,7 @@ services:
     environment:
       NODE_ENV: development
       NEXT_TELEMETRY_DISABLED: "1"
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: http://localhost:${KAMILORA_BACKEND_PORT:-8100}
       BACKEND_URL: http://backend:8000
       # Lets the page frame the live editor (proxy.ts); empty = no editor.
       COLLABORA_URL: ${COLLABORA_URL:-}
@@ -81,6 +91,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: redis://redis:6379/1
+      <<: *kamilora-urls
     dns:
       - 8.8.8.8
       - 8.8.4.4
@@ -121,6 +132,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: redis://redis:6379/1
+      <<: *kamilora-urls
     dns:
       - 8.8.8.8
       - 8.8.4.4
@@ -164,6 +176,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: redis://redis:6379/1
+      <<: *kamilora-urls
     dns:
       - 8.8.8.8
       - 8.8.4.4
@@ -247,6 +260,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: redis://redis:6379/1
+      <<: *kamilora-urls
     dns:
       - 8.8.8.8
       - 8.8.4.4
@@ -263,7 +277,7 @@ services:
     # with "out of shared memory". 512 gives the suite room to run in parallel.
     command: ["postgres", "-c", "max_locks_per_transaction=512"]
     ports:
-      - "5432:5432"
+      - "${KAMILORA_POSTGRES_PORT:-5532}:5432"
     environment:
       POSTGRES_USER: kamilora_user
       POSTGRES_PASSWORD: kamilora_pass
@@ -280,7 +294,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "${KAMILORA_REDIS_PORT:-6479}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -291,8 +305,8 @@ services:
   rabbitmq:
     image: rabbitmq:3-management-alpine
     ports:
-      - "5672:5672"
-      - "15672:15672"    # Management UI
+      - "${KAMILORA_RABBITMQ_PORT:-5772}:5672"
+      - "${KAMILORA_RABBITMQ_UI_PORT:-15772}:15672"    # Management UI
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest

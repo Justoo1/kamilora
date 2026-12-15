@@ -17,7 +17,7 @@ All developer tasks go through `make`. Services run in Docker Compose — always
 ### Daily dev
 
 ```bash
-make dev              # Start all services (backend :8000, frontend :3000, postgres, redis, rabbitmq, celery)
+make dev              # Start all services (frontend :3100, backend :8100, postgres :5532, redis, rabbitmq, celery; host ports set in infra/docker-compose.dev.yml)
 make dev-build        # Rebuild images first
 make dev-down         # Stop all
 make dev-restart      # Down + up

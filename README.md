@@ -122,10 +122,17 @@ make migrate
 
 | Service | URL |
 |---|---|
-| Frontend | http://localhost:3000 |
-| Backend API | http://localhost:8000 |
-| API Docs (Swagger) | http://localhost:8000/docs |
-| RabbitMQ Management | http://localhost:15672 |
+| Frontend | http://localhost:3100 |
+| Backend API | http://localhost:8100 |
+| API Docs (Swagger) | http://localhost:8100/docs |
+| RabbitMQ Management | http://localhost:15772 |
+| PostgreSQL (from the host) | localhost:5532 |
+
+These host ports are the dev stack's own, so it never meets another project's
+stack on the usual 3000/8000/5432 (whichever holds `localhost` first would
+answer the browser). Change them in `infra/.env` (`KAMILORA_FRONTEND_PORT`,
+`KAMILORA_BACKEND_PORT`, `KAMILORA_POSTGRES_PORT`, `KAMILORA_REDIS_PORT`,
+`KAMILORA_RABBITMQ_PORT`, `KAMILORA_RABBITMQ_UI_PORT`; see `infra/.env.example`).
 
 ---
 
