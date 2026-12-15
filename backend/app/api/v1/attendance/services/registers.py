@@ -21,7 +21,7 @@ from api.v1.users.models import User
 from core.db import safe_commit, safe_flush
 from core.search import ilike_any
 from core.sorting import apply_sort
-from core.validators import field_error
+from core.validators import company_zone, field_error
 
 from ..models import AttendanceStatus, AttLine, AttRegister
 from ..schemas import (
@@ -42,6 +42,7 @@ from .common import (
     fmt_day,
     roster,
     today,
+    user_name,
     user_ref,
 )
 from .notices import notices_enabled, send_absence_notices
@@ -254,6 +255,13 @@ def save_sheet(
     )
     if why_not is not None:
         raise field_error("date", why_not)
+    register = find_register(db, cls.id, day, company_id=company_id)
+    _check_base(db, cls, day, register, data, company_id=company_id)
+    dropped = (
+        _fit_to_roster(db, cls, day, data, company_id=company_id)
+        if data.recorded_at is not None
+        else []
+    )
     students, errors = _check_lines(db, cls, day, data.lines)
     if not students:
         errors.setdefault("lines", f"{cls.name} has no students on {fmt_day(day)}.")
@@ -261,17 +269,33 @@ def save_sheet(
         raise _refuse(errors)
 
     names = {s.id: s.full_name for s in students}
-    register = find_register(db, cls.id, day, company_id=company_id)
+    offline_at = _offline_stamp(db, data.recorded_at, company_id=company_id)
     was_absent = {
         ln.student_id
         for ln in (register.lines if register else [])
         if ln.status == AttendanceStatus.absent
     }
     if register is None:
-        _create(db, cls, day, term, data, company_id=company_id, actor_id=actor_id)
+        _create(
+            db,
+            cls,
+            day,
+            term,
+            data,
+            company_id=company_id,
+            actor_id=actor_id,
+            offline_at=offline_at,
+        )
     else:
         _update(
-            db, register, term, data, names, company_id=company_id, actor_id=actor_id
+            db,
+            register,
+            term,
+            data,
+            names,
+            company_id=company_id,
+            actor_id=actor_id,
+            offline_at=offline_at,
         )
     # After the commit: email the guardians of today's new absences.
     notices = send_absence_notices(
@@ -286,17 +310,136 @@ def save_sheet(
     sheet = build_sheet(db, cls, day, company_id=company_id)
     sheet.notices_sent = notices.emails
     sheet.notices_students = notices.students
+    sheet.dropped = dropped
     return sheet
 
 
-def _create(db, cls, day, term, data: SheetSave, *, company_id, actor_id) -> None:
+def _changed(register: AttRegister | None, data: SheetSave) -> bool:
+    """Whether the register is no longer what the sender started from."""
+    if data.base_exists is None:
+        return False
+    if register is None:
+        return data.base_exists
+    if not data.base_exists:
+        return True
+    return data.base_updated_at != register.updated_at
+
+
+def _check_base(
+    db: Session,
+    cls: SchClass,
+    day: date,
+    register: AttRegister | None,
+    data: SheetSave,
+    *,
+    company_id: UUID,
+) -> None:
+    if not _changed(register, data):
+        return
+    if register is None:
+        message = (
+            f"The register for {cls.name} on {fmt_day(day)} was deleted while "
+            "you were working on it."
+        )
+    else:
+        who = user_name(register.taken_by)
+        message = (
+            f"The register for {cls.name} on {fmt_day(day)} was saved by someone "
+            "else while you were working on it."
+            if data.base_exists or not who
+            else f"{who} has already taken the register for {cls.name} on "
+            f"{fmt_day(day)}."
+        )
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "message": message,
+            "code": "register_changed",
+            "sheet": build_sheet(db, cls, day, company_id=company_id).model_dump(
+                mode="json"
+            ),
+        },
+    )
+
+
+def _fit_to_roster(
+    db: Session, cls: SchClass, day: date, data: SheetSave, *, company_id: UUID
+) -> list[str]:
+    """A register taken offline against a class list that has since changed.
+
+    Marks for students no longer in the class that day are left out and
+    named. Students the device never listed can't be guessed: the save is
+    refused (409 ``roster_changed``) with the register as it should be, so
+    the person marks them and sends again.
+    """
+    students = roster(db, cls.id, day)
+    on = {s.id for s in students}
+    gone = [ln.student_id for ln in data.lines if ln.student_id not in on]
+    dropped: list[str] = []
+    if gone:
+        names = {
+            s.id: s.full_name
+            for s in db.query(SchStudent).filter(
+                SchStudent.company_id == company_id, SchStudent.id.in_(gone)
+            )
+        }
+        dropped = sorted(
+            names.get(sid, "A student no longer on record") for sid in gone
+        )
+        data.lines = [ln for ln in data.lines if ln.student_id in on]
+    sent = {ln.student_id for ln in data.lines}
+    missing = [s for s in students if s.id not in sent]
+    if missing:
+        listed = ", ".join(s.full_name for s in missing)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "message": (
+                    f"{cls.name} has changed since this register was taken. "
+                    f"Not marked yet: {listed}."
+                ),
+                "code": "roster_changed",
+                "missing": [
+                    {"student_id": str(s.id), "full_name": s.full_name} for s in missing
+                ],
+                "dropped": dropped,
+                "sheet": build_sheet(db, cls, day, company_id=company_id).model_dump(
+                    mode="json"
+                ),
+            },
+        )
+    return dropped
+
+
+def _offline_stamp(
+    db: Session, recorded_at: datetime | None, *, company_id: UUID
+) -> datetime | None:
+    """When an offline register was taken, never later than now (a device
+    clock can be wrong), in the company's time zone."""
+    if recorded_at is None:
+        return None
+    if recorded_at.tzinfo is None:
+        recorded_at = recorded_at.replace(tzinfo=UTC)
+    return min(recorded_at, datetime.now(UTC)).astimezone(company_zone(db, company_id))
+
+
+def _offline_text(offline_at: datetime) -> str:
+    return (
+        f"taken with no connection on {fmt_day(offline_at.date())} at "
+        f"{offline_at:%H:%M} and sent when the device was back online"
+    )
+
+
+def _create(
+    db, cls, day, term, data: SheetSave, *, company_id, actor_id, offline_at=None
+) -> None:
     register = AttRegister(
         company_id=company_id,
         class_id=cls.id,
         date=day,
         term_id=term.id,
         taken_by_id=actor_id,
-        taken_at=datetime.now(UTC),
+        taken_at=offline_at or datetime.now(UTC),
         notes=data.notes,
     )
     for line in data.lines:
@@ -312,6 +455,11 @@ def _create(db, cls, day, term, data: SheetSave, *, company_id, actor_id) -> Non
     db.add(register)
     safe_flush(db)
     body = f"Register taken: {counts_text(counts_of(ln.status for ln in data.lines))}."
+    if offline_at is not None:
+        body = (
+            f"Register {_offline_text(offline_at)}: "
+            f"{counts_text(counts_of(ln.status for ln in data.lines))}."
+        )
     if data.notes:
         body += f"\nNotes: {data.notes}"
     post_note(
@@ -325,7 +473,15 @@ def _create(db, cls, day, term, data: SheetSave, *, company_id, actor_id) -> Non
 
 
 def _update(
-    db, register: AttRegister, term, data: SheetSave, names, *, company_id, actor_id
+    db,
+    register: AttRegister,
+    term,
+    data: SheetSave,
+    names,
+    *,
+    company_id,
+    actor_id,
+    offline_at=None,
 ) -> None:
     changes: list[str] = []
     existing = {line.student_id: line for line in register.lines}
@@ -369,14 +525,22 @@ def _update(
     if not changes:
         safe_commit(db)
         return
+    # A changed line does not touch the register's own row, and the
+    # register's "last changed" is what the next save is compared with.
+    register.updated_at = datetime.now(UTC)
     safe_flush(db)
+    heading = (
+        f"Register changed ({_offline_text(offline_at)}):"
+        if offline_at is not None
+        else "Register changed:"
+    )
     post_note(
         db,
         res_model=RES_MODEL,
         res_id=register.id,
         company_id=company_id,
         actor_id=actor_id,
-        body="Register changed:\n" + "\n".join(changes),
+        body=heading + "\n" + "\n".join(changes),
     )
 
 

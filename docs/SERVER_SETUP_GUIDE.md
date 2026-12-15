@@ -664,6 +664,14 @@ Things to know:
 - **Uploads**: an application can carry up to 12 documents of 5 MB, so nginx allows 64 MB on `/api/admissions/public/apply` only.
 - **Email**: the notifications a site sends (a new enquiry, a new application, updates to the applicant) are each off until an administrator switches them on in Settings, Technical, Email Configuration.
 
+#### Working offline (registers and scores with no connection)
+
+Nothing to configure on the server: the service worker (`/sw.js`) and the app manifest (`/app.webmanifest`) are served by the frontend through the existing `location /` block, and the bundle routes are ordinary API routes. Three things to know:
+
+- Browsers only run a service worker on HTTPS (or `localhost`), so a device can open the offline pages with no connection only when the app is reached over HTTPS, as it is behind the Cloudflare Tunnel.
+- Don't add a long cache rule for `/sw.js` at nginx or Cloudflare; the frontend sends it with `Cache-Control: no-cache` (`frontend/next.config.ts`) so a new deployment's worker is picked up.
+- Administrators switch offline use on or off, and set how many days a device may go without syncing, on Settings → Technical → Offline use. Turning it off deletes the downloaded data on each device at its next connection; changes already waiting are still sent.
+
 ### C6. CI/CD — self-hosted GitHub Actions runner
 
 A self-hosted runner is a small agent process that polls GitHub for jobs from your repo's workflows and executes them locally on this machine — this is what lets a `git push` automatically trigger a deploy on this exact server.

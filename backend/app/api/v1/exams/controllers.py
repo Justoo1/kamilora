@@ -67,6 +67,7 @@ from .services import scores_xlsx
 from .services import sheet as sheet_services
 from .services.common import Caller, caller_for, conflict
 from .services.dashboard import dashboard as build_dashboard
+from .services.offline import ExamsBundle, Scope, exams_bundle
 
 APP = "exams"
 
@@ -781,3 +782,15 @@ async def student_report_pdf(
     ctx = await asyncio.to_thread(_ctx)
     pdf = await asyncio.to_thread(render_pdf, "exams/report_card.html", ctx)
     return pdf_response(pdf, f"{ctx['filename']}.pdf", inline=inline)
+
+
+# ── Working with no connection ────────────────────────────────────────────────
+
+
+@router.get("/offline/bundle", response_model=ExamsBundle, dependencies=[can_read])
+def offline_bundle(
+    db: DbSession, company_id: CurrentCompany, caller: CallerDep, scope: Scope = "mine"
+):
+    """This term's score sheets for the class subjects the caller may enter
+    scores on."""
+    return exams_bundle(db, company_id=company_id, caller=caller, scope=scope)

@@ -46,6 +46,11 @@ jest.mock("@/context/auth-context", () => ({
   }),
 }));
 
+let mockOutbox: { id: string }[] = [];
+jest.mock("@/lib/offline/use-offline", () => ({
+  useOfflineState: () => ({ ready: true, supported: true, unlocked: false, online: true, outbox: mockOutbox, waiting: 0, attention: 0, profile: null }),
+}));
+
 jest.mock("@/lib/api-client", () => ({
   ...jest.requireActual("@/lib/api-client"),
   apiClient: {
@@ -133,6 +138,7 @@ function serve(s: Sheet) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPermissions = ["read", "create", "update"];
+  mockOutbox = [];
   for (const key of [...mockSearchParams.keys()]) mockSearchParams.delete(key);
   mockSearchParams.set("term_id", "term-1");
   mockSearchParams.set("class_subject_id", "cs-1");
@@ -264,4 +270,24 @@ it("maps errors it can't place to the banner", () => {
   const split = splitSaveErrors(new ApiError("Nope", 409, null, null), []);
   expect(split.banner).toEqual(["Nope"]);
   expect(split.cells).toEqual({});
+});
+
+it("says when score changes for this sheet wait on this device, linking to them", async () => {
+  mockOutbox = [{ id: "scores:cs-other:term-1" }, { id: "scores:cs-1:term-1" }];
+  serve(sheet());
+  render(<ScoreSheetContent />);
+  const note = await screen.findByRole("note");
+  expect(note).toHaveTextContent("Score changes for this sheet are saved on this device and not sent yet.");
+  expect(within(note).getByRole("link", { name: "See them" })).toHaveAttribute(
+    "href",
+    "/offline/scores/sheet?cs=cs-1&term=term-1",
+  );
+});
+
+it("says nothing about this device when only other sheets have changes waiting", async () => {
+  mockOutbox = [{ id: "scores:cs-other:term-1" }, { id: "register:class-1:2026-01-14" }];
+  serve(sheet());
+  render(<ScoreSheetContent />);
+  await screen.findByText("Ama Owusu");
+  expect(screen.queryByRole("note")).not.toBeInTheDocument();
 });

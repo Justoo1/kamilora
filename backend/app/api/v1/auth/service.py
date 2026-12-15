@@ -1147,6 +1147,17 @@ def refresh_access_token(
     user = (
         db.query(user_models.User).filter(user_models.User.id == token.user_id).first()
     )
+    if user is None or not user.active:
+        # Deactivated since signing in: the session ends here, with its own
+        # code so a device holding data for offline use deletes it.
+        db.commit()
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "code": "account_inactive",
+                "message": "This account has been deactivated.",
+            },
+        )
 
     started = session_limits.session_start(token, now)
     access_token = create_access_token(

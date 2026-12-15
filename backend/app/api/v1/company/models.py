@@ -8,6 +8,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 
@@ -99,6 +100,17 @@ class Company(CoreModel):
     # Owned by the company module's /apps endpoints and core/apps.py, not
     # PATCH /company/update (same reason as the Synapse columns above).
     installed_apps = Column(ARRAY(String(64)), nullable=True)
+
+    # Working with no connection (registers, score entry, read-only School
+    # data kept on a device). ``offline_allowed`` is the switch for the whole
+    # company; a device still has to be set up by its user. A device that has
+    # not synced for ``offline_max_days`` wipes what it holds.
+    offline_allowed = Column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    offline_max_days = Column(
+        Integer, nullable=False, default=14, server_default=text("14")
+    )
 
     def __repr__(self):
         return f"<Company(name={self.company_name})>"

@@ -339,7 +339,12 @@ def lock_message(cls: SchClass) -> str:
 
 def ensure_unlocked(db: Session, cls: SchClass, term_id: UUID) -> None:
     if published_set(db, cls.id, term_id) is not None:
-        raise conflict(lock_message(cls))
+        # The code lets a device holding unsent scores tell "locked" from a
+        # clash it could retry.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"message": lock_message(cls), "code": "scores_locked"},
+        )
 
 
 def locked_pairs(db: Session, company_id: UUID) -> set[tuple[UUID, UUID]]:

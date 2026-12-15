@@ -24,6 +24,12 @@ it("always opens the launcher", () => {
   expect(isRouteOpenOffNetwork("/", [])).toBe(true);
 });
 
+it("always opens the device's own offline pages", () => {
+  expect(isRouteOpenOffNetwork("/offline", [])).toBe(true);
+  expect(isRouteOpenOffNetwork("/offline/registers/take", null)).toBe(true);
+  expect(isRouteOpenOffNetwork("/offlinex", [])).toBe(false);
+});
+
 it("finds each home app under /<backend module name>", () => {
   // remote_apps holds backend module names (REMOTE_APPS in
   // auth/remote_access.py); the route rule and the launcher both assume the

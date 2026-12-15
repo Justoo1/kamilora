@@ -186,6 +186,11 @@ function buildCsp(
       ? `frame-src 'self' blob: ${SITE_FRAMES} ${editorOrigin}`
       : `frame-src 'self' blob: ${SITE_FRAMES}`,
     connectSrc,
+    // The service worker (public/sw.js) and the app manifest. Without
+    // worker-src the worker falls back to script-src, where 'strict-dynamic'
+    // ignores 'self' and blocks it.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     editorOrigin

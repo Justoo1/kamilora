@@ -46,7 +46,7 @@ function getCsrfToken(): string | null {
  *  "idle" | "max_age" | "failed"). Only a refresh the server definitively
  *  refused gets here — a rate limit, server error or network blip never does. */
 function signalSessionEnded(
-  reason: "revoked" | "expired" | "idle" | "max_age" | "failed",
+  reason: "revoked" | "expired" | "idle" | "max_age" | "inactive" | "failed",
 ) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent("auth:session-ended", { detail: { reason } }));
@@ -98,13 +98,25 @@ async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T>
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...fetchOptions,
-    headers,
-    // Always send credentials so the HttpOnly cookie is included on auth
-    // endpoints (refresh, logout). Has no effect on non-auth endpoints.
-    credentials: "include",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...fetchOptions,
+      headers,
+      // Always send credentials so the HttpOnly cookie is included on auth
+      // endpoints (refresh, logout). Has no effect on non-auth endpoints.
+      credentials: "include",
+    });
+  } catch (cause) {
+    // `fetch` rejects (a TypeError) only when nothing came back: no
+    // connection, or the server is down. An aborted request stays as it is.
+    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    throw new ApiError(
+      "You're not connected. Check your connection and try again.",
+      0,
+      "offline",
+    );
+  }
 
   // Token refresh on 401
   if (res.status === 401 && !_isRetry && !skipAuth) {

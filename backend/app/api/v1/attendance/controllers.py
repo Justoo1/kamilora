@@ -9,7 +9,7 @@ import re
 from datetime import date
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi_pagination import Page
 from fastapi_pagination.ext.sqlalchemy import paginate as paginate_query
 from starlette import status
@@ -37,6 +37,7 @@ from .schemas import (
 from .services import registers as register_services
 from .services import summaries
 from .services.common import today
+from .services.offline import AttendanceBundle, Scope, attendance_bundle
 
 APP = "attendance"
 
@@ -210,3 +211,33 @@ async def class_summary_pdf(
     pdf = await asyncio.to_thread(render_pdf, "attendance/class_summary.html", ctx)
     name = re.sub(r"[^a-z0-9]+", "-", ctx["summary"].class_name.lower()).strip("-")
     return pdf_response(pdf, f"attendance-{name}.pdf", inline=inline)
+
+
+# ── Working with no connection ────────────────────────────────────────────────
+
+
+@router.get("/offline/bundle", response_model=AttendanceBundle, dependencies=[can_read])
+def offline_bundle(
+    request: Request,
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    scope: Scope = "mine",
+):
+    """The saved registers a device keeps for its classes."""
+
+    def _may(verb: str) -> bool:
+        try:
+            check_permission_now(db, current_user, request, APP, [verb])
+        except HTTPException:
+            return False
+        return True
+
+    return attendance_bundle(
+        db,
+        company_id=company_id,
+        user_id=current_user.get_uuid(),
+        scope=scope,
+        can_create=_may("create"),
+        can_update=_may("update"),
+    )

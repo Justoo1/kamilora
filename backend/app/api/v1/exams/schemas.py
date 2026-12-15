@@ -324,6 +324,18 @@ class SheetStudent(BaseModel):
     result: SubjectResult
 
 
+class ScoreConflict(BaseModel):
+    """A cell that was not saved because it changed on the server first."""
+
+    assessment_id: UUID
+    assessment_name: str
+    student_id: UUID
+    student_name: str
+    #: What the sender wanted (None: cleared) and what is stored now.
+    yours: ScoreCell | None = None
+    theirs: ScoreCell | None = None
+
+
 class Sheet(BaseModel):
     class_subject_id: UUID
     school_class: Ref
@@ -341,6 +353,12 @@ class Sheet(BaseModel):
     #: Whether the caller may enter scores (and why not, when not).
     can_edit: bool
     read_only_reason: str | None = None
+    #: On a save only: how many cells were written, the cells left alone
+    #: because somebody else changed them first, and (from an offline
+    #: device) the cells left out because they are no longer on the sheet.
+    saved: int = 0
+    conflicts: list[ScoreConflict] = Field(default_factory=list)
+    dropped: list[str] = Field(default_factory=list)
 
 
 class ScoreIn(BaseModel):
@@ -350,6 +368,9 @@ class ScoreIn(BaseModel):
     status: ScoreStatus | None = None
     score: Marks | None = None
     remark: str | None = Field(None, max_length=255)
+    #: The cell as the sender saw it before changing it (None: not entered).
+    #: Read only when the save says ``check_base``.
+    base: ScoreCell | None = None
 
     _clean_remark = field_validator("remark", mode="before")(_clean)
 
@@ -368,6 +389,14 @@ class SheetSave(BaseModel):
     """Only the cells that changed; the others are left as they are."""
 
     scores: list[ScoreIn] = Field(min_length=1, max_length=20000)
+    #: Compare each cell's ``base`` with what is stored: a cell somebody else
+    #: changed in between is not written and comes back in ``conflicts``; the
+    #: others are saved. Off, every cell sent is written.
+    check_base: bool = False
+    #: Set by a device that entered the scores with no connection: when.
+    #: Cells for a student or an assessment no longer on the sheet are left
+    #: out (and named in ``dropped``) instead of refusing the whole save.
+    recorded_at: dt.datetime | None = None
 
 
 class ImportRow(BaseModel):

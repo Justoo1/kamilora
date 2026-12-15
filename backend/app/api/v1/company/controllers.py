@@ -8,6 +8,7 @@ from . import email_settings, services
 from .schemas import (
     CompanyAppsResponse,
     CompanyAppsUpdate,
+    CompanyOfflineSettings,
     CompanyPaymentDetails,
     CompanyResponse,
     EmailSettingsResponse,
@@ -149,6 +150,24 @@ def set_payment_details(
     """Bank and remittance details for invoices. Replaces all of them: a field
     left out or blank is cleared."""
     return services.set_payment_details(db, company_id, payload)
+
+
+@router.get("/offline-settings", response_model=CompanyOfflineSettings)
+def get_offline_settings(_: CurrentUser, db: DbSession, company_id: CurrentCompany):
+    """Whether devices may work with no connection, and for how many days
+    without a sync. Any signed-in user: their device follows it."""
+    return services.get_offline_settings(db, company_id)
+
+
+@router.put("/offline-settings", response_model=CompanyOfflineSettings)
+def set_offline_settings(
+    payload: CompanyOfflineSettings,
+    _=Depends(require_admin),
+    *,
+    db: DbSession,
+    company_id: CurrentCompany,
+):
+    return services.set_offline_settings(db, company_id, payload)
 
 
 @router.get(

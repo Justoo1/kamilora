@@ -14,6 +14,8 @@ import { OfficeNetworkOnly } from "@/components/shared/OfficeNetworkOnly";
 import { Toaster } from "@/components/shared/Toaster";
 import { loginPathForCurrentPage } from "@/lib/login-redirect";
 import { isRouteOpenOffNetwork } from "@/lib/remote-access";
+import { OfflineShell } from "@/components/offline/OfflineShell";
+import { OfflineSync } from "@/components/offline/OfflineSync";
 
 function FullPageSpinner() {
   return (
@@ -39,6 +41,7 @@ function DashboardGuard({ children }: { children: React.ReactNode }) {
 
   if (state.status === "loading") return <FullPageSpinner />;
   if (state.status === "unauthenticated") return null;
+  if (state.status === "offline") return <OfflineShell>{children}</OfflineShell>;
 
   // Outside the office network only the user's apps available from home
   // answer (lib/remote-access.ts); the widgets of the others stay off.
@@ -60,6 +63,7 @@ function DashboardGuard({ children }: { children: React.ReactNode }) {
       {/* Floating assistant bubble — every dashboard page except /ai-assistant
           itself; renders nothing for users without the ai_assistant app. */}
       {!offNetwork && <AssistantWidget />}
+      <OfflineSync />
       <Toaster />
       {offNetwork && !isRouteOpenOffNetwork(pathname, homeApps) ? (
         <OfficeNetworkOnly remoteApps={homeApps} />
@@ -75,8 +79,22 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const { state } = useAuth();
+  // The installable app (manifest) is offered on the app's own pages only,
+  // never on a school's public website.
+  const manifest = <link rel="manifest" href="/app.webmanifest" />;
+  if (state.status === "offline") {
+    return (
+      <>
+        {manifest}
+        <DashboardGuard>{children}</DashboardGuard>
+        <Toaster />
+      </>
+    );
+  }
   return (
     <div className="min-h-screen bg-background">
+      {manifest}
       <Topbar />
       <main>
         <DashboardGuard>{children}</DashboardGuard>

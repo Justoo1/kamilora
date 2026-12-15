@@ -417,6 +417,7 @@ export const queryKeys = {
     synapseLegalHolds: () => ["settings", "synapse-legal-holds"] as const,
     synapseAdmin: () => ["settings", "synapse-admin"] as const,
     sessionLimits:    () => ["settings", "session-limits"] as const,
+    offline:          () => ["settings", "offline"] as const,
     companyApps:      () => ["settings", "company-apps"] as const,
     paymentDetails:   () => ["settings", "payment-details"] as const,
     emailSettings:    () => ["settings", "email-settings"] as const,

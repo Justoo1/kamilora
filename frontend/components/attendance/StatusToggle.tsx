@@ -7,6 +7,10 @@
  * chosen mark, the arrow keys move it (and focus) along the row, so a
  * teacher can go down the register with Tab and arrows alone. P, A, L and E
  * pick a mark directly.
+ *
+ * `value` may be null: a student nobody has marked yet (a register sent back
+ * because the class gained students). Nothing is checked and Tab lands on
+ * the first mark.
  */
 
 import { useRef } from "react";
@@ -38,7 +42,7 @@ export function StatusToggle({
   label,
   disabled,
 }: {
-  value: AttendanceStatus;
+  value: AttendanceStatus | null;
   onChange: (status: AttendanceStatus) => void;
   /** Names the group: "Status for Ama Owusu". */
   label: string;
@@ -53,14 +57,14 @@ export function StatusToggle({
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;
-    const i = ATTENDANCE_STATUSES.indexOf(value);
+    const i = value === null ? -1 : ATTENDANCE_STATUSES.indexOf(value);
     const n = ATTENDANCE_STATUSES.length;
     if (e.key === "ArrowRight" || e.key === "ArrowDown") {
       e.preventDefault();
       pick(ATTENDANCE_STATUSES[(i + 1) % n]);
     } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
       e.preventDefault();
-      pick(ATTENDANCE_STATUSES[(i - 1 + n) % n]);
+      pick(ATTENDANCE_STATUSES[i < 0 ? n - 1 : (i - 1 + n) % n]);
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey && SHORTCUT[e.key.toLowerCase()]) {
       e.preventDefault();
       pick(SHORTCUT[e.key.toLowerCase()]);
@@ -87,7 +91,7 @@ export function StatusToggle({
             type="button"
             role="radio"
             aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
+            tabIndex={checked || (value === null && i === 0) ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(status)}
             onKeyDown={onKeyDown}

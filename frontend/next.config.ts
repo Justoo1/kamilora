@@ -11,6 +11,21 @@ const nextConfig: NextConfig = {
     remotePatterns: [],
   },
 
+  async headers() {
+    return [
+      // The offline service worker must be re-checked on every visit, so a
+      // new deployment's worker replaces the old one (docs: SERVER_SETUP_GUIDE,
+      // "Working offline").
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, max-age=0" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
+  },
+
   async redirects() {
     return [
       // /hr with no sub-path → default to the employees list

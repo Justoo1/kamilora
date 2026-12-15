@@ -50,6 +50,8 @@ import {
   type SheetColumn,
   type SheetKey,
 } from "@/lib/exams";
+import { scoresEntryId } from "@/lib/offline/outbox";
+import { useOfflineState } from "@/lib/offline/use-offline";
 import { queryKeys } from "@/lib/query-keys";
 import { defaultTermId, fetchAcademicYears, termOptions } from "@/lib/school";
 import { toast } from "@/lib/toast";
@@ -327,6 +329,10 @@ export function SheetGrid({
   onReload: () => void;
 }) {
   const perms = useAppPermissions("exams");
+  const offline = useOfflineState();
+  const queuedOffline = offline.outbox.some(
+    (e) => e.id === scoresEntryId(sheet.class_subject_id, sheet.term.id),
+  );
   const editable = sheet.can_edit && !sheet.locked && perms.canUpdate;
   const original = useMemo(() => draftsFrom(sheet), [sheet]);
   const [drafts, setDrafts] = useState<Drafts>(original);
@@ -512,6 +518,20 @@ export function SheetGrid({
         </div>
       </div>
 
+      {queuedOffline && (
+        <div
+          role="note"
+          className="mx-6 mt-4 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-foreground"
+        >
+          Score changes for this sheet are saved on this device and not sent yet.{" "}
+          <Link
+            href={`/offline/scores/sheet?cs=${encodeURIComponent(sheet.class_subject_id)}&term=${encodeURIComponent(sheet.term.id)}`}
+            className="font-medium text-primary underline-offset-2 hover:underline"
+          >
+            See them
+          </Link>
+        </div>
+      )}
       {!editable && (
         <div
           role="status"

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class CompanyBase(BaseModel):
@@ -172,3 +172,32 @@ class CompanyPaymentDetails(BaseModel):
     payment_instructions: str | None = Field(default=None, max_length=4000)
 
     model_config = {"from_attributes": True}
+
+
+OFFLINE_MAX_DAYS_LIMIT = 90
+
+
+OFFLINE_MAX_DAYS_LABEL = "Days a device may go without syncing"
+
+
+class CompanyOfflineSettings(BaseModel):
+    """Working with no connection: whether devices may be set up for it, and
+    how long a device may go without syncing before it wipes what it holds.
+    Every signed-in user can read it (their device follows it); only an
+    administrator changes it."""
+
+    offline_allowed: bool = True
+    offline_max_days: int = 14
+
+    model_config = {"from_attributes": True}
+
+    @field_validator("offline_max_days")
+    @classmethod
+    def _days_in_range(cls, days: int) -> int:
+        # Named as the settings page names the field, not "Offline max days".
+        label = OFFLINE_MAX_DAYS_LABEL
+        if days < 1:
+            raise ValueError(f"{label} must be 1 or more.")
+        if days > OFFLINE_MAX_DAYS_LIMIT:
+            raise ValueError(f"{label} must be {OFFLINE_MAX_DAYS_LIMIT} or less.")
+        return days

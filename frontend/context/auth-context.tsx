@@ -30,6 +30,15 @@ import {
   startIdleTracking,
 } from "@/lib/idle-tracker";
 import { hasUnsavedChanges } from "@/lib/use-unsaved-changes";
+import {
+  readProfile,
+  signOutDevice,
+  unlockWithPin,
+  wipeDevice,
+  WARN_PIN_TRIES_LEFT,
+  type DeviceProfile,
+} from "@/lib/offline/device";
+import { lockDevice } from "@/lib/offline/session";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -83,10 +92,17 @@ type LimitWarning = { kind: "idle" | "max_age"; secondsLeft: number };
 // Activity is reported to the server (POST /auth/activity) at most this often.
 const ACTIVITY_PING_MS = 60_000;
 
+/** The person working with no connection on a device they set up for it
+ *  (lib/offline): known from the device, not from the server. */
+export type OfflineUser = { id: string; name: string };
+
 type AuthState =
   | { status: "loading" }
   | { status: "unauthenticated" }
-  | { status: "authenticated"; user: SessionUser; accessToken: string };
+  | { status: "authenticated"; user: SessionUser; accessToken: string }
+  /** No connection; the device was unlocked with its PIN. Only the offline
+   *  pages work (app/(dashboard)/offline). */
+  | { status: "offline"; user: OfflineUser };
 
 export type LoginResult =
   | { type: "success" }
@@ -131,6 +147,11 @@ type AuthContextValue = {
   /** Re-fetch /users/me and merge into state — call after profile/avatar edits
    * so the topbar reflects changes without a full page reload. */
   refreshUser: () => Promise<void>;
+  /** Offline: the server answers again but the session has ended, so what
+   *  is waiting can be sent only after signing in. */
+  offlineSignInNeeded: boolean;
+  /** Offline: lock the device (back to the PIN screen). */
+  lockOffline: () => void;
 };
 
 // ── Context ───────────────────────────────────────────────────────────────────
@@ -177,6 +198,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Page load couldn't reach the server even after retrying. The session may
   // be perfectly valid, so this shows a "retrying" screen instead of /login.
   const [bootUnreachable, setBootUnreachable] = useState(false);
+  // This device's offline profile, when the server can't be reached.
+  const [offlineProfile, setOfflineProfile] = useState<DeviceProfile | null>(null);
+  const [offlineSignInNeeded, setOfflineSignInNeeded] = useState(false);
+  const [deviceWiped, setDeviceWiped] = useState(false);
   const sessionEndRef = useRef<SessionEndReason | null>(null);
   const [limitWarning, setLimitWarning] = useState<LimitWarning | null>(null);
   // The 24-hour notice can be dismissed; it cannot be extended.
@@ -284,6 +309,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // back in continues on this page.
   const endSessionLocally = useCallback((returnHere = false) => {
     if (sessionEndRef.current) return; // Don't redirect while an end-of-session modal is showing
+    lockDevice();
     eventSourceRef.current?.close();
     eventSourceRef.current = null;
     if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
@@ -325,6 +351,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // The user clicked Log out: revoke on the server and take every tab along.
   const handleLogout = useCallback(async () => {
     if (sessionEndRef.current) return;
+    // The downloaded School data goes; changes not yet sent stay, encrypted.
+    void signOutDevice();
     apiClient.post("/auth/logout", {}).catch(() => {});
     broadcastLogout();
     endSessionLocally();
@@ -373,6 +401,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
           refreshTimerRef.current = setTimeout(doRefreshAndReschedule, 15_000);
         } else if (!sessionEndRef.current) {
+          if (result.outcome === "inactive") void wipeDevice();
           endSessionLocallyRef.current(true);
         }
       };
@@ -398,17 +427,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const bootstrap = useCallback(async () => {
     setBootUnreachable(false);
+    // A device set up for offline use, with the browser saying there is no
+    // connection, goes straight to its PIN instead of ~15 s of retries.
+    const deviceProfile = await readProfile();
+    const knownOffline =
+      deviceProfile !== null && typeof navigator !== "undefined" && navigator.onLine === false;
     // Retry transient (429/5xx/network) failures with backoff so a blip on a
     // fresh page load doesn't immediately bounce an authenticated user to /login.
-    const result = await refreshWithRetry();
+    const result = await refreshWithRetry(knownOffline ? 1 : 5);
 
     if (result.outcome === "transient") {
       // Still couldn't reach the server. Stay in "loading" behind a retry
       // screen — sending a possibly-valid session to /login is what lost
-      // people their work.
+      // people their work. A device set up for offline use offers its PIN.
+      setOfflineProfile(deviceProfile);
       setBootUnreachable(true);
       return;
     }
+    setOfflineProfile(null);
+    if (result.outcome === "inactive") void wipeDevice();
 
     if (result.outcome === "idle" || result.outcome === "max_age") {
       noteSignedOut({ reason: result.outcome });
@@ -440,6 +477,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     bootstrap();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Working with no connection ────────────────────────────────────────────
+
+  const enterOffline = useCallback(
+    (profile: DeviceProfile) => {
+      setBootUnreachable(false);
+      setOfflineSignInNeeded(false);
+      setState({ status: "offline", user: { id: profile.userId, name: profile.userName } });
+      if (!window.location.pathname.startsWith("/offline")) router.replace("/offline");
+    },
+    [router],
+  );
+
+  const lockOffline = useCallback(() => {
+    lockDevice();
+    void readProfile().then((profile) => {
+      setOfflineProfile(profile);
+      setState({ status: "loading" });
+      setBootUnreachable(true);
+    });
+  }, []);
+
+  // Offline: watch for the server. A live session takes the app back online
+  // where it is (the queue is then sent); an ended one asks to sign in, but
+  // never pulls the person off a register they are taking.
+  useEffect(() => {
+    if (state.status !== "offline") return;
+    let stopped = false;
+    const tryServer = async () => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      const result = await refreshSession();
+      if (stopped) return;
+      if (result.outcome === "ok") {
+        setAccessToken(result.token);
+        const user = await fetchUser();
+        if (stopped || !user) return;
+        setOfflineSignInNeeded(false);
+        setState({ status: "authenticated", user, accessToken: result.token });
+        scheduleRefreshRef.current(result.token);
+        setSessionCookie();
+      } else if (result.outcome === "inactive") {
+        await wipeDevice();
+        setState({ status: "unauthenticated" });
+        router.replace("/login");
+      } else if (result.outcome !== "transient") {
+        setOfflineSignInNeeded(true);
+      }
+    };
+    const interval = setInterval(tryServer, 30_000);
+    window.addEventListener("online", tryServer);
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+      window.removeEventListener("online", tryServer);
+    };
+  }, [state.status, fetchUser, router, setAccessToken]);
+
   // ── Session ended under a request (api-client) ────────────────────────────
   // Fired only when a refresh was definitively refused — never for a 429, 5xx
   // or network blip, which just fail the one request.
@@ -451,7 +544,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (reason === "revoked") markSessionEnd("revoked");
       else if (reason === "expired") markSessionEnd("expired");
       else if (reason === "idle" || reason === "max_age") signOutForLimit(reason, true);
-      else endSessionLocally(true);
+      else {
+        if (reason === "inactive") void wipeDevice();
+        endSessionLocally(true);
+      }
     }
     window.addEventListener("auth:session-ended", onSessionEnded);
     return () => window.removeEventListener("auth:session-ended", onSessionEnded);
@@ -935,10 +1031,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithSSO,
         logout: handleLogout,
         refreshUser,
+        offlineSignInNeeded,
+        lockOffline,
       }}
     >
       {children}
-      {bootUnreachable && <ServerUnreachable onRetry={bootstrap} />}
+      {bootUnreachable &&
+        (offlineProfile ? (
+          <OfflineUnlock
+            profile={offlineProfile}
+            onUnlocked={enterOffline}
+            onWiped={() => {
+              setOfflineProfile(null);
+              setDeviceWiped(true);
+            }}
+            onRetry={bootstrap}
+          />
+        ) : (
+          <ServerUnreachable onRetry={bootstrap} deviceWiped={deviceWiped} />
+        ))}
       {limitWarning && !sessionEnd && (
         <SessionLimitWarning
           warning={limitWarning}
@@ -1041,7 +1152,13 @@ function SessionLimitWarning({
 // (or kept rate-limiting). That says nothing about the session itself, so the
 // user is offered a retry rather than being sent to /login.
 
-function ServerUnreachable({ onRetry }: { onRetry: () => Promise<void> }) {
+function ServerUnreachable({
+  onRetry,
+  deviceWiped = false,
+}: {
+  onRetry: () => Promise<void>;
+  deviceWiped?: boolean;
+}) {
   const [retrying, setRetrying] = useState(false);
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
@@ -1059,6 +1176,12 @@ function ServerUnreachable({ onRetry }: { onRetry: () => Promise<void> }) {
         <p className="mt-2 text-sm text-muted-foreground">
           Your session is still saved. Check your connection, then try again.
         </p>
+        {deviceWiped && (
+          <p role="alert" className="mt-2 text-sm font-medium text-destructive">
+            The PIN was entered wrongly ten times, so everything this device kept for offline
+            use has been deleted.
+          </p>
+        )}
         <button
           onClick={async () => {
             setRetrying(true);
@@ -1074,6 +1197,114 @@ function ServerUnreachable({ onRetry }: { onRetry: () => Promise<void> }) {
           {retrying ? "Retrying…" : "Try again"}
         </button>
       </div>
+    </div>
+  );
+}
+
+// ── Unlock for offline use (page load, no server) ─────────────────────────────
+// The server can't be reached and this device was set up for working with
+// no connection: its PIN opens the registers, score sheets and School data
+// it keeps. Ten wrong PINs in a row delete them (lib/offline/device.ts).
+
+function OfflineUnlock({
+  profile,
+  onUnlocked,
+  onWiped,
+  onRetry,
+}: {
+  profile: DeviceProfile;
+  onUnlocked: (profile: DeviceProfile) => void;
+  onWiped: () => void;
+  onRetry: () => Promise<void>;
+}) {
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function unlock(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pin) {
+      setError("PIN is required.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const result = await unlockWithPin(pin);
+    setBusy(false);
+    setPin("");
+    if (result.ok) {
+      onUnlocked(result.profile);
+    } else if (result.reason === "wrong") {
+      setError(
+        result.triesLeft <= WARN_PIN_TRIES_LEFT
+          ? `Wrong PIN. ${result.triesLeft} ${result.triesLeft === 1 ? "try" : "tries"} left before everything on this device is deleted.`
+          : "Wrong PIN.",
+      );
+    } else {
+      onWiped();
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
+      <form
+        role="dialog"
+        aria-labelledby="offline-unlock-title"
+        onSubmit={unlock}
+        className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl"
+      >
+        <h2 id="offline-unlock-title" className="text-base font-semibold text-foreground">
+          No connection
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Enter this device&apos;s PIN to work offline as{" "}
+          <span className="font-medium text-foreground">{profile.userName}</span>: registers,
+          score entry and School records.
+        </p>
+        <label htmlFor="offline-pin" className="mt-4 block text-sm font-medium text-foreground">
+          PIN
+        </label>
+        <input
+          id="offline-pin"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          maxLength={128}
+          value={pin}
+          onChange={(e) => {
+            setPin(e.target.value);
+            setError(null);
+          }}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "offline-pin-error" : undefined}
+          className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+        />
+        {error && (
+          <p id="offline-pin-error" role="alert" className="mt-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={busy}
+          className="mt-4 inline-flex w-full items-center justify-center rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+        >
+          {busy ? "Unlocking…" : "Work offline"}
+        </button>
+        <button
+          type="button"
+          disabled={retrying}
+          onClick={async () => {
+            setRetrying(true);
+            await onRetry();
+            setRetrying(false);
+          }}
+          className="mt-2 inline-flex w-full items-center justify-center rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+        >
+          {retrying ? "Trying…" : "Try connecting again"}
+        </button>
+      </form>
     </div>
   );
 }

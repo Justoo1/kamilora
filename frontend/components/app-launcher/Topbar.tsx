@@ -15,6 +15,7 @@ import { Modal } from "@/components/shared/Modal";
 import { MessagingMenu } from "@/components/app-launcher/MessagingMenu";
 import { NotificationsBell } from "@/components/app-launcher/NotificationsBell";
 import { ReportIssueButton } from "@/components/app-launcher/ReportIssueButton";
+import { OfflineStatusChip } from "@/components/offline/OfflineStatusChip";
 import { PRODUCT_NAME } from "@/lib/product";
 
 // ── Brand grid icon (3×3 squares in primary color) ───────────────────────────
@@ -223,24 +224,28 @@ export function Topbar() {
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-4 h-full flex items-center gap-2 sm:gap-3">
         {/* ── Brand ─────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* The name gives way (truncates) before the right section does. */}
+        <div className="flex min-w-0 items-center gap-2.5">
           {resolvedLogoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={resolvedLogoUrl}
               alt={companyName ?? "Company logo"}
-              className="h-5 w-auto object-contain"
+              className="h-5 w-auto shrink-0 object-contain"
             />
           ) : (
-            <GridIcon className="size-5" />
+            <GridIcon className="size-5 shrink-0" />
           )}
-          <span className="font-bold text-sm text-foreground tracking-wide">
+          <span
+            className="truncate font-bold text-sm text-foreground tracking-wide"
+            title={companyName ?? PRODUCT_NAME}
+          >
             {companyName ?? PRODUCT_NAME}
           </span>
         </div>
 
         {/* ── Right section ─────────────────────────────────────────── */}
-        <div className="flex items-center gap-1.5 sm:gap-3 ml-auto">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3 ml-auto">
           {/* Current session */}
           {sessionTime && (
             <div className="hidden sm:flex flex-col items-end leading-none">
@@ -252,6 +257,9 @@ export function Topbar() {
               </span>
             </div>
           )}
+
+          {/* This device's offline status (nothing when it isn't set up) */}
+          <OfflineStatusChip />
 
           {/* Icon actions */}
           <MessagingMenu />

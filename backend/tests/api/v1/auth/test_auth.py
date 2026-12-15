@@ -154,6 +154,29 @@ class TestLogin:
 
 
 class TestRefreshToken:
+    def test_deactivated_account_is_refused_with_its_own_code(
+        self, client, db, verified_user
+    ):
+        """Deactivating a user ends their session at its next renewal, with a
+        code a device holding offline data acts on (it deletes that data)."""
+        from api.v1.users.models import User
+
+        login = _login(client, verified_user["email"], verified_user["password"])
+        token = login.cookies.get(_COOKIE)
+        user = db.query(User).filter(User.email == verified_user["email"]).first()
+        user.active = False
+        db.commit()
+        try:
+            response = _refresh(client, token)
+            assert response.status_code == 401, response.text
+            assert response.json()["code"] == "account_inactive"
+            # The token was used up: trying it again is a plain refusal.
+            again = _refresh(client, token)
+            assert again.status_code == 401
+        finally:
+            user.active = True
+            db.commit()
+
     def test_success(self, client, verified_user):
         login = _login(client, verified_user["email"], verified_user["password"])
         refresh_cookie = login.cookies.get(_COOKIE)

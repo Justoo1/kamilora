@@ -731,6 +731,7 @@ export const SETTINGS_NAV: AppSidebarConfig = {
         { type: "leaf", label: "API Keys",            href: "/settings/technical/api-keys" },
         { type: "leaf", label: "Scheduled Jobs",      href: "/settings/technical/scheduled-jobs" },
         { type: "leaf", label: "Session Management",  href: "/settings/technical/session-management" },
+        { type: "leaf", label: "Offline Use",         href: "/settings/technical/offline" },
         { type: "leaf", label: "Synapse",             href: "/settings/technical/synapse" },
         { type: "leaf", label: "Attachments",         href: "/settings/technical/attachments" },
         { type: "leaf", label: "AI Assistant",        href: "/settings/technical/ai-assistant" },

@@ -45,6 +45,12 @@ jest.mock("@/context/auth-context", () => ({
   }),
 }));
 
+// Registers kept on this device (taken offline) and not sent yet.
+let mockOutbox: { id: string; state: string }[] = [];
+jest.mock("@/lib/offline/use-offline", () => ({
+  useOfflineState: () => ({ ready: true, outbox: mockOutbox, waiting: 0, attention: 0 }),
+}));
+
 // The audit trail has its own tests; here it only needs to stay quiet.
 jest.mock("@/components/shared/Chatter/Chatter", () => ({ Chatter: () => null }));
 
@@ -124,6 +130,7 @@ function serve(s: Sheet) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockPermissions = ["read", "create", "update"];
+  mockOutbox = [];
   for (const key of [...mockSearchParams.keys()]) mockSearchParams.delete(key);
   mockSearchParams.set("class_id", "class-1");
   mockSearchParams.set("date", "2026-01-14");
@@ -268,4 +275,32 @@ it("only takes minutes late for a student marked Late", async () => {
   fireEvent.click(screen.getByRole("radio", { name: "Late" }));
   expect(minutes).toBeEnabled();
   expect(minutes).toHaveAttribute("max", "600");
+});
+
+describe("a register saved on this device and not sent", () => {
+  it("says so and links to it on the offline register page", async () => {
+    mockOutbox = [{ id: "register:class-1:2026-01-14", state: "pending" }];
+    serve(sheet());
+    render(<TakeRegisterContent />);
+    await screen.findByText("Ama Owusu");
+    const note = screen.getByTestId("offline-queued");
+    expect(note).toHaveTextContent(
+      "Changes to this register are saved on this device and not sent yet (Waiting to sync).",
+    );
+    expect(within(note).getByRole("link", { name: "Open them on this device" })).toHaveAttribute(
+      "href",
+      "/offline/registers/take?class=class-1&date=2026-01-14",
+    );
+  });
+
+  it("says nothing for another day's or another class's register", async () => {
+    mockOutbox = [
+      { id: "register:class-1:2026-01-13", state: "pending" },
+      { id: "register:class-2:2026-01-14", state: "conflict" },
+    ];
+    serve(sheet());
+    render(<TakeRegisterContent />);
+    await screen.findByText("Ama Owusu");
+    expect(screen.queryByTestId("offline-queued")).not.toBeInTheDocument();
+  });
 });

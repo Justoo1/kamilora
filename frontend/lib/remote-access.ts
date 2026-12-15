@@ -15,8 +15,10 @@ export const OFFICE_ONLY_CODE = "office_network_only";
 export const OFFICE_ONLY_EVENT = "auth:office-network-only";
 
 /** Pages that work from anywhere, whatever the user's home apps: the
- *  launcher itself. */
-const ALWAYS_OPEN_SEGMENTS = new Set(["apps"]);
+ *  launcher itself, and the device's own offline pages (they read only what
+ *  is stored on the device; its downloads and syncs still go through the
+ *  server's office-network check, which queues changes until back on it). */
+const ALWAYS_OPEN_SEGMENTS = new Set(["apps", "offline"]);
 
 /** Whether `pathname` (a dashboard route) may be shown to a user outside the
  *  office network. An app's pages live under `/<app id>`, which is also the

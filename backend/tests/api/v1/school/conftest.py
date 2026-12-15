@@ -23,9 +23,24 @@ TODAY = date(2026, 1, 15)
 @pytest.fixture(autouse=True)
 def fixed_today(monkeypatch):
     from api.v1.school import bulk_import
-    from api.v1.school.services import closures, enrollments, profile, students, years
+    from api.v1.school.services import (
+        closures,
+        enrollments,
+        offline,
+        profile,
+        students,
+        years,
+    )
 
-    for module in (bulk_import, closures, enrollments, profile, students, years):
+    for module in (
+        bulk_import,
+        closures,
+        enrollments,
+        offline,
+        profile,
+        students,
+        years,
+    ):
         monkeypatch.setattr(module, "company_today", lambda db, company_id: TODAY)
 
 

@@ -96,6 +96,8 @@ from .services import students as student_services
 from .services import teachers as teacher_services
 from .services import timetable as timetable_services
 from .services import years as year_services
+from .services.offline import SchoolBundle, school_bundle
+from .services.offline import Scope as OfflineScope
 
 router = APIRouter()
 
@@ -1154,4 +1156,21 @@ def publish_timetable(
 ):
     return timetable_services.publish_timetable(
         db, term_id, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+# ── Working with no connection ────────────────────────────────────────────────
+
+
+@router.get("/offline/bundle", response_model=SchoolBundle, dependencies=[can_read])
+def offline_bundle(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    scope: OfflineScope = "mine",
+):
+    """What a device keeps to show students, classes and timetables, and to
+    work out a class list, with no connection."""
+    return school_bundle(
+        db, company_id=company_id, user_id=current_user.get_uuid(), scope=scope
     )

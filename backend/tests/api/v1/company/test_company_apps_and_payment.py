@@ -210,3 +210,63 @@ class TestPaymentDetails:
             "bank_name": "Example Bank",
             "bank_account_number": "0012345678",
         }
+
+
+# ── Working with no connection ────────────────────────────────────────────────
+
+
+class TestOfflineSettings:
+    @pytest.fixture
+    def restore(self, db, seeded_company):
+        saved = (seeded_company.offline_allowed, seeded_company.offline_max_days)
+        seeded_company.offline_allowed, seeded_company.offline_max_days = True, 14
+        db.commit()
+        yield
+        db.refresh(seeded_company)
+        seeded_company.offline_allowed, seeded_company.offline_max_days = saved
+        db.commit()
+
+    def test_any_user_reads_but_cannot_change(
+        self, client, db, seeded_company, restore
+    ):
+        import uuid
+
+        from tests.helpers.users import bearer_for_email, create_verified_user
+
+        email = f"offline_{uuid.uuid4().hex[:8]}@test.com"
+        create_verified_user(db, email=email, company_id=seeded_company.id)
+        db.commit()
+        auth_headers = bearer_for_email(email)
+        resp = client.get("/company/offline-settings", headers=auth_headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == {"offline_allowed": True, "offline_max_days": 14}
+        resp = client.put(
+            "/company/offline-settings",
+            json={"offline_allowed": False, "offline_max_days": 7},
+            headers=auth_headers,
+        )
+        assert resp.status_code == 403, resp.text
+        assert client.get("/company/offline-settings", headers=auth_headers).json() == {
+            "offline_allowed": True,
+            "offline_max_days": 14,
+        }
+
+    def test_admin_changes(self, client, admin_headers, restore):
+        body = {"offline_allowed": False, "offline_max_days": 7}
+        resp = client.put("/company/offline-settings", json=body, headers=admin_headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json() == body
+        resp = client.get("/company/offline-settings", headers=admin_headers)
+        assert resp.json() == body
+
+    @pytest.mark.parametrize("days", [0, -1, 91])
+    def test_days_are_bounded(self, client, admin_headers, restore, days):
+        resp = client.put(
+            "/company/offline-settings",
+            json={"offline_allowed": True, "offline_max_days": days},
+            headers=admin_headers,
+        )
+        assert resp.status_code == 422, resp.text
+        message = resp.json()["details"]["fields"]["offline_max_days"]
+        # The settings page's own label, not "Offline max days".
+        assert message.startswith("Days a device may go without syncing must be")

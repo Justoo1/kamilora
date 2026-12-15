@@ -23,6 +23,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
@@ -52,6 +53,8 @@ import {
   type SheetLineInput,
 } from "@/lib/attendance";
 import { todayIsoInZone } from "@/lib/format";
+import { OUTBOX_STATE_LABELS, registerEntryId } from "@/lib/offline/outbox";
+import { useOfflineState } from "@/lib/offline/use-offline";
 import { queryKeys } from "@/lib/query-keys";
 import { fetchAcademicYears, fetchClassOptions, refreshChatter } from "@/lib/school";
 import { toast } from "@/lib/toast";
@@ -163,6 +166,8 @@ function TakeRegisterInner() {
     enabled: Boolean(currentYear),
   });
 
+  const offline = useOfflineState();
+
   const dateKey = filters.date || "today";
   const {
     data: sheet,
@@ -187,6 +192,11 @@ function TakeRegisterInner() {
     }
     return opts;
   }, [classes, sheet]);
+
+  // Marks for this register kept on this device (taken offline) and not sent.
+  const queuedHere = sheet
+    ? offline.outbox.find((e) => e.id === registerEntryId(sheet.class_id, sheet.date))
+    : undefined;
 
   const change = (patch: Partial<typeof FILTER_DEFAULTS>) =>
     guard(() => {
@@ -251,6 +261,22 @@ function TakeRegisterInner() {
         </div>
       </div>
 
+      {queuedHere && sheet && (
+        <div
+          role="status"
+          data-testid="offline-queued"
+          className="mx-6 mt-4 shrink-0 rounded-lg border border-blue-500/30 bg-blue-500/5 px-4 py-3 text-sm text-foreground"
+        >
+          Changes to this register are saved on this device and not sent yet (
+          {OUTBOX_STATE_LABELS[queuedHere.state]}).{" "}
+          <Link
+            href={`/offline/registers/take?class=${encodeURIComponent(sheet.class_id)}&date=${sheet.date}`}
+            className="font-medium text-primary underline-offset-2 hover:underline"
+          >
+            Open them on this device
+          </Link>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!filters.class_id ? (
           <EmptyState

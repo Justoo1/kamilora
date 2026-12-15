@@ -13,6 +13,7 @@ from core.validators import clean_text, field_error
 from .models import Company, SequenceConfig
 from .schemas import (
     CompanyAppsResponse,
+    CompanyOfflineSettings,
     CompanyPaymentDetails,
     CompanyUpdate,
     SequenceConfigItem,
@@ -183,6 +184,21 @@ def set_payment_details(
     safe_commit(db)
     db.refresh(company)
     return CompanyPaymentDetails.model_validate(company)
+
+
+def get_offline_settings(db: Session, company_id: UUID) -> CompanyOfflineSettings:
+    return CompanyOfflineSettings.model_validate(_company(db, company_id))
+
+
+def set_offline_settings(
+    db: Session, company_id: UUID, settings: CompanyOfflineSettings
+) -> CompanyOfflineSettings:
+    company = _company(db, company_id)
+    company.offline_allowed = settings.offline_allowed
+    company.offline_max_days = settings.offline_max_days
+    safe_commit(db)
+    db.refresh(company)
+    return CompanyOfflineSettings.model_validate(company)
 
 
 def get_config_for_model(

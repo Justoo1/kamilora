@@ -11,6 +11,7 @@ one note per assessment per save, student by student.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -19,11 +20,13 @@ from sqlalchemy.orm import Session
 
 from api.v1.school.models import SchClassSubject, SchStudent, SchTerm
 from core.db import safe_commit, safe_flush
+from core.validators import company_zone
 
 from ..models import ExmAssessment, ExmScore, ScoreStatus
 from ..schemas import (
     Ref,
     ScoreCell,
+    ScoreConflict,
     ScoreIn,
     Sheet,
     SheetColumn,
@@ -34,6 +37,7 @@ from .common import (
     ONLY_OWN_SUBJECTS,
     Caller,
     check_term_of_class,
+    fmt_day,
     fmt_mark,
     get_or_404,
     is_elective,
@@ -358,10 +362,146 @@ def save_sheet(
     cs, term = load_pair(db, cs_id, term_id, company_id=company_id)
     guard_edit(db, caller, cs, term)
     _, state = load_state(db, cs, term, company_id=company_id)
-    errors = check_scores(db, state, data.scores)
+    items = data.scores
+    dropped: list[str] = []
+    if data.recorded_at is not None:
+        items, dropped = fit_to_sheet(db, state, items)
+    errors = check_scores(db, state, items)
     if errors:
         raise refuse(errors)
-    apply_scores(db, state, data.scores, company_id=company_id, actor_id=caller.user_id)
+    conflicts: list[ScoreConflict] = []
+    if data.check_base:
+        items, conflicts = split_conflicts(state, items)
+    heading = "Scores"
+    if data.recorded_at is not None:
+        at = offline_stamp(db, data.recorded_at, company_id=company_id)
+        heading = (
+            f"Scores entered with no connection on {fmt_day(at.date())} at "
+            f"{at:%H:%M} and sent when the device was back online"
+        )
+    saved = apply_scores(
+        db,
+        state,
+        items,
+        company_id=company_id,
+        actor_id=caller.user_id,
+        heading=heading,
+    )
     db.expire_all()
     cs, term = load_pair(db, cs_id, term_id, company_id=company_id)
-    return build_sheet(db, cs, term, company_id=company_id, caller=caller)
+    sheet = build_sheet(db, cs, term, company_id=company_id, caller=caller)
+    sheet.saved = saved
+    sheet.conflicts = conflicts
+    sheet.dropped = dropped
+    return sheet
+
+
+def _stored(score: ExmScore | None) -> tuple:
+    if score is None:
+        return (None, None, None)
+    return (
+        score.status,
+        Decimal(score.score) if score.score is not None else None,
+        score.remark or None,
+    )
+
+
+def _wanted(item: ScoreIn) -> tuple:
+    return (
+        item.status,
+        item.score if item.status == ScoreStatus.scored else None,
+        (item.remark or None) if item.status is not None else None,
+    )
+
+
+def _based(cell: ScoreCell | None) -> tuple:
+    if cell is None:
+        return (None, None, None)
+    return (
+        cell.status,
+        Decimal(str(cell.score))
+        if cell.status == ScoreStatus.scored and cell.score is not None
+        else None,
+        cell.remark or None,
+    )
+
+
+def _cell(mark: tuple) -> ScoreCell | None:
+    status_, score, remark = mark
+    if status_ is None:
+        return None
+    return ScoreCell(
+        status=status_,
+        score=float(score) if score is not None else None,
+        remark=remark,
+    )
+
+
+def split_conflicts(
+    state: SheetState, items: list[ScoreIn]
+) -> tuple[list[ScoreIn], list[ScoreConflict]]:
+    """The cells that may be written, and the ones somebody else changed
+    since the sender read them (stored ≠ their base, and not already what
+    they want)."""
+    by_id = {a.id: a for a in state.assessments}
+    names = {s.id: s.full_name for s in state.roster}
+    clean: list[ScoreIn] = []
+    conflicts: list[ScoreConflict] = []
+    for item in items:
+        stored = _stored(state.scores.get(item.student_id, {}).get(item.assessment_id))
+        wanted = _wanted(item)
+        if stored == _based(item.base) or stored == wanted:
+            clean.append(item)
+            continue
+        conflicts.append(
+            ScoreConflict(
+                assessment_id=item.assessment_id,
+                assessment_name=by_id[item.assessment_id].name,
+                student_id=item.student_id,
+                student_name=names[item.student_id],
+                yours=_cell(wanted),
+                theirs=_cell(stored),
+            )
+        )
+    return clean, conflicts
+
+
+def fit_to_sheet(
+    db: Session, state: SheetState, items: list[ScoreIn]
+) -> tuple[list[ScoreIn], list[str]]:
+    """Scores entered offline against a sheet that has since changed: cells
+    for an assessment that was deleted, or a student who no longer takes the
+    subject, are left out and named."""
+    by_id = {a.id: a for a in state.assessments}
+    on = {s.id: s.full_name for s in state.roster}
+    gone = {it.student_id for it in items if it.student_id not in on}
+    names = (
+        {
+            s.id: s.full_name
+            for s in db.query(SchStudent).filter(
+                SchStudent.company_id == state.cs.company_id, SchStudent.id.in_(gone)
+            )
+        }
+        if gone
+        else {}
+    )
+    kept: list[ScoreIn] = []
+    dropped: list[str] = []
+    for item in items:
+        if item.assessment_id not in by_id:
+            dropped.append("A score for an assessment that has been deleted")
+        elif item.student_id not in on:
+            dropped.append(
+                f"{names.get(item.student_id, 'A student no longer on record')}, "
+                f"{by_id[item.assessment_id].name} (no longer takes "
+                f"{state.cs.subject.name} in {state.cs.school_class.name})"
+            )
+        else:
+            kept.append(item)
+    return kept, list(dict.fromkeys(dropped))
+
+
+def offline_stamp(db: Session, recorded_at: datetime, *, company_id: UUID) -> datetime:
+    if recorded_at.tzinfo is None:
+        recorded_at = recorded_at.replace(tzinfo=UTC)
+    return min(recorded_at, datetime.now(UTC)).astimezone(company_zone(db, company_id))

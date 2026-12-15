@@ -33,6 +33,9 @@ export type RefreshOutcome =
   | { outcome: "max_age" }
   /** 429 / 5xx / network / CSRF hiccup — the session may well be fine; retry. */
   | { outcome: "transient" }
+  /** The account was deactivated: the session is over, and a device holding
+   *  data for offline use deletes it (lib/offline/device.ts). */
+  | { outcome: "inactive" }
   /** Any other refusal — the session is not usable. */
   | { outcome: "failed" };
 
@@ -140,6 +143,7 @@ async function requestRefresh(): Promise<RefreshOutcome> {
     if (code === "session_expired") return { outcome: "expired" };
     if (code === "session_idle") return { outcome: "idle" };
     if (code === "session_max_age") return { outcome: "max_age" };
+    if (code === "account_inactive") return { outcome: "inactive" };
     return { outcome: "failed" };
   } catch {
     // Offline, DNS, aborted — nothing says the session is over.

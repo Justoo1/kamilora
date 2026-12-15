@@ -49,6 +49,16 @@ class SheetLineIn(BaseModel):
 class SheetSave(BaseModel):
     notes: str | None = Field(None, max_length=500)
     lines: list[SheetLineIn] = Field(default_factory=list, max_length=500)
+    #: What the sender was looking at when they started: whether a register
+    #: existed and when it last changed. Given, the save is refused (409
+    #: ``register_changed``, with the register as it is now) when somebody
+    #: else has saved in between. Left out (None), nothing is compared.
+    base_exists: bool | None = None
+    base_updated_at: datetime | None = None
+    #: Set by a device that took the register with no connection: when it
+    #: was taken. Marks for students who have since left the class are
+    #: dropped (and named in ``dropped``) instead of refusing the register.
+    recorded_at: datetime | None = None
 
     @field_validator("notes", mode="before")
     @classmethod
@@ -98,6 +108,9 @@ class Sheet(BaseModel):
     #: students (0 on a read).
     notices_sent: int = 0
     notices_students: int = 0
+    #: On a save from a device that was offline: students whose marks were
+    #: left out because they are no longer in the class on that day.
+    dropped: list[str] = Field(default_factory=list)
 
 
 # ── Register list ─────────────────────────────────────────────────────────────

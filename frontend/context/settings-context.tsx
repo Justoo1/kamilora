@@ -60,6 +60,38 @@ type SettingsContextValue = {
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
+// ── Remembered formats ────────────────────────────────────────────────────────
+// The company's date, number and time-zone settings (nothing personal), kept
+// so the offline pages show dates the same way with no connection.
+
+const FORMATS_KEY = "kamilora_formats";
+
+function rememberFormats(company: CompanySettingsResponse) {
+  try {
+    localStorage.setItem(
+      FORMATS_KEY,
+      JSON.stringify({
+        timezone: company.timezone ?? DEFAULT_SETTINGS.timezone,
+        language: company.language ?? DEFAULT_SETTINGS.language,
+        dateFormat: company.date_format ?? DEFAULT_SETTINGS.dateFormat,
+        numberFormat: company.number_format ?? DEFAULT_SETTINGS.numberFormat,
+        decimalAccuracy: company.decimal_accuracy ?? DEFAULT_SETTINGS.decimalAccuracy,
+      }),
+    );
+  } catch {
+    /* Storage full or blocked: offline pages use the defaults. */
+  }
+}
+
+function rememberedFormats(): AppSettings | null {
+  try {
+    const raw = localStorage.getItem(FORMATS_KEY);
+    return raw ? { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<AppSettings>) } : null;
+  } catch {
+    return null;
+  }
+}
+
 // ── Provider ──────────────────────────────────────────────────────────────────
 
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
@@ -72,6 +104,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const fetchedRef = useRef(false);
 
   const applyCompanyResponse = useCallback((company: CompanySettingsResponse) => {
+    rememberFormats(company);
     setSettings({
       timezone:        company.timezone        ?? DEFAULT_SETTINGS.timezone,
       language:        company.language        ?? DEFAULT_SETTINGS.language,
@@ -112,22 +145,28 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   // ── Pre-bound formatters (memoized per settings change) ───────────────────
 
+  // Offline the company can't be asked: use the formats remembered from the
+  // last visit.
+  const isOffline = authState.status === "offline";
+  const remembered = useMemo(() => (isOffline ? rememberedFormats() : null), [isOffline]);
+  const shown = remembered ?? settings;
+
   const value = useMemo<SettingsContextValue>(
     () => ({
-      settings,
+      settings: shown,
       defaultCurrency,
       decimalAccuracy,
       expirationDurationDays,
       defaultTermsAndConditions,
-      formatDate:      (iso)        => formatDate(iso, settings),
-      formatDateTime:  (iso)        => formatDateTime(iso, settings),
-      formatTime:      (date)       => formatTime(date, settings),
-      formatShortDate: (date)       => formatShortDate(date, settings),
-      formatNumber:    (n, opts)    => formatNumber(n, settings, opts),
+      formatDate:      (iso)        => formatDate(iso, shown),
+      formatDateTime:  (iso)        => formatDateTime(iso, shown),
+      formatTime:      (date)       => formatTime(date, shown),
+      formatShortDate: (date)       => formatShortDate(date, shown),
+      formatNumber:    (n, opts)    => formatNumber(n, shown, opts),
       reloadSettings,
     }),
     [
-      settings,
+      shown,
       defaultCurrency,
       decimalAccuracy,
       expirationDurationDays,
