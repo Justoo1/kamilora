@@ -629,6 +629,8 @@ export interface RunListItem {
   net: number;
   posted_at: string | null;
   paid_on: string | null;
+  /** The company currency code, e.g. "GHS". */
+  currency: string;
 }
 
 export interface PayslipRow {

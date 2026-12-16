@@ -626,6 +626,7 @@ def decorate(db: Session, rows: list[PayRun]) -> list[RunListItem]:
             .group_by(PayPayslip.run_id)
         ):
             sums[run_id] = (n, gross, net)
+    currency = company_currency(db, rows[0].company_id) if rows else "GHS"
     return [
         RunListItem(
             id=r.id,
@@ -638,6 +639,7 @@ def decorate(db: Session, rows: list[PayRun]) -> list[RunListItem]:
             net=float(sums.get(r.id, (0, 0, 0))[2]),
             posted_at=r.posted_at,
             paid_on=r.paid_on,
+            currency=currency,
         )
         for r in rows
     ]

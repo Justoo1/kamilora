@@ -422,6 +422,7 @@ class RunListItem(BaseModel):
     net: float
     posted_at: dt.datetime | None
     paid_on: dt.date | None
+    currency: str = "GHS"
 
 
 class PayslipRow(BaseModel):

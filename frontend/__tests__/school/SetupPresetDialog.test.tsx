@@ -17,6 +17,17 @@ jest.mock("@/lib/school", () => ({
   fetchAcademicYears: jest.fn(),
 }));
 jest.mock("@/lib/toast", () => ({ toast: jest.fn() }));
+jest.mock("@/context/settings-context", () => {
+  const fmt = jest.requireActual("@/lib/format");
+  const s = fmt.DEFAULT_SETTINGS;
+  return {
+    useSettings: () => ({
+      settings: s,
+      formatDate: (iso: string) => fmt.formatDate(iso, s),
+      formatDateTime: (iso: string) => fmt.formatDateTime(iso, s),
+    }),
+  };
+});
 
 const fetchSetupPresets = api.fetchSetupPresets as jest.Mock;
 const populate = api.populateSetupPresets as jest.Mock;
@@ -123,4 +134,40 @@ it("says how to set the school type when it can't tell", async () => {
     "href",
     "/school/config/profile",
   );
+});
+
+it("shows a closure's dates in the company's format, not the server's wording", async () => {
+  (api.fetchAcademicYears as jest.Mock).mockResolvedValue([{ id: "y1", name: "2026/27" }]);
+  fetchSetupPresets.mockResolvedValue({
+    ...CATALOG,
+    academic_year: { id: "y1", name: "2026/27" },
+    groups: [
+      {
+        key: "holidays",
+        label: "Public holidays",
+        description: "Ghana's statutory public holidays in this academic year.",
+        items: [
+          item("Christmas Day|2026-12-25", {
+            label: "Christmas Day",
+            detail: "SERVER WORDING",
+            start: "2026-12-25",
+            end: "2026-12-25",
+            outside_terms: true,
+          }),
+        ],
+      },
+    ],
+  });
+  render(
+    <SetupPresetDialog
+      open
+      onClose={jest.fn()}
+      kind="closures"
+      title="Fill in the closures"
+      onDone={jest.fn()}
+    />,
+  );
+  expect(await screen.findByText(/Falls outside the terms\./)).toBeInTheDocument();
+  expect(screen.getByText(/2026/, { selector: "span.text-xs" })).toBeInTheDocument();
+  expect(screen.queryByText("SERVER WORDING")).not.toBeInTheDocument();
 });

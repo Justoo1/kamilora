@@ -484,12 +484,15 @@ function AssessmentFormFields({ initial }: { initial?: Assessment }) {
               <FieldError message={errors.date} />
             </Field>
 
-            <Field label="Out of" required help="The most marks a student can get (up to 1000, 2 decimal places).">
+            <Field
+              label="Out of"
+              required
+              help="The most marks a student can get, for example 20 (up to 1000, 2 decimal places)."
+            >
               <ErpInput
                 inputMode="decimal"
                 value={maxMarks}
                 disabled={readOnly}
-                placeholder="20"
                 onChange={(e) => {
                   setMaxMarks(sanitizeDecimalInput(e.target.value, { decimalPlaces: 2 }));
                   change("max_marks");

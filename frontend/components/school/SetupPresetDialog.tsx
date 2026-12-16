@@ -32,6 +32,7 @@ import {
   type SetupPresetKind,
 } from "@/lib/school";
 import { toast } from "@/lib/toast";
+import { useSettings } from "@/context/settings-context";
 
 const listLevels = (keys: PeriodPresetKey[]) => {
   const labels = keys.map((k) => PERIOD_PRESET_LABELS[k]);
@@ -72,6 +73,17 @@ export function DetectedSchool({
   );
 }
 
+/** A closure's dates in the company's format; anything else as the server
+ * wrote it. */
+function itemDetail(item: PresetItem, formatDate: (iso: string) => string): string | null {
+  if (!item.start) return item.detail;
+  const when =
+    item.end && item.end !== item.start
+      ? `${formatDate(item.start)} – ${formatDate(item.end)}`
+      : formatDate(item.start);
+  return item.outside_terms ? `${when}. Falls outside the terms.` : when;
+}
+
 function statusPill(item: PresetItem) {
   if (item.status === "exists") return <StatusPill tone="neutral">Already added</StatusPill>;
   if (item.status === "blocked") return <StatusPill tone="warn">Can&apos;t add</StatusPill>;
@@ -91,6 +103,7 @@ function Body({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { formatDate } = useSettings();
   const all = useMemo(() => data.groups.flatMap((g) => g.items), [data]);
   const [picked, setPicked] = useState<Set<string>>(
     () => new Set(all.filter((i) => i.suggested).map((i) => i.key)),
@@ -198,8 +211,10 @@ function Body({
                           <span className="font-medium">{item.label}</span>
                           {statusPill(item)}
                         </span>
-                        {item.detail && (
-                          <span className="block text-xs text-muted-foreground">{item.detail}</span>
+                        {itemDetail(item, formatDate) && (
+                          <span className="block text-xs text-muted-foreground">
+                            {itemDetail(item, formatDate)}
+                          </span>
                         )}
                         {item.status === "blocked" && item.reason && (
                           <span className="block text-xs text-amber-700 dark:text-amber-400">

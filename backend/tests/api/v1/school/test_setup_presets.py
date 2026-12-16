@@ -87,7 +87,18 @@ def test_grade_levels_fit_the_school_and_only_missing_ones_are_added(
         g["name"]: g["sequence"]
         for g in client.get(f"{PATH}/grade-levels", headers=h).json()
     }
-    assert levels["KG 1"] == GRADE_SEQUENCE["KG 1"] and levels["Primary 3"] == 30
+    # Placed around the school's own numbering (Primary 3 = 30, Primary 4 =
+    # 40), not from the fixed table, where KG 1 would be 40 like Primary 4.
+    assert levels["KG 1"] < 30 and levels["JHS 1"] > 40
+    assert len(set(levels.values())) == len(levels)
+
+    # No free number between two levels: left out, with what to do.
+    post(client, h, "/grade-levels", {"name": "Primary 6", "sequence": 41})
+    out = populate(client, h, "grade-levels", {"items": ["Primary 5"]})
+    assert out["created"] == []
+    assert out["skipped"][0]["reason"].startswith(
+        "No free order number between Primary 4 and Primary 6"
+    )
 
     err = populate(client, h, "grade-levels", {"items": ["Form 7"]}, status=422)
     assert "Not in the ready-made list: Form 7" in err["details"]["fields"]["items"]
@@ -170,12 +181,15 @@ def test_closures_come_from_the_year_and_respect_terms_and_overlaps(
     # 21 Sep 2025 is a Sunday: observed on Monday 22nd.
     kn = items["Kwame Nkrumah Memorial Day|2025-09-22"]
     assert kn["suggested"] and "observed the next weekday" in kn["note"]
+    # Said once, in the note; the dates go out as dates for the company format.
+    assert "observed" not in kn["detail"]
+    assert kn["start"] == kn["end"] == "2025-09-22" and not kn["outside_terms"]
     assert items["Independence Day|2026-03-06"]["status"] == "blocked"
     assert "Overlaps Sports day" in items["Independence Day|2026-03-06"]["reason"]
     # Easter Monday falls between Term 2 and Term 3: listed, not ticked.
     em = items["Easter Monday|2026-04-06"]
     assert em["status"] == "new" and not em["suggested"]
-    assert "outside the terms" in em["detail"]
+    assert "outside the terms" in em["detail"] and em["outside_terms"]
 
     keys = ["Kwame Nkrumah Memorial Day|2025-09-22", "Independence Day|2026-03-06"]
     out = populate(client, h, "closures", {"items": keys})
@@ -190,6 +204,7 @@ def test_closures_come_from_the_year_and_respect_terms_and_overlaps(
     )
     brk = items["Mid-term break (Term 1)|2026-11-05"]
     assert brk["suggested"] and brk["detail"].endswith("6 Nov 2026")
+    assert (brk["start"], brk["end"]) == ("2026-11-05", "2026-11-06")
     out = populate(
         client,
         h,

@@ -887,6 +887,11 @@ export interface PresetItem {
   note: string | null;
   /** Ticked to start with: it fits the school and can be added. */
   suggested: boolean;
+  /** A closure's dates (ISO), shown in the company's format. */
+  start?: string | null;
+  end?: string | null;
+  /** A closure that falls in no term of the year. */
+  outside_terms?: boolean;
 }
 
 export interface PresetGroup {

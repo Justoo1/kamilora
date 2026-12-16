@@ -34,9 +34,11 @@ export default async function RootLayout({
 
   // A page of a company's public website (proxy.ts sets this for a hostname
   // that is not the app's): no sign-in, no app theme, no app data.
+  // suppressHydrationWarning: browsers hide a nonce from scripts, so the
+  // client always reads nonce="" on <html> and React reports a mismatch.
   if (requestHeaders.get("x-site-host")) {
     return (
-      <html lang="en" nonce={nonce}>
+      <html lang="en" suppressHydrationWarning nonce={nonce}>
         <body className={inter.className}>{children}</body>
       </html>
     );

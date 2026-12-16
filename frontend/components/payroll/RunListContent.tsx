@@ -383,10 +383,10 @@ function RunRow({
         {row.employees}
       </Td>
       <Td align="right" className="tabular-nums">
-        {formatMoney(row.gross)}
+        {formatMoney(row.gross, row.currency)}
       </Td>
       <Td align="right" className="tabular-nums font-medium">
-        {formatMoney(row.net)}
+        {formatMoney(row.net, row.currency)}
       </Td>
       <Td className="whitespace-nowrap">
         {row.paid_on ? formatDate(row.paid_on) : <span className="text-muted-foreground">—</span>}

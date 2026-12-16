@@ -656,7 +656,7 @@ export function SheetEditor({
       </div>
 
       <div className="px-6 pb-6">
-        <label htmlFor="register-notes" className="text-[13px] text-foreground">
+        <label htmlFor="register-notes" className="block text-[13px] text-foreground">
           Notes
         </label>
         <textarea
@@ -669,7 +669,7 @@ export function SheetEditor({
             setNotes(e.target.value);
             setNotesError(undefined);
           }}
-          className="mt-1.5 w-full max-w-2xl rounded-md border border-transparent bg-muted/70 px-3 py-2 text-sm focus:border-ring focus:bg-card focus:outline-none disabled:text-muted-foreground"
+          className="mt-1.5 block w-full max-w-2xl rounded-md border border-transparent bg-muted/70 px-3 py-2 text-sm focus:border-ring focus:bg-card focus:outline-none disabled:text-muted-foreground"
         />
         {notesError && <p className="mt-1 text-xs text-destructive">{notesError}</p>}
       </div>

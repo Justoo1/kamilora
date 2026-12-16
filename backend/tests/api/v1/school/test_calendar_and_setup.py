@@ -219,6 +219,35 @@ def test_subject_codes_are_cleaned_and_unique(client, manager):
     assert r.status_code == 422
 
 
+def test_active_grade_levels_each_have_their_own_order(client, manager):
+    """Promotion goes to the next active level by order: two at one number
+    would skip one of them."""
+    h = manager["headers"]
+    p1 = post(client, h, "/grade-levels", {"name": "Primary 1", "sequence": 10})
+    r = client.post(
+        f"{S}/grade-levels", headers=h, json={"name": "Primary 2", "sequence": 10}
+    )
+    assert r.status_code == 422
+    assert r.json()["details"]["fields"]["sequence"].startswith(
+        "Order 10 is already used by Primary 1"
+    )
+    # An inactive level doesn't count, until it is made active again.
+    old = post(
+        client,
+        h,
+        "/grade-levels",
+        {"name": "Class 1", "sequence": 10, "is_active": False},
+    )
+    r = client.patch(f"{S}/grade-levels/{old['id']}", headers=h, json={"is_active": True})
+    assert r.status_code == 422
+    p2 = post(client, h, "/grade-levels", {"name": "Primary 2", "sequence": 20})
+    r = client.patch(f"{S}/grade-levels/{p2['id']}", headers=h, json={"sequence": 10})
+    assert r.status_code == 422
+    # Renaming a level keeps its own number.
+    r = client.patch(f"{S}/grade-levels/{p1['id']}", headers=h, json={"name": "Basic 1"})
+    assert r.status_code == 200
+
+
 def test_subject_search_treats_percent_literally(client, manager):
     h = manager["headers"]
     post(client, h, "/subjects", {"name": "French", "code": "FRE"})

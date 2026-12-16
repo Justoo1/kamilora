@@ -109,6 +109,8 @@ def create_grade_level(
         field="name",
         message=f"A grade level named '{data.name}' already exists.",
     )
+    if data.is_active:
+        _guard_sequence(db, data.sequence, company_id=company_id, exclude_id=None)
     level = SchGradeLevel(company_id=company_id, **data.model_dump())
     db.add(level)
     safe_commit(db)
@@ -139,11 +141,36 @@ def update_grade_level(
             field="name",
             message=f"A grade level named '{fields['name']}' already exists.",
         )
+    sequence = fields.get("sequence", level.sequence)
+    active = fields.get("is_active", level.is_active)
+    if active and (sequence != level.sequence or not level.is_active):
+        _guard_sequence(db, sequence, company_id=company_id, exclude_id=level.id)
     for key, value in fields.items():
         setattr(level, key, value)
     safe_commit(db)
     db.refresh(level)
     return _grade_response(level, _grade_counts(db, company_id))
+
+
+def _guard_sequence(
+    db: Session, sequence: int, *, company_id: UUID, exclude_id: UUID | None
+) -> None:
+    """Two active levels with one order number make promotion skip one of
+    them (the next level up is the next active one by order)."""
+    query = db.query(SchGradeLevel.name).filter(
+        SchGradeLevel.company_id == company_id,
+        SchGradeLevel.is_active.is_(True),
+        SchGradeLevel.sequence == sequence,
+    )
+    if exclude_id is not None:
+        query = query.filter(SchGradeLevel.id != exclude_id)
+    holder = query.first()
+    if holder is not None:
+        raise field_error(
+            "sequence",
+            f"Order {sequence} is already used by {holder.name}: "
+            "each active level needs its own.",
+        )
 
 
 def delete_grade_level(db: Session, level_id: UUID, *, company_id: UUID) -> None:

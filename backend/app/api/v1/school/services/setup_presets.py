@@ -120,21 +120,86 @@ def populate_grade_levels(
     catalog = grade_level_presets(db, company_id=company_id)
     items = _picked(catalog, data.items)
     created, skipped = [], []
+    new = [i for i in items if i.status == "new"]
+    places = _place_levels(db, company_id, [i.key for i in new])
     for item in items:
         if item.status != "new":
             skipped.append(PresetSkipped(label=item.label, reason=item.reason or ""))
+            continue
+        sequence = places[item.key]
+        if isinstance(sequence, str):
+            skipped.append(PresetSkipped(label=item.label, reason=sequence))
             continue
         db.add(
             SchGradeLevel(
                 company_id=company_id,
                 name=item.key,
-                sequence=gh.GRADE_SEQUENCE[item.key],
+                sequence=sequence,
                 is_active=True,
             )
         )
         created.append(item.label)
     safe_commit(db)
     return _result(created, skipped)
+
+
+def _place_levels(
+    db: Session, company_id: UUID, names: list[str]
+) -> dict[str, int | str]:
+    """An order number for each new level, between the school's own levels
+    either side of it in the usual order (Creche … SHS 3), never one an active
+    level already has: promotion goes to the next active level by order, so
+    a level numbered from a fixed table could land in the middle of the
+    school's own numbering. A level with no free number between its
+    neighbours gets the reason instead."""
+    canon = [n for g in gh.GRADE_GROUPS for n in g.names]
+    rows = (
+        db.query(SchGradeLevel.name, SchGradeLevel.sequence)
+        .filter(SchGradeLevel.company_id == company_id, SchGradeLevel.is_active.is_(True))
+        .all()
+    )
+    taken = {int(seq) for _, seq in rows}
+    known = {name_key(str(n)): int(seq) for n, seq in rows}
+    wanted = set(names)
+    out: dict[str, int | str] = {}
+    for i, name in enumerate(canon):
+        if name not in wanted:
+            continue
+        below = next(
+            (
+                (c, known[name_key(c)])
+                for c in reversed(canon[:i])
+                if name_key(c) in known
+            ),
+            None,
+        )
+        above = next(
+            ((c, known[name_key(c)]) for c in canon[i + 1 :] if name_key(c) in known),
+            None,
+        )
+        lo = below[1] + 1 if below else 0
+        hi = above[1] - 1 if above else 9999
+        if below and above:
+            preferred = (below[1] + above[1]) // 2
+        elif below:
+            preferred = below[1] + 10
+        elif above:
+            preferred = above[1] - 10
+        else:
+            preferred = gh.GRADE_SEQUENCE[name]
+        free = [n for n in range(lo, hi + 1) if n not in taken] if lo <= hi else []
+        if not free:
+            out[name] = (
+                f"No free order number between {below[0] if below else 'the start'} "
+                f"and {above[0] if above else 'the end'}: renumber the grade levels "
+                "to leave a gap, then try again."
+            )
+            continue
+        sequence = min(free, key=lambda n: (abs(n - preferred), n))
+        out[name] = sequence
+        taken.add(sequence)
+        known[name_key(name)] = sequence
+    return out
 
 
 def _picked(catalog: PresetCatalog, keys: list[str]) -> list[PresetItemOut]:
@@ -306,8 +371,8 @@ def _closure_specs(
     for h in gh.public_holidays(start, end):
         detail, note = _short(h.observed), h.note
         if h.observed != h.day:
+            # Said once, in the note (it is also kept on the closure).
             moved = f"Falls on {_short(h.day)}; observed the next weekday."
-            detail += f" ({moved[0].lower()}{moved[1:-1]})"
             note = f"{moved} {note}" if note else moved
         out.append(("holidays", h.name, h.observed, h.observed, note, detail, True))
     basic = bool({"primary", "jhs"} & set(levels))
@@ -399,6 +464,9 @@ def closure_presets(
                 reason=reason,
                 note=note,
                 suggested=status == "new" and fits and in_term,
+                start=start,
+                end=end,
+                outside_terms=status == "new" and not in_term,
             )
         )
     out = [

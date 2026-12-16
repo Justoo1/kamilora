@@ -983,6 +983,12 @@ class PresetItemOut(BaseModel):
     note: str | None = None
     #: Ticked to start with: it fits the school and can be added.
     suggested: bool = False
+    #: A closure's dates, so the page can show them in the company's format
+    #: (``detail`` spells them out too, for anything else that reads it).
+    start: date | None = None
+    end: date | None = None
+    #: A closure that falls in no term of the year.
+    outside_terms: bool = False
 
 
 class PresetGroupOut(BaseModel):
