@@ -200,10 +200,21 @@ def _check(
             f"({closure_span(other.start_date, other.end_date)}).",
             409,
         )
+    message = closure_refusal(db, company_id, start, end)
+    if message:
+        raise field_error("start_date", message, 409)
+
+
+def closure_refusal(
+    db: Session, company_id: UUID, start: date, end: date
+) -> str | None:
+    """The first dependent app's reason to refuse a closure over those days
+    (attendance: registers already taken), or None."""
     for check in _CLOSURE_CHECKS:
         message = check(db, company_id, start, end)
         if message:
-            raise field_error("start_date", message, 409)
+            return message
+    return None
 
 
 def _mark_terms_changed(db: Session, company_id: UUID, *ranges) -> None:

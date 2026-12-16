@@ -9,13 +9,15 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { Trash2, Wand2 } from "lucide-react";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PermissionGate } from "@/components/shared/PermissionGate";
+import { SetupPresetDialog } from "@/components/school/SetupPresetDialog";
 import {
   FilterInput,
+  GhostButton,
   ListPage,
   ListTable,
   PrimaryButton,
@@ -40,6 +42,11 @@ function ProgrammeListInner() {
   const queryClient = useQueryClient();
   const canConfigure = useAppPermissions("school").has("configure");
   const [toDelete, setToDelete] = useState<Programme | null>(null);
+  const [presetOpen, setPresetOpen] = useState(false);
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.school.programmes.all() });
+    queryClient.invalidateQueries({ queryKey: queryKeys.school.subjects.all() });
+  };
 
   const q = filters.q.trim();
   const { data, error, isFetching } = useQuery({
@@ -81,9 +88,18 @@ function ProgrammeListInner() {
         crumbs={[{ label: "School", href: "/school" }]}
         actions={
           canConfigure ? (
-            <Link href="/school/config/programmes/new">
-              <PrimaryButton>New Programme</PrimaryButton>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <GhostButton
+                onClick={() => setPresetOpen(true)}
+                title="Add Ghana's programmes and their subjects for your school"
+              >
+                <Wand2 className="size-3.5" />
+                Fill in for me
+              </GhostButton>
+              <Link href="/school/config/programmes/new">
+                <PrimaryButton>New Programme</PrimaryButton>
+              </Link>
+            </div>
           ) : undefined
         }
         filters={
@@ -186,6 +202,14 @@ function ProgrammeListInner() {
                       ? "No programme matches this search."
                       : "No programmes yet."}
                 </span>
+                {data?.length === 0 && !q && canConfigure && (
+                  <div className="mt-3 flex justify-center">
+                    <PrimaryButton onClick={() => setPresetOpen(true)}>
+                      <Wand2 className="size-3.5" />
+                      Fill in the programmes for me
+                    </PrimaryButton>
+                  </div>
+                )}
               </Td>
             </Tr>
           )}
@@ -202,6 +226,13 @@ function ProgrammeListInner() {
         error={deleteMutation.error ?? undefined}
         onConfirm={() => toDelete && deleteMutation.mutate(toDelete.id)}
         onCancel={() => setToDelete(null)}
+      />
+      <SetupPresetDialog
+        open={presetOpen}
+        onClose={() => setPresetOpen(false)}
+        kind="programmes"
+        title="Fill in the programmes"
+        onDone={invalidate}
       />
     </>
   );

@@ -935,6 +935,99 @@ class PeriodResponse(BaseModel):
     lesson_count: int = 0
 
 
+PeriodPresetKey = Literal["primary", "jhs", "shs"]
+
+
+class PresetPeriodOut(BaseModel):
+    name: str
+    sequence: int
+    start_time: time
+    end_time: time
+    is_break: bool
+
+
+class PeriodPresetOut(BaseModel):
+    key: PeriodPresetKey
+    label: str
+    description: str
+    periods: list[PresetPeriodOut]
+
+
+class PeriodPresetsResponse(BaseModel):
+    """The ready-made school days, and the one that fits this school."""
+
+    presets: list[PeriodPresetOut]
+    #: The levels found in the school type and grade level names, lowest first.
+    detected_levels: list[PeriodPresetKey]
+    #: The preset to offer first: the highest level found, or null.
+    recommended: PeriodPresetKey | None
+    #: Where the levels were read from, for the person to check.
+    reason: str | None
+    #: The school's periods now: populating replaces them.
+    existing: int
+    #: Of those, how many have lessons on the timetable (then it is refused).
+    in_use: int
+
+
+class PresetItemOut(BaseModel):
+    """One thing a ready-made list would add: a grade level, a programme, a
+    closure. ``new`` can be added; ``exists`` is already there; ``blocked``
+    can't be (``reason`` says why)."""
+
+    key: str
+    label: str
+    detail: str | None = None
+    status: Literal["new", "exists", "blocked"]
+    reason: str | None = None
+    #: Something to check before relying on it (an Eid's date).
+    note: str | None = None
+    #: Ticked to start with: it fits the school and can be added.
+    suggested: bool = False
+
+
+class PresetGroupOut(BaseModel):
+    key: str
+    label: str
+    description: str
+    items: list[PresetItemOut]
+
+
+class PresetCatalog(BaseModel):
+    groups: list[PresetGroupOut]
+    #: The levels found in the school type and grade level names.
+    detected_levels: list[PeriodPresetKey]
+    #: Where the levels were read from, for the person to check.
+    reason: str | None
+    #: Closures only: the academic year the dates are for.
+    academic_year: Ref | None = None
+
+
+class PresetPopulate(BaseModel):
+    #: Keys of the items to add, from the catalog.
+    items: list[str] = Field(min_length=1, max_length=300)
+    #: Closures only: the academic year (the current one when left out).
+    academic_year_id: UUID | None = None
+
+
+class PresetSkipped(BaseModel):
+    label: str
+    reason: str
+
+
+class PresetPopulateResult(BaseModel):
+    created: list[str]
+    skipped: list[PresetSkipped]
+
+
+class PeriodPopulate(BaseModel):
+    preset: PeriodPresetKey
+    #: Move the whole day so the first period starts here; the preset's own
+    #: start when left out.
+    start_time: time | None = None
+    #: Must be true when the school already has periods: they are deleted.
+    replace: bool = False
+
+
 # ── Timetable ─────────────────────────────────────────────────────────────────
 
 

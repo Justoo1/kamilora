@@ -850,6 +850,8 @@ export const queryKeys = {
         ["school", "classes", "students", id, includePast] as const,
     },
     periods:      () => ["school", "periods"] as const,
+    periodPresets: () => ["school", "periods", "presets"] as const,
+    setupPresets: (kind: string, yearId: string) => ["school", "presets", kind, yearId] as const,
     rooms:        (p: object) => ["school", "rooms", p] as const,
     closures: {
       all:  () => ["school", "closures"] as const,

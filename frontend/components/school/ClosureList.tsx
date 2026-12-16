@@ -11,11 +11,12 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Wand2 } from "lucide-react";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PermissionGate } from "@/components/shared/PermissionGate";
+import { SetupPresetDialog } from "@/components/school/SetupPresetDialog";
 import {
   ErpInput,
   FilterInput,
@@ -108,6 +109,7 @@ function ClosureInner() {
   const canConfigure = useAppPermissions("school").has("configure");
 
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [presetOpen, setPresetOpen] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [rowError, setRowError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Closure | null>(null);
@@ -357,6 +359,16 @@ function ClosureInner() {
                   Delete ({selected.size})
                 </GhostButton>
               )}
+              <GhostButton
+                onClick={() => guard(() => {
+                  closeEditor();
+                  setPresetOpen(true);
+                })}
+                title="Add Ghana's public holidays and GES breaks for an academic year"
+              >
+                <Wand2 className="size-3.5" />
+                Fill in for me
+              </GhostButton>
               <PrimaryButton
                 onClick={() => startEdit(null)}
                 disabled={draft?.id === null}
@@ -528,6 +540,14 @@ function ClosureInner() {
                           ? "No upcoming closures. Add the school's holidays and breaks."
                           : "No closures yet. Add the school's holidays and breaks."}
                 </span>
+                {data !== undefined && !filtered && canConfigure && when !== "past" && (
+                  <div className="mt-3 flex justify-center">
+                    <PrimaryButton onClick={() => setPresetOpen(true)}>
+                      <Wand2 className="size-3.5" />
+                      Fill in the public holidays for me
+                    </PrimaryButton>
+                  </div>
+                )}
               </Td>
             </Tr>
           )}
@@ -555,6 +575,13 @@ function ClosureInner() {
         error={bulkMutation.error ?? undefined}
         onConfirm={() => bulkMutation.mutate()}
         onCancel={() => setBulkOpen(false)}
+      />
+      <SetupPresetDialog
+        open={presetOpen}
+        onClose={() => setPresetOpen(false)}
+        kind="closures"
+        title="Fill in the closures"
+        onDone={invalidate}
       />
       {dialog}
     </>

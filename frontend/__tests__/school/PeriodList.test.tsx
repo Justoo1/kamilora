@@ -4,7 +4,7 @@
  * be deleted and says why, and a reader sees no edit controls.
  */
 
-import { fireEvent, render, screen, waitFor } from "@/test-utils";
+import { fireEvent, render, screen, waitFor, within } from "@/test-utils";
 import { PeriodList } from "@/components/school/PeriodList";
 import { ApiError } from "@/lib/api-client";
 import * as api from "@/lib/school";
@@ -15,6 +15,8 @@ const PERMS = new Set<string>(["read", "configure"]);
 jest.mock("@/lib/school", () => ({
   ...jest.requireActual("@/lib/school"),
   fetchPeriods: jest.fn(),
+  fetchPeriodPresets: jest.fn(),
+  populatePeriods: jest.fn(),
   createPeriod: jest.fn(),
   updatePeriod: jest.fn(),
   deletePeriod: jest.fn(),
@@ -128,5 +130,40 @@ it("is read-only without configure", async () => {
   render(<PeriodList />);
   await screen.findByText("Period 2");
   expect(screen.queryByRole("button", { name: "New Period" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Fill in for me" })).toBeNull();
   expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
+});
+
+it("fills in the school day the school type suggests, moved to another start", async () => {
+  const preset = (key: "primary" | "jhs" | "shs", start: string) => ({
+    key,
+    label: key.toUpperCase(),
+    description: "",
+    periods: [
+      { name: "Period 1", sequence: 1, start_time: `${start}:00`, end_time: "08:20:00", is_break: false },
+      { name: "Break", sequence: 2, start_time: "08:20:00", end_time: "08:50:00", is_break: true },
+    ],
+  });
+  (api.fetchPeriodPresets as jest.Mock).mockResolvedValue({
+    presets: [preset("primary", "08:00"), preset("jhs", "07:30"), preset("shs", "07:00")],
+    detected_levels: ["primary", "jhs"],
+    recommended: "jhs",
+    reason: "From the school type 'Primary and JHS'.",
+    existing: 2,
+    in_use: 0,
+  });
+  (api.populatePeriods as jest.Mock).mockResolvedValue([]);
+  render(<PeriodList />);
+  fireEvent.click(await screen.findByRole("button", { name: "Fill in for me" }));
+
+  expect(await screen.findByText("Primary and JHS")).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: /JHS/ })).toBeChecked();
+  expect(screen.getByText("This replaces the school's 2 current periods.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("First period starts at"), { target: { value: "08:00" } });
+  // The preview moves with it: Break now 08:50–09:20.
+  expect(within(screen.getByRole("dialog")).getByText("09:20")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Replace with 2 periods" }));
+  await waitFor(() =>
+    expect(api.populatePeriods).toHaveBeenCalledWith({ preset: "jhs", start_time: "08:00", replace: true }),
+  );
 });

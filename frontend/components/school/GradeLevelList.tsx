@@ -9,11 +9,12 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Wand2 } from "lucide-react";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PermissionGate } from "@/components/shared/PermissionGate";
+import { SetupPresetDialog } from "@/components/school/SetupPresetDialog";
 import {
   ErpInput,
   FilterInput,
@@ -70,6 +71,7 @@ function GradeLevelInner() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [rowError, setRowError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<GradeLevel | null>(null);
+  const [presetOpen, setPresetOpen] = useState(false);
 
   const { data: levels, error } = useQuery({
     queryKey: queryKeys.school.gradeLevels(true),
@@ -242,9 +244,21 @@ function GradeLevelInner() {
         crumbs={[{ label: "School", href: "/school" }]}
         actions={
           canConfigure ? (
-            <PrimaryButton onClick={() => startEdit(null)} disabled={draft?.id === null}>
-              New Grade Level
-            </PrimaryButton>
+            <div className="flex flex-wrap items-center gap-2">
+              <GhostButton
+                onClick={() => guard(() => {
+                  closeEditor();
+                  setPresetOpen(true);
+                })}
+                title="Add Ghana's grade levels (KG, Primary, JHS, SHS) for your school"
+              >
+                <Wand2 className="size-3.5" />
+                Fill in for me
+              </GhostButton>
+              <PrimaryButton onClick={() => startEdit(null)} disabled={draft?.id === null}>
+                New Grade Level
+              </PrimaryButton>
+            </div>
           ) : undefined
         }
         filters={
@@ -342,6 +356,14 @@ function GradeLevelInner() {
                       ? "No grade level matches this search."
                       : "No grade levels yet. Add them in order, lowest first."}
                 </span>
+                {levels?.length === 0 && !filters.q && canConfigure && (
+                  <div className="mt-3 flex justify-center">
+                    <PrimaryButton onClick={() => setPresetOpen(true)}>
+                      <Wand2 className="size-3.5" />
+                      Fill in the grade levels for me
+                    </PrimaryButton>
+                  </div>
+                )}
               </Td>
             </Tr>
           )}
@@ -358,6 +380,13 @@ function GradeLevelInner() {
         error={deleteMutation.error ?? undefined}
         onConfirm={() => toDelete && deleteMutation.mutate(toDelete.id)}
         onCancel={() => setToDelete(null)}
+      />
+      <SetupPresetDialog
+        open={presetOpen}
+        onClose={() => setPresetOpen(false)}
+        kind="grade-levels"
+        title="Fill in the grade levels"
+        onDone={invalidate}
       />
       {dialog}
     </>

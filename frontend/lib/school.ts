@@ -817,6 +817,107 @@ export const updatePeriod = (id: string, body: Partial<PeriodInput>) =>
   apiClient.patch<Period>(`${BASE}/periods/${id}`, body);
 export const deletePeriod = (id: string) => apiClient.delete<void>(`${BASE}/periods/${id}`);
 
+/** A ready-made school day: Primary, JHS or SHS. */
+export type PeriodPresetKey = "primary" | "jhs" | "shs";
+
+export const PERIOD_PRESET_LABELS: Record<PeriodPresetKey, string> = {
+  primary: "Primary",
+  jhs: "JHS",
+  shs: "SHS",
+};
+
+export interface PresetPeriod {
+  name: string;
+  sequence: number;
+  /** "HH:MM:SS" */
+  start_time: string;
+  end_time: string;
+  is_break: boolean;
+}
+
+export interface PeriodPreset {
+  key: PeriodPresetKey;
+  label: string;
+  description: string;
+  periods: PresetPeriod[];
+}
+
+export interface PeriodPresets {
+  presets: PeriodPreset[];
+  /** Levels read from the school type and grade level names, lowest first. */
+  detected_levels: PeriodPresetKey[];
+  /** The preset to offer first (the highest level found), or null. */
+  recommended: PeriodPresetKey | null;
+  /** Where the levels were read from. */
+  reason: string | null;
+  /** The school's periods now: populating replaces them. */
+  existing: number;
+  /** Of those, how many have lessons (then populating is refused). */
+  in_use: number;
+}
+
+export interface PeriodPopulateInput {
+  preset: PeriodPresetKey;
+  /** "HH:MM": move the whole day so the first period starts here. */
+  start_time?: string;
+  /** Required when the school already has periods. */
+  replace?: boolean;
+}
+
+export const fetchPeriodPresets = () =>
+  apiClient.get<PeriodPresets>(`${BASE}/periods/presets`);
+export const populatePeriods = (body: PeriodPopulateInput) =>
+  apiClient.post<Period[]>(`${BASE}/periods/populate`, body);
+
+// ── Ready-made grade levels, programmes and closures ──────────────────────────
+
+/** A config list that can be filled from the ready-made Ghanaian lists. */
+export type SetupPresetKind = "grade-levels" | "programmes" | "closures";
+
+export type PresetItemStatus = "new" | "exists" | "blocked";
+
+export interface PresetItem {
+  key: string;
+  label: string;
+  detail: string | null;
+  /** new: can be added; exists: already there; blocked: can't be (see reason). */
+  status: PresetItemStatus;
+  reason: string | null;
+  /** Something to check before relying on it (an Eid's date). */
+  note: string | null;
+  /** Ticked to start with: it fits the school and can be added. */
+  suggested: boolean;
+}
+
+export interface PresetGroup {
+  key: string;
+  label: string;
+  description: string;
+  items: PresetItem[];
+}
+
+export interface PresetCatalog {
+  groups: PresetGroup[];
+  detected_levels: PeriodPresetKey[];
+  reason: string | null;
+  /** Closures only: the academic year the dates are for. */
+  academic_year: { id: string; name: string } | null;
+}
+
+export interface PresetPopulateResult {
+  created: string[];
+  skipped: { label: string; reason: string }[];
+}
+
+export const fetchSetupPresets = (kind: SetupPresetKind, academicYearId?: string) =>
+  apiClient.get<PresetCatalog>(
+    `${BASE}/${kind}/presets${academicYearId ? `?academic_year_id=${encodeURIComponent(academicYearId)}` : ""}`,
+  );
+export const populateSetupPresets = (
+  kind: SetupPresetKind,
+  body: { items: string[]; academic_year_id?: string },
+) => apiClient.post<PresetPopulateResult>(`${BASE}/${kind}/populate`, body);
+
 export interface TimetableTerm {
   id: string;
   name: string;

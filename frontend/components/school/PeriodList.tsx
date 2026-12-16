@@ -6,15 +6,18 @@
  * grid; a break is a shaded row nobody can put a lesson in. Active periods
  * may not overlap, and a period with lessons can't be deleted (mark it
  * inactive instead): the API's messages land under the field they name.
+ * "Fill in the school day" writes a ready-made Primary, JHS or SHS day,
+ * chosen from the school's level (PeriodPresetDialog).
  */
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Wand2 } from "lucide-react";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PermissionGate } from "@/components/shared/PermissionGate";
+import { PeriodPresetDialog } from "@/components/school/PeriodPresetDialog";
 import {
   ErpInput,
   FilterInput,
@@ -98,6 +101,7 @@ function PeriodInner() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [rowError, setRowError] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Period | null>(null);
+  const [presetOpen, setPresetOpen] = useState(false);
 
   const { data: periods, error } = useQuery({
     queryKey: queryKeys.school.periods(),
@@ -331,13 +335,25 @@ function PeriodInner() {
         crumbs={[{ label: "School", href: "/school" }]}
         actions={
           canConfigure ? (
-            <PrimaryButton
-              onClick={() => startEdit(null)}
-              disabled={draft?.id === null}
-              title={draft?.id === null ? "Finish the new period first" : undefined}
-            >
-              New Period
-            </PrimaryButton>
+            <div className="flex flex-wrap items-center gap-2">
+              <GhostButton
+                onClick={() => guard(() => {
+                  closeEditor();
+                  setPresetOpen(true);
+                })}
+                title="Fill in a ready-made Primary, JHS or SHS day, then edit it"
+              >
+                <Wand2 className="size-3.5" />
+                Fill in for me
+              </GhostButton>
+              <PrimaryButton
+                onClick={() => startEdit(null)}
+                disabled={draft?.id === null}
+                title={draft?.id === null ? "Finish the new period first" : undefined}
+              >
+                New Period
+              </PrimaryButton>
+            </div>
           ) : undefined
         }
         filters={
@@ -447,6 +463,14 @@ function PeriodInner() {
                       ? "No period matches this search."
                       : "No periods yet. Add the school day's periods and breaks, first one first."}
                 </span>
+                {periods?.length === 0 && !filters.q && canConfigure && (
+                  <div className="mt-3 flex justify-center">
+                    <PrimaryButton onClick={() => setPresetOpen(true)}>
+                      <Wand2 className="size-3.5" />
+                      Fill in the school day for me
+                    </PrimaryButton>
+                  </div>
+                )}
               </Td>
             </Tr>
           )}
@@ -464,6 +488,7 @@ function PeriodInner() {
         onConfirm={() => toDelete && deleteMutation.mutate(toDelete.id)}
         onCancel={() => setToDelete(null)}
       />
+      <PeriodPresetDialog open={presetOpen} onClose={() => setPresetOpen(false)} />
       {dialog}
     </>
   );

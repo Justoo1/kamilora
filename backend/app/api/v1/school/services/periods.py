@@ -4,6 +4,9 @@ Names and numbers are unique per school (names ignoring case and spacing,
 CB-13); two active periods never overlap in time; a break takes no lessons.
 A period the timetable uses is refused on delete with the count (CB-28) and
 can be marked inactive instead.
+
+A school can start from a ready-made day for its level (Primary, JHS, SHS;
+``period_presets``): populating writes ordinary periods, edited like any other.
 """
 
 from uuid import UUID
@@ -15,8 +18,18 @@ from core.db import register_constraint_message, safe_commit
 from core.validators import field_error, name_taken
 
 from ..models import SchPeriod, SchTimetableSlot
-from ..schemas import PeriodCreate, PeriodResponse, PeriodUpdate
+from ..schemas import (
+    PeriodCreate,
+    PeriodPopulate,
+    PeriodPresetOut,
+    PeriodPresetsResponse,
+    PeriodResponse,
+    PeriodUpdate,
+    PresetPeriodOut,
+)
+from . import period_presets
 from .common import conflict, get_or_404
+from .setup_presets import school_facts
 
 register_constraint_message(
     "uq_sch_periods_name", "A period with this name already exists."
@@ -206,3 +219,106 @@ def delete_period(db: Session, period_id: UUID, *, company_id: UUID) -> None:
         )
     db.delete(period)
     safe_commit(db)
+
+
+# ── Ready-made school days ───────────────────────────────────────────────────
+
+
+def _detection(db: Session, company_id: UUID) -> period_presets.Detection:
+    school_type, grade_levels = school_facts(db, company_id)
+    return period_presets.detect(school_type, grade_levels)
+
+
+def period_presets_for(db: Session, *, company_id: UUID) -> PeriodPresetsResponse:
+    found = _detection(db, company_id)
+    counts = _lesson_counts(db, company_id)
+    existing = (
+        db.query(func.count(SchPeriod.id))
+        .filter(SchPeriod.company_id == company_id)
+        .scalar()
+    )
+    presets = [
+        PeriodPresetOut(
+            key=preset.key,
+            label=preset.label,
+            description=preset.description,
+            periods=[
+                PresetPeriodOut(
+                    name=name,
+                    sequence=seq,
+                    start_time=start,
+                    end_time=end,
+                    is_break=is_break,
+                )
+                for seq, (name, start, end, is_break) in enumerate(
+                    period_presets.shifted(preset, None), start=1
+                )
+            ],
+        )
+        for preset in period_presets.PRESETS.values()
+    ]
+    return PeriodPresetsResponse(
+        presets=presets,
+        detected_levels=list(found.levels),
+        recommended=found.recommended,
+        reason=found.reason,
+        existing=existing,
+        in_use=sum(1 for n in counts.values() if n),
+    )
+
+
+def populate_periods(
+    db: Session, data: PeriodPopulate, *, company_id: UUID
+) -> list[PeriodResponse]:
+    """Replace the school's periods with a ready-made day. Refused when the
+    school has periods and ``replace`` isn't set, and when any of them has
+    lessons on the timetable (those can't be deleted)."""
+    preset = period_presets.PRESETS[data.preset]
+    try:
+        rows = period_presets.shifted(preset, data.start_time)
+    except ValueError:
+        raise field_error(
+            "start_time",
+            f"Starting at {_hm(data.start_time)}, the day would run past midnight. "
+            "Choose an earlier start.",
+        ) from None
+    current = db.query(SchPeriod).filter(SchPeriod.company_id == company_id).all()
+    if current:
+        used = [
+            name
+            for (name,) in db.query(SchPeriod.name)
+            .join(SchTimetableSlot, SchTimetableSlot.period_id == SchPeriod.id)
+            .filter(SchPeriod.company_id == company_id)
+            .group_by(SchPeriod.id, SchPeriod.name, SchPeriod.sequence)
+            .order_by(SchPeriod.sequence)
+            .all()
+        ]
+        if used:
+            names = ", ".join(used)
+            raise conflict(
+                f"{names} {'has' if len(used) == 1 else 'have'} lessons on the "
+                "timetable, so the periods can't be replaced. Edit them instead."
+            )
+        if not data.replace:
+            raise conflict(
+                f"The school already has {len(current)} "
+                f"period{'s' if len(current) != 1 else ''}. "
+                "Confirm to replace them."
+            )
+        for period in current:
+            db.delete(period)
+        db.flush()
+    for seq, (name, start, end, is_break) in enumerate(rows, start=1):
+        db.add(
+            SchPeriod(
+                company_id=company_id,
+                name=name,
+                sequence=seq,
+                start_time=start,
+                end_time=end,
+                is_break=is_break,
+                is_active=True,
+            )
+        )
+    safe_commit(db)
+    return list_periods(db, company_id=company_id)

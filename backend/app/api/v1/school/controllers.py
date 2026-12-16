@@ -55,8 +55,13 @@ from .schemas import (
     GuardianListItem,
     GuardianSummary,
     PeriodCreate,
+    PeriodPopulate,
+    PeriodPresetsResponse,
     PeriodResponse,
     PeriodUpdate,
+    PresetCatalog,
+    PresetPopulate,
+    PresetPopulateResult,
     ProgrammeCreate,
     ProgrammeResponse,
     ProgrammeUpdate,
@@ -85,7 +90,7 @@ from .schemas import (
 )
 from .services import classes as class_services
 from .services import closures as closure_services
-from .services import curriculum
+from .services import curriculum, setup_presets
 from .services import electives as elective_services
 from .services import enrollments as enrollment_services
 from .services import guardians as guardian_services
@@ -223,6 +228,24 @@ def create_grade_level(
     return curriculum.create_grade_level(db, data, company_id=company_id)
 
 
+@router.get(
+    "/grade-levels/presets", response_model=PresetCatalog, dependencies=[can_configure]
+)
+def grade_level_presets(db: DbSession, company_id: CurrentCompany):
+    return setup_presets.grade_level_presets(db, company_id=company_id)
+
+
+@router.post(
+    "/grade-levels/populate",
+    response_model=PresetPopulateResult,
+    dependencies=[can_configure],
+)
+def populate_grade_levels(
+    db: DbSession, company_id: CurrentCompany, data: PresetPopulate
+):
+    return setup_presets.populate_grade_levels(db, data, company_id=company_id)
+
+
 @router.patch(
     "/grade-levels/{level_id}",
     response_model=GradeLevelResponse,
@@ -248,6 +271,24 @@ def delete_grade_level(db: DbSession, company_id: CurrentCompany, level_id: UUID
 @router.get("/periods", response_model=list[PeriodResponse], dependencies=[can_read])
 def list_periods(db: DbSession, company_id: CurrentCompany):
     return period_services.list_periods(db, company_id=company_id)
+
+
+@router.get(
+    "/periods/presets",
+    response_model=PeriodPresetsResponse,
+    dependencies=[can_configure],
+)
+def period_presets(db: DbSession, company_id: CurrentCompany):
+    return period_services.period_presets_for(db, company_id=company_id)
+
+
+@router.post(
+    "/periods/populate",
+    response_model=list[PeriodResponse],
+    dependencies=[can_configure],
+)
+def populate_periods(db: DbSession, company_id: CurrentCompany, data: PeriodPopulate):
+    return period_services.populate_periods(db, data, company_id=company_id)
 
 
 @router.post(
@@ -325,6 +366,26 @@ def create_closure(db: DbSession, company_id: CurrentCompany, data: ClosureCreat
 )
 def bulk_delete_closures(db: DbSession, company_id: CurrentCompany, data: BulkIds):
     return closure_services.bulk_delete_closures(db, data.ids, company_id=company_id)
+
+
+@router.get(
+    "/closures/presets", response_model=PresetCatalog, dependencies=[can_configure]
+)
+def closure_presets(
+    db: DbSession, company_id: CurrentCompany, academic_year_id: UUID | None = None
+):
+    return setup_presets.closure_presets(
+        db, company_id=company_id, academic_year_id=academic_year_id
+    )
+
+
+@router.post(
+    "/closures/populate",
+    response_model=PresetPopulateResult,
+    dependencies=[can_configure],
+)
+def populate_closures(db: DbSession, company_id: CurrentCompany, data: PresetPopulate):
+    return setup_presets.populate_closures(db, data, company_id=company_id)
 
 
 @router.get(
@@ -449,6 +510,24 @@ def list_programmes(
 )
 def create_programme(db: DbSession, company_id: CurrentCompany, data: ProgrammeCreate):
     return curriculum.create_programme(db, data, company_id=company_id)
+
+
+@router.get(
+    "/programmes/presets", response_model=PresetCatalog, dependencies=[can_configure]
+)
+def programme_presets(db: DbSession, company_id: CurrentCompany):
+    return setup_presets.programme_presets(db, company_id=company_id)
+
+
+@router.post(
+    "/programmes/populate",
+    response_model=PresetPopulateResult,
+    dependencies=[can_configure],
+)
+def populate_programmes(
+    db: DbSession, company_id: CurrentCompany, data: PresetPopulate
+):
+    return setup_presets.populate_programmes(db, data, company_id=company_id)
 
 
 @router.get(
