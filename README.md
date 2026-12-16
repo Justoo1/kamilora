@@ -110,7 +110,7 @@ Fill in any required values in both `.env` files.
 make dev
 ```
 
-This starts: FastAPI backend, Next.js frontend, PostgreSQL, Redis, RabbitMQ, Celery worker, and Celery beat — all with hot-reload.
+This starts: FastAPI backend, Next.js frontend, PostgreSQL, Redis, RabbitMQ, Celery worker, and Celery beat. The backend reloads on its own; for the frontend, keep `make dev-watch` running in a second terminal, which copies each saved file into the container so the page reloads.
 
 ### 4. Apply database migrations
 
@@ -145,6 +145,7 @@ Run `make` or `make help` to print all available commands.
 ```bash
 make dev            # Start all services (detached)
 make dev-build      # Rebuild Docker images then start
+make dev-watch      # Copy frontend edits into the container (keep running)
 make dev-down       # Stop and remove containers
 make dev-restart    # Restart everything (down + up)
 make dev-logs       # Tail logs for all services

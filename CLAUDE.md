@@ -19,12 +19,15 @@ All developer tasks go through `make`. Services run in Docker Compose — always
 ```bash
 make dev              # Start all services (frontend :3100, backend :8100, postgres :5532, redis, rabbitmq, celery; host ports set in infra/docker-compose.dev.yml)
 make dev-build        # Rebuild images first
+make dev-watch        # Keep running beside `make dev`: copies frontend edits into the container
 make dev-down         # Stop all
 make dev-restart      # Down + up
 make dev-logs         # Tail all logs
 make be-logs / fe-logs / worker-logs
 make be-shell / fe-shell / db-shell    # Bash into container
 ```
+
+The frontend source is not bind-mounted: on Docker Desktop for Windows the dev server never saw edits on a bind mount, so the page never reloaded. The dev image carries the source and `make dev-watch` (`docker compose watch`) copies each saved file in, rebuilding the image when `package.json` or the lockfile changes. Without it running, the container keeps serving the source it started with. `make lint-fix-frontend` therefore runs ESLint on the host; `make fe-fresh` rebuilds the image and empties Turbopack's cache.
 
 ### Lint, format, typecheck
 

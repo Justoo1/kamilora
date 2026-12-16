@@ -24,20 +24,21 @@ RUN --mount=type=cache,target=/root/.npm \
     && test -x node_modules/.bin/next
 
 # ---------------------------------------------------------------
-# Dev stage — source is mounted as a volume; this just pre-installs deps.
+# Dev stage: the source is copied in here and kept up to date by Compose
+# Watch (`make dev-watch`), which copies every saved file into the container.
+# It is not bind-mounted: on Docker Desktop for Windows a bind mount from the
+# host is slow (~13 ms per file read) and the dev server never hears about
+# edits made on it, polling or not, so the page never reloaded.
 # Binds to 0.0.0.0 so the dev server is reachable from outside the container.
-# File-watch polling is enabled via TURBOPACK_DEV_POLL_INTERVAL in compose.
 FROM base AS dev
 WORKDIR /app
+# Source first, then the clean install, so a host node_modules can never win
+# (the root .dockerignore leaves node_modules and .next out anyway).
+COPY frontend/ .
 COPY --from=deps /app/node_modules ./node_modules
 ENV NEXT_TELEMETRY_DISABLED=1
 EXPOSE 3000
-# If the node_modules anonymous volume is empty or stale (common after
-# `docker compose down -v` or a first-run on a new machine), the `next`
-# binary won't exist and `npm run dev` will fail with "next: not found".
-# This guard re-installs deps from the mounted package-lock.json before
-# starting the dev server, making the container self-healing.
-CMD ["sh", "-c", "[ ! -f node_modules/.bin/next ] && npm ci; exec npx next dev -H 0.0.0.0"]
+CMD ["npx", "next", "dev", "-H", "0.0.0.0"]
 
 # ---------------------------------------------------------------
 FROM base AS builder

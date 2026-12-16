@@ -58,10 +58,11 @@ services:
       target: dev          # dev stage: skips build, runs `next dev`
     ports:
       - "${KAMILORA_FRONTEND_PORT:-3100}:3000"
+    # No bind mount of ../frontend: the image carries the source and
+    # `make dev-watch` (docker compose watch) copies each saved file in, see
+    # the develop block below and infra/frontend.Dockerfile's dev stage.
     volumes:
-      - ../frontend:/app               # mount source → hot reload
-      - /app/node_modules              # keep container's node_modules isolated
-      - /app/.next                     # keep .next cache inside container
+      - /app/.next                     # Turbopack's cache survives a restart
     environment:
       NODE_ENV: development
       NEXT_TELEMETRY_DISABLED: "1"
@@ -69,11 +70,29 @@ services:
       BACKEND_URL: http://backend:8000
       # Lets the page frame the live editor (proxy.ts); empty = no editor.
       COLLABORA_URL: ${COLLABORA_URL:-}
-      # Turbopack polling — required for file-watch on Docker Desktop / Windows
-      # (inotify events don't cross the virtual FS boundary)
-      TURBOPACK_DEV_POLL_INTERVAL: "1000"
     depends_on:
       - backend
+    develop:
+      watch:
+        # Copy each saved file into the container, where the dev server sees
+        # it at once. initial_sync brings a container started from an older
+        # image up to date when the watch starts.
+        - action: sync
+          path: ../frontend
+          target: /app
+          initial_sync: true
+          ignore:
+            - node_modules/
+            - .next/
+            - .swc/
+            - tsconfig.tsbuildinfo
+            - package.json
+            - package-lock.json
+        # New dependencies: rebuild the image (npm ci) and restart.
+        - action: rebuild
+          path: ../frontend/package.json
+        - action: rebuild
+          path: ../frontend/package-lock.json
 
   # ---- Celery Worker --------------------------------------------
   celery-worker:

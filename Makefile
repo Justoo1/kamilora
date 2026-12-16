@@ -8,7 +8,7 @@ DC         = docker compose -f infra/docker-compose.dev.yml
 DC_STAGING = docker compose -f infra/docker-compose.staging.yml --env-file infra/.env.staging
 
 .PHONY: help \
-        dev dev-build dev-down dev-restart dev-logs dev-ps \
+        dev dev-build dev-watch dev-down dev-restart dev-logs dev-ps \
         be-logs fe-logs worker-logs \
         be-shell fe-shell db-shell \
         lint lint-fix format typecheck \
@@ -38,6 +38,7 @@ help:
 	@echo "  ── Dev environment ──────────────────────────────────────────"
 	@echo "  make dev            Start all services (hot-reload)"
 	@echo "  make dev-build      Rebuild images then start"
+	@echo "  make dev-watch      Copy frontend edits into the container (keep running)"
 	@echo "  make dev-down       Stop and remove containers"
 	@echo "  make dev-restart    Down then up in one step"
 	@echo "  make dev-logs       Tail logs for all services"
@@ -158,6 +159,13 @@ dev:
 dev-build:
 	$(DC) up -d --build
 
+# Keep this running in a terminal beside `make dev`: it copies each saved
+# frontend file into the frontend container so the page reloads (the source is
+# not bind-mounted; see infra/frontend.Dockerfile). A change to package.json or
+# package-lock.json rebuilds the image. Ctrl+C stops the watch, not the app.
+dev-watch:
+	$(DC) watch --no-up frontend
+
 dev-build-backend:
 	$(DC) up -d --build backend
 
@@ -204,14 +212,12 @@ db-shell:
 # Rebuild the frontend from scratch. Reach for this when an edit is in the
 # source but not on the screen — a renamed label, a reordered tab, a new field.
 #
-# The stop matters: Turbopack keeps writing into .next while it runs, so wiping
-# the directory underneath a live dev server leaves a half-built cache that
-# fails in ways that look nothing like the original problem (a corrupted
-# .next/dev/types/validator.ts, most often). Stop, wipe, start.
+# Turbopack's cache (.next) is the container's own volume, not a folder on the
+# host, so it is emptied by removing the container and renewing its volumes;
+# the rebuild puts the current source into the image.
 fe-fresh:
-	$(DC) stop frontend
-	rm -rf frontend/.next
-	$(DC) start frontend
+	$(DC) rm -sf frontend
+	$(DC) up -d --build --renew-anon-volumes frontend
 	@echo "Wiped. 'make fe-logs' until you see 'Ready in', then hard-reload the browser."
 
 dev-wipe-data:
@@ -237,12 +243,14 @@ lint:
 lint-fix-backend:
 	$(DC) exec backend ruff check . --fix
 
+# On the host: fixes made inside the container would not come back to the
+# source (Compose Watch copies one way, into the container).
 lint-fix-frontend:
-	$(DC) exec frontend npm run lint -- --fix
+	cd frontend && npm run lint -- --fix
 
 lint-fix:
 	$(DC) exec backend ruff check . --fix
-	$(DC) exec frontend npm run lint -- --fix
+	cd frontend && npm run lint -- --fix
 
 format:
 	$(DC) exec backend ruff format .
