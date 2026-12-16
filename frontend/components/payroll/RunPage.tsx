@@ -80,6 +80,7 @@ import {
   type RunReport,
 } from "@/lib/payroll";
 import { queryKeys } from "@/lib/query-keys";
+import { todayIsoInZone } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { useAppPermissions } from "@/lib/use-app-permissions";
 
@@ -607,7 +608,11 @@ function ReasonDialog({
 
 /** The date paid and the bank or cash journal the net pay left from. */
 function MarkPaidDialog({ run, onClose, onPaid }: { run: Run; onClose: () => void; onPaid: (run: Run) => void }) {
-  const [paidOn, setPaidOn] = useState(run.pay_date);
+  const { settings } = useSettings();
+  // Pay is often sent before the pay date, and the server refuses a date paid
+  // in the future: offer the pay date only once it has come.
+  const today = todayIsoInZone(settings.timezone ?? "UTC");
+  const [paidOn, setPaidOn] = useState(run.pay_date < today ? run.pay_date : today);
   const [journalId, setJournalId] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const { data: options } = useQuery({ queryKey: queryKeys.payroll.options(), queryFn: getOptions });
@@ -622,6 +627,7 @@ function MarkPaidDialog({ run, onClose, onPaid }: { run: Run; onClose: () => voi
     const next: FieldErrors = {};
     if (!paidOn) next.paid_on = "Date paid is required.";
     else if (paidOn < run.period) next.paid_on = "Date paid must be on or after the first day of the month paid.";
+    else if (paidOn > today) next.paid_on = "Date paid can't be in the future.";
     if (!journalId) next.journal_id = "Paid from is required.";
     setErrors(next);
     if (Object.keys(next).length === 0) mutation.mutate();
@@ -644,6 +650,8 @@ function MarkPaidDialog({ run, onClose, onPaid }: { run: Run; onClose: () => voi
           <ErpInput
             type="date"
             value={paidOn}
+            min={run.period}
+            max={today}
             onChange={(e) => {
               setPaidOn(e.target.value);
               setErrors((p) => clearField(p, "paid_on"));

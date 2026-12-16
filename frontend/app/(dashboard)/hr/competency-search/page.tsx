@@ -102,7 +102,7 @@ function CompetencySearchContent() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Find employees who are approved-competent on a skill — &ldquo;who is
-            qualified to {track === "perform" ? "perform" : "train"} this?&rdquo;
+            qualified to {track === "perform" ? "perform" : "train"}{" "}this?&rdquo;
           </p>
         </div>
 

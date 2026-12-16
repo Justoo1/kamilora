@@ -444,7 +444,7 @@ export function TimetableGridEditor({
         )}
         {saved.calendar_needs_publish && (
           <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-            Calendar needs publishing again: {term?.name ?? "this term"} was on the teachers&apos;
+            Calendar needs publishing again: {term?.name ?? "this term"}{" "}was on the teachers&apos;
             Calendars and these lessons changed. A school manager publishes it from the{" "}
             <Link href={`/school/timetable?term_id=${termId}`} className="underline">
               timetable page

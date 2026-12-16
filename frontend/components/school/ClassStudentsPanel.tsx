@@ -422,7 +422,7 @@ function ClassMoveDialog({
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">
           Moves the student to another class in {schoolClass.academic_year.name}. Their time in{" "}
-          {schoolClass.name} ends on the same day and stays in their history as &ldquo;Moved
+          {schoolClass.name}{" "}ends on the same day and stays in their history as &ldquo;Moved
           class&rdquo;.
         </p>
         <Field label="Move to" required>

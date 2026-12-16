@@ -29,6 +29,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from api.v1.accounting.models import Invoice
+from api.v1.company.models import Company
 from api.v1.partners.models import Partner
 from api.v1.school.models import SchGuardianLink, SchStudent
 from core.email_settings import (
@@ -185,6 +186,7 @@ def send_bills(db: Session, bill_ids: list[UUID], company_id: UUID) -> int:
     if not email_enabled(FEES_BILLS, company_id, db=db):
         return 0
     school = school_name(db, company_id)
+    company = db.get(Company, company_id)
     sent = 0
     for bill_id in bill_ids:
         bill = (
@@ -221,7 +223,7 @@ def send_bills(db: Session, bill_ids: list[UUID], company_id: UUID) -> int:
                         student=name,
                         number=number,
                         amount=fmt_money(inv.amount_total, inv.currency),
-                        due=fmt_day(inv.due_date),
+                        due=fmt_day(inv.due_date, company),
                         school=school,
                         guardians=names,
                     ),
@@ -608,6 +610,7 @@ def send_reminder_emails(
     )
     addresses = guardian_addresses(db, list(due))
     school = school_name(db, company_id)
+    company = db.get(Company, company_id)
     sent = 0
     for sid, items in due.items():
         to = addresses.get(sid)
@@ -624,7 +627,7 @@ def send_reminder_emails(
                     if b.term is not None
                     else "Extra bill"
                 ),
-                fmt_day(b.invoice.due_date),
+                fmt_day(b.invoice.due_date, company),
                 fmt_money(owed, cur),
             )
             for b, owed in items

@@ -266,7 +266,7 @@ function TakeRegister({
         title="Discard this register from the device?"
         message={
           <>
-            The marks saved on this device for {cls.name} on {formatDate(date)} haven&apos;t been sent
+            The marks saved on this device for {cls.name} on {formatDate(date)}{" "}haven&apos;t been sent
             and will be lost.{" "}
             {saved
               ? "The register stays as it was last downloaded."

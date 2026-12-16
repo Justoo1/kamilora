@@ -5,6 +5,8 @@
 .variance-bad { color: #b91c1c; }
 .subtotal-row td { font-weight: bold; background-color: #f1f5f9; border-top: 0.8pt solid #cbd5e1; }
 .line-note { color: #64748b; font-size: 7.5pt; }
+/* "GHS" and the figure stay on one line, even at six figures. */
+td.num { white-space: nowrap; }
 {% endblock %}
 
 {% block header_meta %}
@@ -59,12 +61,12 @@
 <table class="report-table">
   <thead>
     <tr>
-      <th style="width:9%">Code</th>
-      <th style="width:33%">Account</th>
-      <th class="num" style="width:15%">Budget</th>
-      <th class="num" style="width:15%">Actual</th>
-      <th class="num" style="width:16%">Variance</th>
-      <th class="num" style="width:12%">% used</th>
+      <th style="width:8%">Code</th>
+      <th style="width:30%">Account</th>
+      <th class="num" style="width:17%">Budget</th>
+      <th class="num" style="width:17%">Actual</th>
+      <th class="num" style="width:17%">Variance</th>
+      <th class="num" style="width:11%">% used</th>
     </tr>
   </thead>
   <tbody>

@@ -40,6 +40,20 @@ from .common import as_float, field_error, money, post_note, rate_text, yes_no
 
 RES_MODEL = PaySettings.__chatter_model__
 PAYMENT_JOURNAL_TYPES = (JournalType.bank, JournalType.cash)
+#: A run's entry (salaries owed) is a general entry; a bank or cash journal
+#: is for paying it, and a sales or purchase journal for invoices.
+PAYROLL_JOURNAL_TYPES = (JournalType.misc,)
+
+
+def journal_problem(journal: Journal | None) -> str | None:
+    """Why ``journal`` can't take the pay runs' entries, or None."""
+    if journal is None or journal.type in PAYROLL_JOURNAL_TYPES:
+        return None
+    return (
+        f"{journal.name} ({journal.code}) is a {journal.type.value} journal. "
+        "Pay runs are posted to a general journal, such as Salaries (SAL), "
+        "and paid from the bank or cash journal."
+    )
 
 
 def get_settings_row(db: Session, company_id: UUID) -> PaySettings:
@@ -98,7 +112,11 @@ def _accounts_by_id(db: Session, company_id: UUID, ids) -> dict[UUID, Account]:
 
 def missing_setup(row: PaySettings) -> list[str]:
     """Labels of the journal and accounts not set."""
-    missing = [] if row.journal_id else ["Payroll journal"]
+    missing = (
+        []
+        if row.journal_id and journal_problem(row.journal) is None
+        else ["Payroll journal (a general journal)"]
+    )
     missing += [label for f, label in ACCOUNT_FIELDS.items() if not getattr(row, f)]
     return missing
 
@@ -172,6 +190,9 @@ def update_settings(
         )
         if journal is None:
             raise field_error("journal_id", "Payroll journal not found.")
+        problem = journal_problem(journal)
+        if problem and journal.id != row.journal_id:
+            raise field_error("journal_id", problem)
 
     old_accounts = _accounts_by_id(
         db, company_id, (getattr(row, f) for f in ACCOUNT_FIELDS)
@@ -257,7 +278,7 @@ def options(db: Session, *, company_id: UUID) -> Options:
             AccountOption(id=a.id, code=a.code, name=a.name, type=a.type.value)
             for a in accounts
         ],
-        journals=[j(row) for row in journals],
+        journals=[j(row) for row in journals if row.type in PAYROLL_JOURNAL_TYPES],
         payment_journals=[
             j(row) for row in journals if row.type in PAYMENT_JOURNAL_TYPES
         ],
@@ -330,7 +351,7 @@ def setup_accounts(
             added.append(f"{code} {name}")
         setattr(row, field, account.id)
         filled.append(f"{ACCOUNT_FIELDS[field]}: {code} {account.name}")
-    if not row.journal_id:
+    if not row.journal_id or journal_problem(row.journal):
         name, code = SALARIES_JOURNAL
         journal = (
             db.query(Journal)

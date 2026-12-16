@@ -548,7 +548,8 @@ def _new_set(db: Session, cls: SchClass, term: SchTerm, *, actor_id) -> ExmRepor
         res_id=rs.id,
         company_id=cls.company_id,
         actor_id=actor_id,
-        body=f"Term reports started for {len(rs.reports)} students.",
+        body=f"Term reports started for {len(rs.reports)} student"
+        f"{'s' if len(rs.reports) != 1 else ''}.",
     )
     return rs
 

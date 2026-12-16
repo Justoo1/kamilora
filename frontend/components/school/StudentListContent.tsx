@@ -391,7 +391,7 @@ function StudentListInner() {
         title={`Delete ${selected.size} student${selected.size === 1 ? "" : "s"}?`}
         message={
           <>
-            This permanently removes {selected.size === 1 ? "the student" : "these students"} and
+            This permanently removes {selected.size === 1 ? "the student" : "these students"}{" "}and
             their guardian links. A student with class history can&apos;t be deleted; set their
             status to <strong>Withdrawn</strong> instead, which keeps their record.
           </>

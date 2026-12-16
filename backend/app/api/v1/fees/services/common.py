@@ -20,6 +20,7 @@ from api.v1.school.services.common import (  # noqa: F401
     post_note,
 )
 from api.v1.users.models import User
+from core.report_engine import _filter_format_date
 from core.validators import company_today
 
 from ..models import BillStatus, FeeBill, FeeSettings
@@ -59,8 +60,12 @@ def fmt_money(value: Decimal | float | int | None, currency: str = "") -> str:
     return f"{currency} {text}".strip()
 
 
-def fmt_day(value: date | None) -> str:
-    return f"{value.day} {value:%b %Y}" if value else "—"
+def fmt_day(value: date | None, company: Company | None = None) -> str:
+    """A day as the company writes dates on its screens (CB-04)."""
+    if value is None:
+        return "—"
+    fmt = (company.date_format if company else None) or "MM/DD/YYYY"
+    return _filter_format_date(value, fmt, company.timezone if company else None)
 
 
 def today(db: Session, company_id: UUID) -> date:

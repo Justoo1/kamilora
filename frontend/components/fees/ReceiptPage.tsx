@@ -235,7 +235,7 @@ function ReceiptInner() {
           title={`Void receipt ${receipt.number}`}
           intro={
             <>
-              The {formatMoney(receipt.amount, receipt.currency)} payment is cancelled in accounting and the
+              The {formatMoney(receipt.amount, receipt.currency)}{" "}payment is cancelled in accounting and the
               bills it paid are owed again. The receipt keeps its number and is marked void. This can&apos;t be
               undone: record a new payment if it was right after all.
             </>

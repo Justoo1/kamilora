@@ -485,7 +485,7 @@ function RegisterListInner() {
             <>
               The register of <strong>{rowToDelete.class_name}</strong> on{" "}
               {formatDate(rowToDelete.date)} ({rowToDelete.present} present, {rowToDelete.absent}{" "}
-              absent, {rowToDelete.late} late, {rowToDelete.excused} excused) is removed for good.
+              absent, {rowToDelete.late} late, {rowToDelete.excused}{" "}excused) is removed for good.
               The deletion is noted on the class&apos;s audit trail.
             </>
           ) : null

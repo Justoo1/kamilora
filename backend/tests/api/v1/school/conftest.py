@@ -29,6 +29,7 @@ def fixed_today(monkeypatch):
         offline,
         profile,
         students,
+        timetable,
         years,
     )
 
@@ -39,6 +40,7 @@ def fixed_today(monkeypatch):
         offline,
         profile,
         students,
+        timetable,
         years,
     ):
         monkeypatch.setattr(module, "company_today", lambda db, company_id: TODAY)

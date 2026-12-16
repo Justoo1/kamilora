@@ -134,7 +134,10 @@ function RecordPaymentInner() {
         bill_ids: [...chosenIds].filter((id) => openBills.some((b) => b.id === id)),
       }),
     onSuccess: (receipt) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.fees.all() });
+      // Stale, not refetched here: this form would otherwise re-check the
+      // amount against the new, lower balance and show an over-payment
+      // error until the receipt page opens. That page fetches afresh.
+      queryClient.invalidateQueries({ queryKey: queryKeys.fees.all(), refetchType: "none" });
       toast(`Receipt ${receipt.number} recorded`);
       router.push(`/fees/receipts/${receipt.id}`);
     },
@@ -184,8 +187,11 @@ function RecordPaymentInner() {
         actions={
           <div className="flex items-center gap-2">
             <GhostButton onClick={() => guard(() => router.back())}>Cancel</GhostButton>
-            <PrimaryButton type="submit" disabled={mutation.isPending || journals?.length === 0}>
-              {mutation.isPending ? "Recording…" : "Record payment"}
+            <PrimaryButton
+              type="submit"
+              disabled={mutation.isPending || mutation.isSuccess || journals?.length === 0}
+            >
+              {mutation.isPending || mutation.isSuccess ? "Recording…" : "Record payment"}
             </PrimaryButton>
           </div>
         }

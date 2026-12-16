@@ -622,7 +622,7 @@ export function ScheduleDetailFormModal({
               />
               {testSystemsError && <p className="text-xs text-destructive">{testSystemsError}</p>}
               <p className="text-xs text-muted-foreground">
-                Up to {maxTestSystems} — the reservation&apos;s own total.
+                Up to {maxTestSystems}{" "}— the reservation&apos;s own total.
               </p>
             </Field>
 
@@ -762,7 +762,7 @@ export function ScheduleDetailFormModal({
                   </button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Only dates within {checkinDate} – {checkoutDate} (the
+                  Only dates within {checkinDate} – {checkoutDate}{" "}(the
                   reservation&apos;s own window) can be scheduled.
                 </p>
                 {selectedDates.length > 0 && (
@@ -798,7 +798,7 @@ export function ScheduleDetailFormModal({
             />
             {competencyFilterActive && (
               <p className="text-xs text-muted-foreground">
-                Only staff certified for {taskType?.skill_name ?? "this skill"} with the
+                Only staff certified for {taskType?.skill_name ?? "this skill"}{" "}with the
                 reservation&apos;s species are offered. Tick &ldquo;No certification
                 required&rdquo; above to pick from everyone instead.
               </p>

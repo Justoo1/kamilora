@@ -29,7 +29,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from api.v1.calendar.models import (
@@ -41,7 +41,13 @@ from api.v1.calendar.models import (
 )
 from api.v1.hr.models import Employee
 from core.db import register_constraint_message, safe_commit, safe_flush
-from core.validators import company_zone, field_error, name_key, normalize_name
+from core.validators import (
+    company_today,
+    company_zone,
+    field_error,
+    name_key,
+    normalize_name,
+)
 
 from ..models import (
     SchClass,
@@ -932,6 +938,92 @@ def publish_timetable(
         events_removed=removed,
         skipped=skipped,
     )
+
+
+def follow_teacher_change(
+    db: Session,
+    cs: SchClassSubject,
+    old_teacher_id: UUID | None,
+    new_teacher: SchTeacher | None,
+    *,
+    company_id: UUID,
+    field: str,
+) -> list[str]:
+    """A class subject's teacher changed: its lessons that still had the old
+    teacher (they followed the subject's teacher) move to the new one, in
+    every term that hasn't ended. Ended terms keep who taught them.
+
+    A lesson that would put the new teacher in two classes at once refuses
+    the change, naming the other class. Moved lessons leave the calendar and
+    their terms need publishing again. Returns the lines for the class's
+    audit note; nothing is committed."""
+    today = company_today(db, company_id)
+    follows = (
+        SchTimetableSlot.teacher_id.is_(None)
+        if old_teacher_id is None
+        else SchTimetableSlot.teacher_id == old_teacher_id
+    )
+    slots = (
+        db.query(SchTimetableSlot)
+        .join(SchTerm, SchTerm.id == SchTimetableSlot.term_id)
+        .filter(
+            SchTimetableSlot.class_subject_id == cs.id,
+            SchTerm.end_date >= today,
+            follows,
+        )
+        .all()
+    )
+    if not slots:
+        return []
+    new_id = new_teacher.id if new_teacher is not None else None
+    if new_teacher is not None:
+        clash = (
+            db.query(SchTimetableSlot)
+            .filter(
+                SchTimetableSlot.company_id == company_id,
+                SchTimetableSlot.teacher_id == new_id,
+                SchTimetableSlot.class_id != cs.class_id,
+                or_(
+                    *(
+                        and_(
+                            SchTimetableSlot.term_id == s.term_id,
+                            SchTimetableSlot.weekday == s.weekday,
+                            SchTimetableSlot.period_id == s.period_id,
+                        )
+                        for s in slots
+                    )
+                ),
+            )
+            .order_by(SchTimetableSlot.weekday)
+            .first()
+        )
+        if clash is not None:
+            raise field_error(
+                field,
+                f"{new_teacher.name} already teaches {clash.school_class.name} on "
+                f"{_cell(clash.weekday, clash.period)} in {clash.term.name}, when "
+                f"this class has {cs.subject.name}. Change one of the two lessons "
+                "on the timetable first.",
+                409,
+            )
+
+    per_term: dict[UUID, tuple[SchTerm, int]] = {}
+    for s in slots:
+        s.teacher_id = new_id
+        term, n = per_term.get(s.term_id, (s.term, 0))
+        per_term[s.term_id] = (term, n + 1)
+    safe_flush(db)
+    drop_slot_events(db, company_id=company_id, slot_ids=[s.id for s in slots])
+    now = datetime.now(UTC)
+    who = new_teacher.name if new_teacher is not None else "no teacher"
+    lines = []
+    for term, n in sorted(per_term.values(), key=lambda tn: tn[0].start_date):
+        term.timetable_changed_at = now
+        lines.append(
+            f"Timetable for {term.name}: {_plural(n, cs.subject.name + ' lesson')} "
+            f"now with {who}"
+        )
+    return lines
 
 
 def class_subject_lessons(db: Session, class_subject_ids: list[UUID]) -> dict:

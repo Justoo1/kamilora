@@ -402,3 +402,55 @@ def test_runs_belong_to_their_company(client, pay_admin, staff, db):
     assert r.status_code == 404
     r = client.post(f"{P}/runs/{run['id']}/compute", headers=stranger["headers"])
     assert r.status_code == 404
+
+
+def test_payroll_journal_must_be_a_general_journal(client, db, pay_admin, staff):
+    """A pay run posts to a general journal; the bank or cash journal is for
+    paying it. A bank journal is neither offered, saved nor posted to, and
+    "Set up payroll accounts" replaces one stored before this rule."""
+    from api.v1.accounting.models import Journal
+    from api.v1.payroll.models import PaySettings
+
+    h = pay_admin["headers"]
+    s = setup_accounts(client, h)
+    options = client.get(f"{P}/options", headers=h).json()
+    assert {j["type"] for j in options["journals"]} == {"miscellaneous"}
+    bank = next(j for j in options["payment_journals"] if j["code"] == "BNK")
+
+    body = {
+        "ssnit_enabled": True,
+        "paye_enabled": True,
+        "ssnit_employee_rate": "5.50",
+        "ssnit_employer_rate": "13.00",
+        "ssnit_tier1_rate": "13.50",
+        "ssnit_tier2_rate": "5.00",
+        "ssnit_cap": None,
+        "journal_id": bank["id"],
+        **{
+            f"{k}_id": s[k]["id"]
+            for k in s
+            if k.endswith("_account") and isinstance(s[k], dict)
+        },
+    }
+    r = client.put(f"{P}/settings", headers=h, json=body)
+    assert r.status_code == 422, r.text
+    assert "is a bank journal" in r.text and "Salaries (SAL)" in r.text
+
+    # A bank journal saved before the rule: posting says what to change.
+    row = db.get(PaySettings, s["id"])
+    row.journal_id = db.query(Journal.id).filter(Journal.id == bank["id"]).scalar()
+    db.commit()
+    run = new_run(client, h)
+    run = run_action(client, h, run["id"], "compute")
+    assert any("is a bank journal" in p for p in run["post_problems"])
+    run_action(client, h, run["id"], "post", status=409)
+    # Saving the other settings keeps the stored journal rather than refusing.
+    r = client.put(f"{P}/settings", headers=h, json=body)
+    assert r.status_code == 200, r.text
+    assert "Payroll journal (a general journal)" in r.json()["missing"]
+
+    s = setup_accounts(client, h)
+    assert s["journal"]["name"] == "Salaries (SAL)"
+    assert s["missing"] == []
+    run = run_action(client, h, run["id"], "post")
+    assert run["state"] == "posted"

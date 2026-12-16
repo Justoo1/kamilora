@@ -396,7 +396,7 @@ function FormEditor({ initial, onSaved }: { initial?: WebForm; onSaved: () => vo
             <section>
               <h2 className="mb-1 text-sm font-semibold text-foreground">Who is told by email</h2>
               <p className="mb-3 text-[13px] text-muted-foreground">
-                Each address gets an email when a message arrives, up to {WEB_LIMITS.notifyEmails} addresses. Emails
+                Each address gets an email when a message arrives, up to {WEB_LIMITS.notifyEmails}{" "}addresses. Emails
                 only go out once an administrator has switched on &quot;Messages sent through the website&quot; in
                 Settings, Technical, Email Configuration. Every message is in Messages either way.
               </p>

@@ -160,7 +160,7 @@ function BulkStatusDialog({
         }}
       >
         <p className="text-sm text-muted-foreground">
-          {pluralApplications(ids.length)} selected. Any that can&apos;t move to the new status are left as they are and
+          {pluralApplications(ids.length)}{" "}selected. Any that can&apos;t move to the new status are left as they are and
           listed here.
         </p>
         <Field label="New status" required>

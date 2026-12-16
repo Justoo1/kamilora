@@ -41,7 +41,7 @@ from ..schemas import (
     Ref,
 )
 from .common import conflict, get_or_404, get_or_422, post_note
-from .timetable import class_subject_lessons, drop_class_events
+from .timetable import class_subject_lessons, drop_class_events, follow_teacher_change
 
 RES_MODEL = SchClass.__chatter_model__
 
@@ -437,7 +437,8 @@ def set_class_subjects(
         if subject_id not in seen:
             changes.append(f"Removed {current.subject.name}")
             cls.subjects.remove(current)
-    for row in rows:
+    lesson_changes: list[str] = []
+    for i, row in enumerate(rows):
         subject = subjects[row.subject_id]
         teacher = teachers.get(row.teacher_id) if row.teacher_id else None
         current = existing.get(row.subject_id)
@@ -457,6 +458,14 @@ def set_class_subjects(
             old = current.teacher.name if current.teacher else "no teacher"
             new = teacher.name if teacher else "no teacher"
             changes.append(f"{subject.name} teacher: {old} → {new}")
+            lesson_changes += follow_teacher_change(
+                db,
+                current,
+                current.teacher_id,
+                teacher,
+                company_id=company_id,
+                field=f"{i}.teacher_id",
+            )
             current.teacher_id = row.teacher_id
         if current.periods_per_week != row.periods_per_week:
             changes.append(
@@ -464,6 +473,7 @@ def set_class_subjects(
                 f"{row.periods_per_week or '—'}"
             )
             current.periods_per_week = row.periods_per_week
+    changes += lesson_changes
     db.flush()
     if changes:
         post_note(

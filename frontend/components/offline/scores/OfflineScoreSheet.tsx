@@ -610,7 +610,7 @@ function SheetEditor({
         message={
           <>
             Discard the {plural(queuedCount, "score change")} for {sheet.school_class.name} ·{" "}
-            {sheet.subject.name} saved on this device and not sent yet? They are deleted from this device and
+            {sheet.subject.name}{" "}saved on this device and not sent yet? They are deleted from this device and
             can&apos;t be brought back.
           </>
         }

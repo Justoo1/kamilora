@@ -125,13 +125,16 @@ function SettingsFields({ initial }: { initial: PayrollSettings }) {
     ],
     [options],
   );
-  const journalOptions = useMemo(
-    () => [
-      { value: "", label: "Not set" },
-      ...(options?.journals ?? []).map((j) => ({ value: j.id, label: `${j.name} (${j.code})` })),
-    ],
-    [options],
-  );
+  // Only general journals are offered; one saved before that rule (a bank
+  // journal, say) still shows, so the form says what is set.
+  const journalOptions = useMemo(() => {
+    const offered = (options?.journals ?? []).map((j) => ({ value: j.id, label: `${j.name} (${j.code})` }));
+    const current = saved.journal;
+    if (current && !offered.some((o) => o.value === current.id)) {
+      offered.push({ value: current.id, label: current.name });
+    }
+    return [{ value: "", label: "Not set" }, ...offered];
+  }, [options, saved.journal]);
 
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline);
 

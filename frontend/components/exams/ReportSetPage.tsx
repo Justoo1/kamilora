@@ -409,7 +409,7 @@ function ReportSetInner() {
         title={`Publish ${set.school_class.name}'s term reports?`}
         message={
           <>
-            The results of {inClass.length} student{inClass.length === 1 ? "" : "s"} are frozen as they stand,
+            The results of {inClass.length} student{inClass.length === 1 ? "" : "s"}{" "}are frozen as they stand,
             and the class&apos;s scores for {set.term.name} are locked until the reports are reopened.
             {set.emails_enabled && " Each student's report card is emailed to their guardians."}
           </>

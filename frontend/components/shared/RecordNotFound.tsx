@@ -22,7 +22,7 @@ export function RecordNotFound({
     <div className="flex flex-col items-center justify-center gap-3 px-4 py-24 text-center">
       <FileQuestion className="size-12 text-primary/20" aria-hidden="true" />
       <p className="text-sm font-semibold text-foreground">
-        This {what} doesn&apos;t exist or was deleted.
+        This {what}{" "}doesn&apos;t exist or was deleted.
       </p>
       <Link href={listHref} className="text-xs font-medium text-primary hover:underline">
         Back to {listLabel}

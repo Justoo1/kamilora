@@ -620,7 +620,7 @@ function SettingsFields({ initial, options }: { initial: AdmissionSettings; opti
           <div role="group" aria-label="Tell these addresses about each new application" className="flex flex-col gap-3">
             <p className="text-[13px] text-foreground">Tell these addresses about each new application</p>
             <p className="text-[13px] text-muted-foreground">
-              Up to {ADM_LIMITS.notifyEmails} addresses. These emails are sent only while &quot;New applications to the
+              Up to {ADM_LIMITS.notifyEmails}{" "}addresses. These emails are sent only while &quot;New applications to the
               office&quot; is switched on in Settings, Technical,{" "}
               <Link href="/settings/technical/email" className="text-primary hover:underline">
                 Email configuration

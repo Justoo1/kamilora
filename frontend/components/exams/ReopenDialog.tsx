@@ -46,7 +46,7 @@ export function ReopenDialog({
     <Modal open onClose={onClose} title="Reopen term reports" maxWidth="max-w-lg">
       <div className="space-y-4">
         <p className="text-sm text-muted-foreground">
-          {reportSet.school_class.name}&apos;s reports for {reportSet.term.name} go back to draft: the
+          {reportSet.school_class.name}&apos;s reports for {reportSet.term.name}{" "}go back to draft: the
           published figures are dropped, and the class&apos;s scores for the term can be changed again.
           Report cards already emailed to guardians are not recalled.
         </p>

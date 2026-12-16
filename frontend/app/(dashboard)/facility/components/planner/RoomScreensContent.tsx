@@ -125,7 +125,7 @@ export function RoomScreensContent() {
           </div>
         </div>
         <p className="px-4 py-3 text-xs text-muted-foreground">
-          A room screen is a tablet that shows a room&apos;s planned tasks for today. It has no {PRODUCT_NAME} login: it is enrolled
+          A room screen is a tablet that shows a room&apos;s planned tasks for today. It has no {PRODUCT_NAME}{" "}login: it is enrolled
           with a one-time code and can only show that room&apos;s tasks and record them. People record with their own
           phone (the QR code on the screen) or their room PIN, never their e-signature PIN.
         </p>

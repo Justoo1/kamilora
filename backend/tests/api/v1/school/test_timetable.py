@@ -899,3 +899,80 @@ def test_room_options_fold_spelling_and_follow_the_term(client, manager, viewer,
     assert rooms(q="%") == ["100% Hall_A"]
     assert rooms(q="1_0") == []
     assert rooms(term_id=tt["term2"], limit=1) == ["100% Hall_A"]
+
+
+def test_lessons_follow_a_new_subject_teacher_in_terms_not_ended(client, manager, tt):
+    """Today is in Term 2: Term 1 has ended and keeps who taught it; Terms 2
+    and 3 move the lessons that had the subject's teacher, not one given its
+    own teacher, and a clash refuses the change naming the other class."""
+    h = manager["headers"]
+    efua, kofi, ama = (tt["teachers"][k] for k in ("efua", "kofi", "ama"))
+    s = tt["subjects"]
+
+    def set_subjects(sci_teacher, mat_teacher, status=200):
+        r = client.put(
+            f"{S}/classes/{tt['p3a']}/subjects",
+            headers=h,
+            json=[
+                {"subject_id": s["ENG"], "teacher_id": efua, "periods_per_week": 5},
+                {
+                    "subject_id": s["MAT"],
+                    "teacher_id": mat_teacher,
+                    "periods_per_week": 4,
+                },
+                {"subject_id": s["SCI"], "teacher_id": sci_teacher},
+            ],
+        )
+        assert r.status_code == status, r.text
+        return r.json()
+
+    def grid(term):
+        view = client.get(
+            f"{S}/timetable",
+            headers=h,
+            params={"term_id": tt[term], "class_id": tt["p3a"]},
+        ).json()
+        return view, _cells(view)
+
+    for term in ("term1", "term2", "term3"):
+        put_grid(client, h, tt["p3a"], tt[term], [row(tt, "p3a", "SCI", MON, P1)])
+    put_grid(
+        client,
+        h,
+        tt["p3a"],
+        tt["term2"],
+        [
+            row(tt, "p3a", "SCI", MON, P1),
+            row(tt, "p3a", "MAT", TUE, P1),
+            row(tt, "p3a", "MAT", WED, P1, teacher_id=ama),
+        ],
+    )
+    r = client.post(f"{S}/terms/{tt['term2']}/timetable/publish", headers=h)
+    assert r.status_code == 200, r.text
+    # Efua already teaches Primary 3B in Term 3 when 3A has Science.
+    put_grid(client, h, tt["p3b"], tt["term3"], [row(tt, "p3b", "ENG", MON, P1)])
+
+    err = set_subjects(efua, kofi, 409)
+    assert err["details"]["fields"] == {
+        "2.teacher_id": "Efua Owusu already teaches Primary 3B on Monday Period 1 in "
+        "Term 3, when this class has Science. Change one of the two lessons on the "
+        "timetable first."
+    }
+    assert grid("term2")[1][("Monday", P1)][1] is None  # nothing was moved
+
+    put_grid(client, h, tt["p3b"], tt["term3"], [row(tt, "p3b", "ENG", MON, P2)])
+    set_subjects(efua, None)
+
+    assert grid("term1")[1][("Monday", P1)] == ("Science", None, "Room 12")
+    view, cells = grid("term2")
+    assert cells[("Monday", P1)][1] == "Efua Owusu"
+    assert cells[("Tuesday", P1)][1] is None  # followed Maths to no teacher
+    assert cells[("Wednesday", P1)][1] == "Ama Boateng"  # had its own teacher
+    assert view["calendar_needs_publish"] is True
+    assert grid("term3")[1][("Monday", P1)][1] == "Efua Owusu"
+
+    notes = thread(client, h, "sch_classes", tt["p3a"])
+    assert "Timetable for Term 2: 1 Science lesson now with Efua Owusu" in notes
+    assert "Timetable for Term 3: 1 Science lesson now with Efua Owusu" in notes
+    assert "Timetable for Term 2: 1 Maths lesson now with no teacher" in notes
+    assert "Term 1:" not in notes

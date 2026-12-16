@@ -435,7 +435,7 @@ function TimetableInner() {
         message={
           <div className="space-y-2">
             <p>
-              Every lesson of {term?.name ?? "this term"} goes on its teacher&apos;s Calendar as a
+              Every lesson of {term?.name ?? "this term"}{" "}goes on its teacher&apos;s Calendar as a
               weekly event from {term ? formatDate(term.start_date) : "the term's start"} to{" "}
               {term ? formatDate(term.end_date) : "its end"}.
             </p>

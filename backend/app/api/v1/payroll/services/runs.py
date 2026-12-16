@@ -97,7 +97,13 @@ from .common import (
     today,
     user_ref,
 )
-from .settings import PAYMENT_JOURNAL_TYPES, get_settings_row, rates_of, rates_snapshot
+from .settings import (
+    PAYMENT_JOURNAL_TYPES,
+    get_settings_row,
+    journal_problem,
+    rates_of,
+    rates_snapshot,
+)
 from .tax_bands import bands_of, set_for
 
 RES_MODEL = PayRun.__chatter_model__
@@ -465,6 +471,8 @@ def post_problems(db: Session, run: PayRun) -> list[str]:
     settings = get_settings_row(db, run.company_id)
     if not settings.journal_id:
         problems.append("Choose the payroll journal in Payroll → Settings.")
+    elif problem := journal_problem(settings.journal):
+        problems.append(f"{problem} Change it in Payroll → Settings.")
     missing = [
         ACCOUNT_FIELDS[field].lower()
         for field, _, _ in journal_lines(run, settings)
