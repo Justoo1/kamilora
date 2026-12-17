@@ -228,12 +228,13 @@ export const ALL_APPS: AppModule[] = [
     description: "Students, classes, subjects & academic years",
     icon: GraduationCap,
     href: "/school",
-    tags: ["school", "students", "classes", "subjects", "teachers", "education", "guardians", "admissions", "applications"],
+    tags: ["school", "students", "classes", "subjects", "teachers", "education", "guardians", "admissions", "applications", "portal", "parents", "announcements"],
     category: "education",
     roles: ["admin", "manager"],
-    // Admissions is a section of this app's sidebar: someone who only
-    // handles applications still gets the card.
-    subAppIds: ["admissions"],
+    // Admissions and the family portal are sections of this app's sidebar:
+    // someone who only handles applications or announcements still gets the
+    // card.
+    subAppIds: ["admissions", "portal"],
   },
   {
     // Kamilora Phase 3: daily class registers. Launcher id, route and

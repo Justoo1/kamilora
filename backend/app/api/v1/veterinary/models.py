@@ -281,6 +281,10 @@ class VetCase(Chattered, BaseModel):
         "progress_notes": "Progress Notes",
         "completion_notes": "Completion Notes",
     }
+    __chatter_labels__ = {
+        "state": {"in_progress": "In Progress"},
+        "outcome": {"ongoing": "Ongoing / chronic"},
+    }
 
     # `VET00001` — the addon's own sequence shape, kept so imported records
     # keep their numbers.
@@ -607,6 +611,7 @@ class VetObservation(Chattered, BaseModel):
     __tablename__ = "vet_observations"
     __chatter_model__ = "veterinary_observation"
     __chatter_track__ = {"status": "Status", "severity": "Severity"}
+    __chatter_labels__ = {"status": {"open": "Awaiting triage"}}
 
     observed_at = Column(DateTime(timezone=True), nullable=False)
     reported_by_id = Column(

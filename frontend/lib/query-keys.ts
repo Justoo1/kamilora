@@ -1103,4 +1103,30 @@ export const queryKeys = {
       detail: (id: string) => ["admissions", "applications", "detail", id] as const,
     },
   },
+  portal: {
+    all: () => ["portal"] as const,
+    accounts: {
+      all:  () => ["portal", "accounts"] as const,
+      list: (p: object) => ["portal", "accounts", "list", p] as const,
+    },
+    studentAccess:  (id: string) => ["portal", "accounts", "student", id] as const,
+    guardianAccess: (id: string) => ["portal", "accounts", "guardian", id] as const,
+    announcements: {
+      all:    () => ["portal", "announcements"] as const,
+      list:   (p: object) => ["portal", "announcements", "list", p] as const,
+      detail: (id: string) => ["portal", "announcements", "detail", id] as const,
+    },
+    family: {
+      all:        () => ["portal", "family"] as const,
+      me:         () => ["portal", "family", "me"] as const,
+      overview:   (id: string) => ["portal", "family", "overview", id] as const,
+      attendance: (id: string) => ["portal", "family", "attendance", id] as const,
+      reports:    (id: string) => ["portal", "family", "reports", id] as const,
+      fees:       (id: string) => ["portal", "family", "fees", id] as const,
+      timetable:  (id: string) => ["portal", "family", "timetable", id] as const,
+      termDates:  () => ["portal", "family", "term-dates"] as const,
+      announcements: (p: object) => ["portal", "family", "announcements", p] as const,
+      announcement:  (id: string) => ["portal", "family", "announcement", id] as const,
+    },
+  },
 };

@@ -84,6 +84,9 @@ export type SessionUser = {
   remote_apps?: string[] | null;
   /** This session is outside its IP list: only `remote_apps` answer. */
   off_network?: boolean;
+  /** A family's sign-in to the school portal (backend api/v1/portal): it
+   *  opens /portal only. Null/absent for staff. */
+  portal_kind?: "guardian" | "student" | null;
 };
 
 /** The countdown before a session limit signs the user out. */
@@ -143,6 +146,9 @@ type AuthContextValue = {
   ) => Promise<OtpConfirmResult>;
   resendOtp: (challengeId: string) => Promise<OtpResendResult>;
   loginWithSSO: () => void;
+  /** Start a session from a token the server already issued (a family
+   *  accepting their portal invitation). False when /users/me fails. */
+  startSession: (data: { access_token: string }) => Promise<boolean>;
   logout: () => Promise<void>;
   /** Re-fetch /users/me and merge into state — call after profile/avatar edits
    * so the topbar reflects changes without a full page reload. */
@@ -1029,6 +1035,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         confirmOtp,
         resendOtp,
         loginWithSSO,
+        startSession: completeLogin,
         logout: handleLogout,
         refreshUser,
         offlineSignInNeeded,

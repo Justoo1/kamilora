@@ -4,7 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useTheme } from "next-themes";
-import { Settings, Sun, Moon, LogOut, UserCircle2 } from "lucide-react";
+import { Settings, Sun, Moon, LogOut, UserCircle2, Users } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/auth-context";
 import { useAppPermissions } from "@/lib/use-app-permissions";
@@ -17,6 +18,8 @@ import { NotificationsBell } from "@/components/app-launcher/NotificationsBell";
 import { ReportIssueButton } from "@/components/app-launcher/ReportIssueButton";
 import { OfflineStatusChip } from "@/components/offline/OfflineStatusChip";
 import { PRODUCT_NAME } from "@/lib/product";
+import { fetchPortalMe } from "@/lib/portal";
+import { queryKeys } from "@/lib/query-keys";
 
 // ── Brand grid icon (3×3 squares in primary color) ───────────────────────────
 function GridIcon({ className }: { className?: string }) {
@@ -97,6 +100,18 @@ function AvatarDropdown({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const { state } = useAuth();
+  // A staff member who is also a guardian at the school sees their children
+  // through the family portal, with the same sign-in. Asked once the menu is
+  // opened; off the office network the portal is not among the open apps.
+  const staffUser = state.status === "authenticated" && !state.user.portal_kind ? state.user : null;
+  const { data: portalMe } = useQuery({
+    queryKey: queryKeys.portal.family.me(),
+    queryFn: fetchPortalMe,
+    enabled: open && Boolean(staffUser) && !staffUser?.off_network,
+    staleTime: 5 * 60_000,
+  });
+  const hasChildren = (portalMe?.children.length ?? 0) > 0;
 
   // Close on outside click
   useEffect(() => {
@@ -158,6 +173,19 @@ function AvatarDropdown({
             <UserCircle2 className="size-4 text-muted-foreground shrink-0" />
             My Profile
           </button>
+
+          {hasChildren && (
+            <button
+              onClick={() => {
+                setOpen(false);
+                router.push("/portal");
+              }}
+              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-foreground hover:bg-muted/60 transition-colors"
+            >
+              <Users className="size-4 text-muted-foreground shrink-0" />
+              My children
+            </button>
+          )}
         </div>
       )}
     </div>

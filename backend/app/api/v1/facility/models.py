@@ -386,6 +386,10 @@ class FacilityReservation(Chattered, BaseModel):
         "lead_technician": "Lead Technician",
         "invoice_id": "Invoice",
     }
+    __chatter_labels__ = {
+        "state": {"confirm": "Confirmed", "cancel": "Cancelled"},
+        "study_type": {"in_life": "In-Life", "histo": "Histo"},
+    }
 
     company_id = Column(
         UUID(as_uuid=True),

@@ -523,6 +523,17 @@ class Study(Chattered, BaseModel):
         "is_glp": "GLP",
         "is_active": "Active",
     }
+    __chatter_labels__ = {
+        "state": {
+            "blue_sky": "Blue Sky",
+            "protocol_issued": "Protocol Issued",
+            "report_typing": "Report Typing",
+            "unaudited_draft_report_delivered": "Unaudited Draft Delivered",
+            "draft_report_delivered": "Draft Report Delivered",
+            "final_report_delivered": "Final Report Delivered",
+            "completed": "Archived",
+        }
+    }
 
     study_number = Column(String(32), nullable=True)
     title = Column(String(500), nullable=False)

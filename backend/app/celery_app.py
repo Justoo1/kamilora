@@ -25,6 +25,7 @@ celery = Celery(
         "app.tasks.exams",
         "app.tasks.fees",
         "app.tasks.payroll",
+        "app.tasks.portal",
         "app.tasks.website",
         "api.v1.accounting.tasks",
         "api.v1.sop_tracker.tasks",

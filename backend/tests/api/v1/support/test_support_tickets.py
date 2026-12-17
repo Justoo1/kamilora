@@ -135,7 +135,7 @@ def test_update_own_ticket_status(client, ticket_author):
     ).json()
     tracking = [m for m in messages if m["message_type"] == "tracking"]
     assert any(
-        tv["field_name"] == "status" and tv["new_value"] == "resolved"
+        tv["field_name"] == "status" and tv["new_value"] == "Resolved"
         for m in tracking
         for tv in m["tracking_values"]
     )

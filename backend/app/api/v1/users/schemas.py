@@ -90,8 +90,16 @@ class UserResponse(BaseModel):
     # into the response model, and an excluded field would be lost on the way,
     # so `enabled_apps` would silently fall back to the deployment ceiling.
     company_installed_apps: list[str] | None = None
+    # A family's portal sign-in (api/v1/portal): "guardian" or "student".
+    # None for staff. The browser sends a portal account to /portal.
+    portal_kind: str | None = None
 
     model_config = {"from_attributes": True}
+
+    @field_validator("portal_kind", mode="before")
+    @classmethod
+    def _kind_value(cls, v):
+        return getattr(v, "value", v)
 
     @computed_field
     @property

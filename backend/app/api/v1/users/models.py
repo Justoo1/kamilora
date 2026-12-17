@@ -1,8 +1,18 @@
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, false
+import enum
+
+from sqlalchemy import Boolean, Column, DateTime, Enum, Integer, String, false
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import relationship
 
 from core.model import BaseModel
+
+
+class PortalKind(str, enum.Enum):
+    """Who a family sign-in belongs to (Phase 9, ``api/v1/portal``). A staff
+    account has none."""
+
+    guardian = "guardian"
+    student = "student"
 
 
 class User(BaseModel):
@@ -40,6 +50,17 @@ class User(BaseModel):
     # auth/remote_access.py::REMOTE_APPS). Only meaningful with an IP list;
     # with one, sign-in from elsewhere is allowed but reaches only these.
     remote_apps = Column(ARRAY(String(64)), nullable=True)
+
+    # A family's sign-in to the school portal (api/v1/portal): NULL for staff.
+    # A portal account holds no security groups and reaches only the portal
+    # (auth/remote_access.py::network_guard refuses everything else). A
+    # guardian's is linked through their contact's `partners.user_id`, a
+    # student's through `sch_students.user_id`.
+    portal_kind = Column(
+        Enum(PortalKind, name="user_portal_kind", native_enum=True), nullable=True
+    )
+    # Staff switched this portal account off (it was active or invited).
+    portal_disabled_at = Column(DateTime(timezone=True), nullable=True)
 
     # relationship to UserProfile
     profile = relationship(

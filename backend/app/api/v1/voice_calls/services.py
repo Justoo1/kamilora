@@ -583,7 +583,12 @@ def people(
     query = (
         select(User.id, User.email, UserProfile.full_name, UserProfile.picture)
         .outerjoin(UserProfile, UserProfile.user_id == User.id)
-        .where(User.company_id == company_id, User.active.is_(True), User.id != user_id)
+        .where(
+            User.company_id == company_id,
+            User.active.is_(True),
+            User.id != user_id,
+            User.portal_kind.is_(None),
+        )
     )
     if ids:
         query = query.where(User.id.in_(ids))

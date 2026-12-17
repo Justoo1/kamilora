@@ -26,6 +26,12 @@ FRONTEND_ROUTE_MODULES = {
     "supply": "supply_ordering",
     "documents": "document_management",
 }
+# A module whose pages sit under another app's route: (first, second) segment
+# → module, the rest of the path read as that module's (``/school/portal/
+# announcements/<id>`` is a Portal announcement, not a School page).
+NESTED_ROUTE_MODULES = {
+    ("school", "portal"): "portal",
+}
 # Path segments that are actions, not record types.
 _ACTION_SEGMENTS = {"new", "edit", "create", "view"}
 _UUID = re.compile(
@@ -90,8 +96,18 @@ def resolve_page(ctx: ToolContext, path: str | None) -> PageContext | None:
     segments = _segments(path[:MAX_PATH_CHARS])
     if not segments:
         return None
+    shown = "/" + "/".join(segments)
     first = segments[0].lower()
-    module = FRONTEND_ROUTE_MODULES.get(first, first.replace("-", "_"))
+    nested = (
+        NESTED_ROUTE_MODULES.get((first, segments[1].lower()))
+        if len(segments) > 1
+        else None
+    )
+    if nested is not None:
+        module = nested
+        segments = segments[1:]
+    else:
+        module = FRONTEND_ROUTE_MODULES.get(first, first.replace("-", "_"))
     area = known_area(module)
     if area is None or area.module != module:
         return None
@@ -104,7 +120,7 @@ def resolve_page(ctx: ToolContext, path: str | None) -> PageContext | None:
         else None
     )
     return PageContext(
-        path="/" + "/".join(segments),
+        path=shown,
         module=module,
         label=area.label,
         accessible=accessible,

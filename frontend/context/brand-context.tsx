@@ -12,6 +12,7 @@ import { useAuth } from "./auth-context";
 import { apiClient } from "@/lib/api-client";
 import { hexToOklch, type BrandColors } from "@/lib/color-utils";
 import { getBrandPreset } from "@/lib/brand-presets";
+import { PRODUCT_NAME } from "@/lib/product";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -163,10 +164,7 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
         if (company.logo) {
           setLogoUrl(company.logo.startsWith("http") ? company.logo : `${API_BASE_URL}${company.logo}`);
         }
-        if (company.company_name) {
-          setCompanyName(company.company_name);
-          document.title = company.company_name;
-        }
+        if (company.company_name) setCompanyName(company.company_name);
         if (company.favicon) {
           applyFavicon(company.favicon.startsWith("http") ? company.favicon : `${API_BASE_URL}${company.favicon}`);
         }
@@ -175,6 +173,27 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
         // Non-fatal — keep preset/cached colors
       });
   }, [authState.status]);
+
+  // The tab shows the company's name. Next.js puts the root layout's default
+  // title (the product name) back on some client-side navigations, so watch
+  // for that default and replace it; any other title (a print's file name, a
+  // page's own) is left alone.
+  const titleSet = useRef<string | null>(null);
+  useEffect(() => {
+    if (!companyName) return;
+    const apply = () => {
+      const now = document.title;
+      if (now === companyName) return;
+      if (now === PRODUCT_NAME || now === "" || now === titleSet.current) {
+        document.title = companyName;
+        titleSet.current = companyName;
+      }
+    };
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(document.head, { subtree: true, childList: true, characterData: true });
+    return () => observer.disconnect();
+  }, [companyName]);
 
   // ── Public API ────────────────────────────────────────────────────────────
 

@@ -112,7 +112,9 @@ def _validate_attendees(db: Session, *, user_ids, company_id: UUID) -> None:
     valid = {
         uid
         for (uid,) in db.query(User.id).filter(
-            User.id.in_(user_ids), User.company_id == company_id
+            User.id.in_(user_ids),
+            User.company_id == company_id,
+            User.portal_kind.is_(None),
         )
     }
     missing = set(user_ids) - valid

@@ -19,6 +19,7 @@ transaction.
 """
 
 import enum
+import functools
 import uuid
 
 from sqlalchemy import event, inspect
@@ -130,14 +131,49 @@ def resolve_legacy_fk_values(session: Session, model, tracking_values) -> dict:
     return labels
 
 
-def _format(value) -> str | None:
+def _format(value, labels: dict[str, str] | None = None) -> str | None:
     if value is None:
         return None
     if isinstance(value, enum.Enum):
-        return str(value.value)
+        code = str(value.value)
+        return (labels or {}).get(code, code)
     if isinstance(value, bool):
         return "Yes" if value else "No"
-    return str(value)
+    text = str(value)
+    return (labels or {}).get(text, text) if labels else text
+
+
+def _humanize(code: str) -> str:
+    """``on_leave`` → ``On leave``: the fallback for a code with no label."""
+    return code.replace("_", " ").strip().capitalize() or code
+
+
+@functools.cache
+def value_labels(model, field: str) -> dict[str, str] | None:
+    """Code → label for a tracked column that stores a code, or ``None``.
+
+    A model names its labels in ``__chatter_labels__`` (field → {code: label},
+    the words its screens show, CB-17). An enum column with no label for a
+    code falls back to the code in words, so the history never shows
+    ``in_progress``. Used when a change is recorded and again when an older
+    entry, stored as the code, is shown."""
+    custom = (getattr(model, "__chatter_labels__", None) or {}).get(field) or {}
+    named = {
+        str(k.value if isinstance(k, enum.Enum) else k): v for k, v in custom.items()
+    }
+    try:
+        column_type = inspect(model).columns[field].type
+    except Exception:
+        return named or None
+    enum_class = getattr(column_type, "enum_class", None)
+    codes = (
+        [str(m.value) for m in enum_class]
+        if enum_class is not None
+        else list(getattr(column_type, "enums", None) or [])
+    )
+    if not codes:
+        return named or None
+    return {code: named.get(code) or _humanize(code) for code in codes} | named
 
 
 def _capture(obj, session: Session | None = None) -> dict | None:
@@ -160,7 +196,8 @@ def _capture(obj, session: Session | None = None) -> dict | None:
             continue
         ref = new if new is not None else old
         field_type = type(ref).__name__ if ref is not None else None
-        old_value, new_value = _format(old), _format(new)
+        labels = value_labels(type(obj), field)
+        old_value, new_value = _format(old, labels), _format(new, labels)
         target = _fk_target(obj, field)
         if session is not None and target is not None:
             try:

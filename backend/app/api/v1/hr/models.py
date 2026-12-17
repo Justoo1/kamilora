@@ -283,6 +283,10 @@ class Employee(Chattered, BaseModel):
         "job_function": "Job Function",
         "job_function_manager_id": "Job Function Manager",
     }
+    __chatter_labels__ = {
+        "status": {"on_leave": "On Leave"},
+        "employment_type": {"full_time": "Full Time", "part_time": "Part Time"},
+    }
 
     first_name = Column(String(128), nullable=False)
     last_name = Column(String(128), nullable=False)

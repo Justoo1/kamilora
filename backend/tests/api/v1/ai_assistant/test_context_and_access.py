@@ -133,6 +133,15 @@ class TestPageContext:
         assert resolve_page(ctx, "/tests").module == "test_management"
         assert resolve_page(ctx, "/study-radar").module == "study_radar"
 
+    def test_a_module_nested_under_another_apps_route_is_that_module(
+        self, seeded_company
+    ):
+        ctx = _ctx(seeded_company.id, {}, is_admin=True)
+        page = resolve_page(ctx, f"/school/portal/announcements/{RECORD}")
+        assert (page.module, page.record_id) == ("portal", RECORD)
+        assert page.path == f"/school/portal/announcements/{RECORD}"
+        assert resolve_page(ctx, "/school/students").module == "school"
+
     def test_a_page_outside_the_users_reach_says_no_access(self, seeded_company):
         ctx = _ctx(seeded_company.id, {"qadm": "read"})
         page = resolve_page(ctx, f"/hr/employees/{RECORD}")

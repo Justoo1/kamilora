@@ -1364,6 +1364,38 @@
         }
       ]
     },
+    "portal": {
+      "access": "read",
+      "data_class": "personal",
+      "operations": [
+        {
+          "op": "list accounts",
+          "route": "GET /portal/accounts",
+          "permission": "portal:read",
+          "search": "q",
+          "filters": [
+            "kind",
+            "state",
+            "sort"
+          ]
+        },
+        {
+          "op": "list announcements",
+          "route": "GET /portal/announcements",
+          "permission": "portal:read",
+          "search": "q",
+          "filters": [
+            "status",
+            "sort"
+          ]
+        },
+        {
+          "op": "get announcements",
+          "route": "GET /portal/announcements/{announcement_id}",
+          "permission": "portal:read"
+        }
+      ]
+    },
     "products": {
       "access": "read",
       "data_class": "general",

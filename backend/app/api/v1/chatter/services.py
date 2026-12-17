@@ -39,7 +39,7 @@ from .schemas import (
     MessageResponse,
     TrackingValueResponse,
 )
-from .tracking import resolve_legacy_fk_values
+from .tracking import resolve_legacy_fk_values, value_labels
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -96,7 +96,9 @@ def _valid_company_user_ids(db: Session, ids, company_id: UUID) -> set[UUID]:
     return {
         uid
         for (uid,) in db.query(User.id).filter(
-            User.id.in_(wanted), User.company_id == company_id
+            User.id.in_(wanted),
+            User.company_id == company_id,
+            User.portal_kind.is_(None),
         )
     }
 
@@ -117,6 +119,18 @@ def _message_response(
     thread_label: str | None = None,
 ) -> MessageResponse:
     labels = fk_labels or {}
+    meta = get_chatter_meta(message.res_model)
+
+    def shown(tv, value: str | None) -> str | None:
+        if value is None:
+            return None
+        # An entry stored as a code (before labels were recorded) reads as
+        # its label; the stored row itself is left exactly as written.
+        codes = value_labels(meta.model, tv.field_name) if meta else None
+        if codes and value in codes:
+            return codes[value]
+        return labels.get(value, value)
+
     return MessageResponse(
         id=message.id,
         res_model=message.res_model,
@@ -132,8 +146,8 @@ def _message_response(
             TrackingValueResponse(
                 field_name=tv.field_name,
                 field_label=tv.field_label,
-                old_value=labels.get(tv.old_value or "", tv.old_value),
-                new_value=labels.get(tv.new_value or "", tv.new_value),
+                old_value=shown(tv, tv.old_value),
+                new_value=shown(tv, tv.new_value),
                 field_type=tv.field_type,
             )
             for tv in sorted(message.tracking_values, key=lambda t: t.field_name)

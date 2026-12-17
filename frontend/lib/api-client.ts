@@ -56,7 +56,19 @@ function signalSessionEnded(
  *  network (lib/remote-access.ts); AuthProvider re-reads `/users/me` so the
  *  page shows the office-only notice. */
 function noteOfficeOnly(code: string | null) {
-  if (code !== "office_network_only" || typeof window === "undefined") return;
+  if (typeof window === "undefined") return;
+  // A family's portal account the school switched off: signed out at once
+  // (backend auth/remote_access.py, code account_inactive on any request).
+  if (code === "account_inactive") {
+    signalSessionEnded("inactive");
+    return;
+  }
+  // A portal account reached a staff page: back to the portal.
+  if (code === "portal_only") {
+    if (!window.location.pathname.startsWith("/portal")) window.location.assign("/portal");
+    return;
+  }
+  if (code !== "office_network_only") return;
   window.dispatchEvent(new CustomEvent("auth:office-network-only"));
 }
 

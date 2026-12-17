@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { StudentAttendancePanel } from "@/components/attendance/StudentAttendancePanel";
 import { StudentResultsPanel } from "@/components/exams/StudentResultsPanel";
+import { StudentPortalPanel } from "@/components/portal/StudentPortalPanel";
 import { StudentFeesPanel } from "@/components/fees/StudentFeesPanel";
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { Chatter } from "@/components/shared/Chatter/Chatter";
@@ -204,7 +205,7 @@ function StudentFormLoader() {
 
 // ── Fields ────────────────────────────────────────────────────────────────────
 
-type PanelTab = "guardians" | "classes" | "attendance" | "exams" | "fees";
+type PanelTab = "guardians" | "classes" | "attendance" | "exams" | "fees" | "portal";
 
 function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: () => void }) {
   const router = useRouter();
@@ -217,6 +218,8 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
   const examsPerms = useAppPermissions("exams");
   // And the Fees app its tab, where the app is enabled.
   const feesPerms = useAppPermissions("fees");
+  // And the Portal its access tab (who in the family can sign in).
+  const portalPerms = useAppPermissions("portal");
   const { state: authState } = useAuth();
   const showFees =
     feesPerms.canRead &&
@@ -617,6 +620,7 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
                   : []),
                 ...(examsPerms.canRead ? [{ key: "exams" as const, label: "Exams" }] : []),
                 ...(showFees ? [{ key: "fees" as const, label: "Fees" }] : []),
+                ...(portalPerms.canRead ? [{ key: "portal" as const, label: "Portal" }] : []),
               ]}
               value={tab}
               onChange={setTab}
@@ -633,6 +637,8 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
                 <StudentResultsPanel studentId={initial!.id} />
               ) : tab === "fees" ? (
                 <StudentFeesPanel studentId={initial!.id} />
+              ) : tab === "portal" ? (
+                <StudentPortalPanel studentId={initial!.id} />
               ) : (
                 <StudentAttendancePanel studentId={initial!.id} />
               )}

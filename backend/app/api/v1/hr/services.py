@@ -993,6 +993,7 @@ def get_linkable_users(db: Session, *, company_id: UUID) -> list[User]:
         db.query(User)
         .options(joinedload(User.profile))
         .filter(or_(User.company_id == company_id, User.company_id.is_(None)))
+        .filter(User.portal_kind.is_(None))
         .filter(
             ~User.id.in_(select(Employee.user_id).where(Employee.user_id.is_not(None)))
         )
@@ -1055,6 +1056,7 @@ def link_user(
         .filter(
             User.id == user_id,
             or_(User.company_id == company_id, User.company_id.is_(None)),
+            User.portal_kind.is_(None),
         )
         .first()
     )

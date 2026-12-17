@@ -33,13 +33,19 @@ function DashboardGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
 
+  // A family's portal account has no business in the staff app: its home is
+  // the portal (the server refuses every staff route to it anyway).
+  const portalAccount = state.status === "authenticated" && Boolean(state.user.portal_kind);
+
   useEffect(() => {
     if (state.status === "unauthenticated") {
       router.replace(loginPathForCurrentPage());
+    } else if (portalAccount) {
+      router.replace("/portal");
     }
-  }, [state.status, router]);
+  }, [state.status, portalAccount, router]);
 
-  if (state.status === "loading") return <FullPageSpinner />;
+  if (state.status === "loading" || portalAccount) return <FullPageSpinner />;
   if (state.status === "unauthenticated") return null;
   if (state.status === "offline") return <OfflineShell>{children}</OfflineShell>;
 

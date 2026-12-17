@@ -157,6 +157,15 @@ class SaleOrder(Chattered, BaseModel):
         "partner_id": "Customer",
         "salesperson_id": "Salesperson",
     }
+    __chatter_labels__ = {
+        "state": {
+            "draft": "Quotation",
+            "sent": "Quotation Sent",
+            "sale": "Sales Order",
+            "cancel": "Cancelled",
+            "lost": "Lost",
+        }
+    }
 
     name = Column(String(64), nullable=True)
     state = Column(

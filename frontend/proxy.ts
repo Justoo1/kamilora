@@ -15,6 +15,8 @@ const PUBLIC_PATHS = [
   // A room's tablet: no Kamilora login; it is enrolled with a one-time code and
   // its device key reads only that room's tasks (facility room_screens.py).
   "/room-screen",
+  // A family accepting a portal invitation: authorised by the emailed token.
+  "/portal/welcome",
 ];
 
 // Build the Content-Security-Policy for Next.js HTML pages.

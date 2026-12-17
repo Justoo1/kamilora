@@ -67,9 +67,76 @@ def test_enum_field_change_is_tracked_with_readable_values(
     ]
     assert status_values, "expected a status tracking value"
     sv = status_values[0]
-    # Enum values are formatted to their string value, not the Python repr.
-    assert sv["old_value"] == "active"
-    assert sv["new_value"] == "on_leave"
+    # Enum values are shown in the words the screens use (CB-17), never the code.
+    assert sv["old_value"] == "Active"
+    assert sv["new_value"] == "On Leave"
+
+
+def test_an_older_entry_stored_as_a_code_is_shown_by_label(
+    client, db, hr_admin, seeded_employee
+):
+    from api.v1.chatter.models import Message, MessageTrackingValue, MessageType
+    from api.v1.hr.models import Employee
+
+    emp = db.get(Employee, seeded_employee["id"])
+    message = Message(
+        res_model="employees",
+        res_id=emp.id,
+        message_type=MessageType.tracking,
+        is_internal=True,
+        company_id=emp.company_id,
+    )
+    message.tracking_values.append(
+        MessageTrackingValue(
+            field_name="employment_type",
+            field_label="Employment Type",
+            old_value="full_time",
+            new_value="contractor",
+            company_id=emp.company_id,
+        )
+    )
+    db.add(message)
+    db.commit()
+
+    tracking = _tracking_messages(client, hr_admin["headers"], seeded_employee["id"])
+    shown = [
+        (tv["old_value"], tv["new_value"])
+        for m in tracking
+        for tv in m["tracking_values"]
+        if tv["field_name"] == "employment_type"
+    ]
+    # Its own label where the model names one, the code in words otherwise.
+    assert ("Full Time", "Contractor") in shown
+    db.refresh(message)
+    assert message.tracking_values[0].old_value == "full_time", "stored row untouched"
+
+
+def test_every_tracked_code_column_reads_as_words():
+    """No tracked enum column can show a bare code in the history."""
+    from sqlalchemy import Enum as SAEnum
+
+    from api.v1.chatter.tracking import value_labels
+    from core.model import Base
+
+    for mapper in Base.registry.mappers:
+        model = mapper.class_
+        for field in getattr(model, "__chatter_track__", None) or {}:
+            column = mapper.columns.get(field)
+            if column is None or not isinstance(column.type, SAEnum):
+                continue
+            labels = value_labels(model, field)
+            enum_class = column.type.enum_class
+            codes = [m.value for m in enum_class] if enum_class else column.type.enums
+            for code in codes:
+                label = labels[str(code)]
+                assert "_" not in label and label[:1].isupper(), (
+                    model.__tablename__,
+                    field,
+                    code,
+                    label,
+                )
+        for field in getattr(model, "__chatter_labels__", None) or {}:
+            assert field in model.__chatter_track__, (model.__tablename__, field)
 
 
 def test_untracked_field_change_posts_no_tracking_message(

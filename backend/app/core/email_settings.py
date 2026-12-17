@@ -62,6 +62,7 @@ PAYROLL_PAYSLIPS = "payroll_payslips"
 WEBSITE_FORM_SUBMISSIONS = "website_form_submissions"
 ADMISSIONS_APPLICANT_UPDATES = "admissions_applicant_updates"
 ADMISSIONS_NEW_APPLICATION = "admissions_new_application"
+PORTAL_ANNOUNCEMENTS = "portal_announcements"
 
 # The page lists them in this order.
 KINDS: tuple[EmailKind, ...] = (
@@ -222,6 +223,13 @@ KINDS: tuple[EmailKind, ...] = (
         "New applications to the office",
         "Emails the addresses listed in the admissions settings each time "
         "an application comes in through the website.",
+    ),
+    EmailKind(
+        PORTAL_ANNOUNCEMENTS,
+        "Portal",
+        "School announcements to families",
+        "Emails an announcement to the guardians (and students with an "
+        "address) it is meant for, once, when it is published in the portal.",
     ),
 )
 KINDS_BY_KEY = {k.key: k for k in KINDS}

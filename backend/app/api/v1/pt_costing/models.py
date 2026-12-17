@@ -226,6 +226,7 @@ class CostEstimate(Chattered, BaseModel):
         "adj_percentage": "Adjustment %",
         "state": "Status",
     }
+    __chatter_labels__ = {"state": {"cancel": "Cancelled"}}
 
     #: "ID" on the form. Hidden until Build Costing has run (service-layer
     #: concern, not a DB one — the column is always populated at creation).

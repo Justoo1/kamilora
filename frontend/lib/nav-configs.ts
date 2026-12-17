@@ -80,6 +80,7 @@ import {
   Table2,
   Banknote,
   Wallet,
+  Megaphone,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -1802,6 +1803,18 @@ export const SCHOOL_NAV: AppSidebarConfig = {
       children: [
         { type: "leaf", label: "Applications", href: "/admissions/applications" },
         { type: "leaf", label: "Application form", href: "/admissions/settings", requiredPermissions: ["configure"] },
+      ],
+    },
+    // The family portal (api/v1/portal, permission app `portal`): who has a
+    // portal account, and the school's announcements to families.
+    {
+      type: "group",
+      label: "Portal",
+      icon: Megaphone,
+      appId: "portal",
+      children: [
+        { type: "leaf", label: "Accounts", href: "/school/portal/accounts" },
+        { type: "leaf", label: "Announcements", href: "/school/portal/announcements" },
       ],
     },
     {

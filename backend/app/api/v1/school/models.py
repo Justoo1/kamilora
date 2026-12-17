@@ -345,6 +345,14 @@ class SchStudent(Chattered, BaseModel):
     #: Allergies, conditions, medication: what a teacher on a trip must know.
     medical_notes = Column(Text, nullable=True)
     notes = Column(Text, nullable=True)
+    #: The student's own sign-in to the school portal (api/v1/portal), when
+    #: staff invited them. Leaving school keeps it; the portal then shows
+    #: nothing.
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     guardian_links = relationship(
         "SchGuardianLink",
@@ -356,6 +364,7 @@ class SchStudent(Chattered, BaseModel):
     __table_args__ = (
         UniqueConstraint("company_id", "student_number", name="uq_sch_students_number"),
         Index("ix_sch_students_company_last_name", "company_id", "last_name"),
+        Index("uq_sch_students_user", "user_id", unique=True),
     )
 
     @property

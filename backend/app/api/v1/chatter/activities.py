@@ -239,7 +239,13 @@ def _type_or_422(db: Session, company_id: UUID, type_id: UUID) -> ChatterActivit
 
 def _assignee_or_422(db: Session, company_id: UUID, user_id: UUID) -> User:
     user = (
-        db.query(User).filter(User.company_id == company_id, User.id == user_id).first()
+        db.query(User)
+        .filter(
+            User.company_id == company_id,
+            User.id == user_id,
+            User.portal_kind.is_(None),
+        )
+        .first()
     )
     if user is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Assignee not found")

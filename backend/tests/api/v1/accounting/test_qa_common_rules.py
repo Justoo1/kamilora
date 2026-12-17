@@ -634,7 +634,7 @@ class TestAuditTrail:
             for tv in m.tracking_values
             if tv.field_name == "status"
         ]
-        assert [(t.old_value, t.new_value) for t in tracked] == [("draft", "posted")]
+        assert [(t.old_value, t.new_value) for t in tracked] == [("Draft", "Posted")]
 
     def test_field_edit_is_tracked_old_to_new(
         self, client, db, acct_user_headers, coa, default_journals, default_partner

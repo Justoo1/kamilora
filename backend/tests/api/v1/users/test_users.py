@@ -324,6 +324,10 @@ class TestChangePassword:
             headers=auth_headers,
         )
         assert response.status_code == 400
+        # Under its own field, so the form shows it there.
+        assert response.json()["details"]["fields"] == {
+            "current_password": "Current password is incorrect."
+        }
 
     def test_password_confirm_mismatch(self, client, auth_headers, verified_user):
         response = client.post(

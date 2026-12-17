@@ -113,8 +113,11 @@ def assign_default_groups_to_user(db: Session, user) -> None:
     (see a module's ``DEFAULT_GROUPS`` and ``core/permissions.py``'s sync).
     Called right after user creation so access is immediate — the startup
     backfill below only catches up users created before a group became
-    default.
+    default. A family's portal account (``portal_kind``) gets none: it holds
+    no security groups at all.
     """
+    if getattr(user, "portal_kind", None) is not None:
+        return
     default_groups = (
         db.query(SecurityGroup).filter(SecurityGroup.is_default.is_(True)).all()
     )
@@ -150,7 +153,10 @@ def backfill_default_group_memberships(db: Session) -> None:
     if not default_group_ids:
         return
 
-    all_user_ids = [uid for (uid,) in db.query(User.id)]
+    # Staff only: a family's portal account holds no groups.
+    all_user_ids = [
+        uid for (uid,) in db.query(User.id).filter(User.portal_kind.is_(None))
+    ]
     if not all_user_ids:
         return
 

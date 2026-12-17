@@ -32,6 +32,8 @@ from core.internal_calls import is_internal_request
 from core.utils import get_client_ip
 
 OFFICE_ONLY_CODE = "office_network_only"
+PORTAL_ONLY_CODE = "portal_only"
+PORTAL_OFF_CODE = "account_inactive"
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,26 @@ ALWAYS_OPEN_ROUTES: frozenset[str] = frozenset(
         "/company/",
     }
 )
+
+
+# A family's sign-in (users.portal_kind set, api/v1/portal) reaches the portal
+# and what every page needs, nothing else: no staff screen can leak through a
+# route that forgot its permission check. Staff who are also parents keep
+# their staff sign-in (no portal_kind) and are not limited by this.
+PORTAL_MODULES: frozenset[str] = frozenset({"auth", "portal"})
+PORTAL_ROUTES: frozenset[str] = frozenset(
+    {
+        "/users/me",
+        "/company/",
+        "/users/change-password",
+        "/user_profiles/me",
+        "/user_profiles/update",
+    }
+)
+
+
+def portal_route_open(module_name: str, route_path: str | None) -> bool:
+    return module_name in PORTAL_MODULES or route_path in PORTAL_ROUTES
 
 
 def ip_in_list(allowed: list[str] | None, ip_address: str) -> bool:
@@ -158,6 +180,7 @@ def network_guard(module_name: str):
     its user is outside their IP list and the route isn't open from home."""
 
     def check_network(request: Request) -> None:
+        # `auth` is open to everyone, family sign-ins included.
         if module_name in ALWAYS_OPEN_MODULES:
             return
         # The AI assistant's in-process calls: the user's own request to the
@@ -173,16 +196,41 @@ def network_guard(module_name: str):
         db = SessionLocal()
         try:
             row = (
-                db.query(User.allowed_ips, User.remote_apps)
+                db.query(
+                    User.allowed_ips,
+                    User.remote_apps,
+                    User.portal_kind,
+                    User.active,
+                )
                 .filter(User.id == user_id)
                 .first()
             )
         finally:
             db.close()
-        if row is None or not is_off_network(row.allowed_ips, get_client_ip(request)):
+        if row is None:
             return
         route = request.scope.get("route")
         route_path = getattr(route, "path", None)
+        if row.portal_kind is not None:
+            # Switched off: refused at once, not when the access token runs out.
+            if not row.active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail={
+                        "code": PORTAL_OFF_CODE,
+                        "message": "This account has been switched off by the school.",
+                    },
+                )
+            if not portal_route_open(module_name, route_path):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail={
+                        "code": PORTAL_ONLY_CODE,
+                        "message": "This account opens the school portal only.",
+                    },
+                )
+        if not is_off_network(row.allowed_ips, get_client_ip(request)):
+            return
         if _route_open_from_home(module_name, route_path, row.remote_apps or []):
             return
         raise HTTPException(

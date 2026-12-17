@@ -120,7 +120,10 @@ def get_all_users(
     admin user-management screen needs the deactivated ones precisely so they
     can be reactivated, so it asks for the unfiltered list.
     """
-    query = db.query(User).filter(User.company_id == company_id)
+    # Families' portal sign-ins are managed in School → Portal, not here.
+    query = db.query(User).filter(
+        User.company_id == company_id, User.portal_kind.is_(None)
+    )
     if active_only:
         query = query.filter(User.active.is_(True))
     return query.order_by(User.email).all()
@@ -146,7 +149,7 @@ def get_user_directory(
     query = (
         db.query(User)
         .options(joinedload(User.profile))
-        .filter(User.company_id == company_id)
+        .filter(User.company_id == company_id, User.portal_kind.is_(None))
     )
     if active_only:
         query = query.filter(User.active.is_(True))
@@ -263,10 +266,15 @@ def change_password(
     user = get_user_by_id(user_id, db)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    # Field errors (still 400), so a form shows each under its own input.
     if password_update.new_password != password_update.new_password_confirm:
-        raise HTTPException(status_code=400, detail="Passwords do not match!")
+        raise field_error(
+            "new_password_confirm", "The two passwords don't match.", status_code=400
+        )
     if not verify_password(password_update.current_password, user.password):
-        raise HTTPException(status_code=400, detail="Current password is incorrect")
+        raise field_error(
+            "current_password", "Current password is incorrect.", status_code=400
+        )
     user.password = hash_password(password_update.new_password)
     log_auth_event(db, EventType.password_changed, user.id, ip_address, user_agent)
     # A new password means every browser proves itself again with a code.
@@ -335,6 +343,17 @@ def _companion_detail(added, removed, opted_out=()) -> dict:
     return detail
 
 
+def refuse_portal_account(user: User) -> None:
+    """A family's portal sign-in holds no security groups and is managed in
+    School → Portal, not Settings → Users."""
+    if user.portal_kind is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="This is a family's portal sign-in. Manage it in School → "
+            "Portal; it can't be given access groups.",
+        )
+
+
 def update_user_groups(
     user_id: uuid.UUID,
     group_ids: list[uuid.UUID],
@@ -345,6 +364,7 @@ def update_user_groups(
 ):
     """Add groups to a user (appends, does not replace existing groups)."""
     user = get_user_by_id(user_id, db)
+    refuse_portal_account(user)
     groups = db.query(SecurityGroup).filter(SecurityGroup.id.in_(group_ids)).all()
     if len(groups) != len(group_ids):
         raise HTTPException(status_code=404, detail="One or more groups not found")
@@ -420,6 +440,7 @@ def set_user_groups(
     `assert_can_assign_groups`).
     """
     user = get_user_by_id(user_id, db)
+    refuse_portal_account(user)
     groups = db.query(SecurityGroup).filter(SecurityGroup.id.in_(group_ids)).all()
     if len(groups) != len(group_ids):
         raise HTTPException(status_code=404, detail="One or more groups not found")

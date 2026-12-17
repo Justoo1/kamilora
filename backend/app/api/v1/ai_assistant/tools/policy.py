@@ -77,6 +77,10 @@ MODULE_ACCESS: dict[str, Access] = {
     # Who is offered a place is a person's decision, and a family is written
     # to on each one: the assistant can look applications up, not move them.
     "admissions": Access.READ,
+    # Invitations email families and switching an account off locks a family
+    # out: people do those. The assistant can look accounts and
+    # announcements up.
+    "portal": Access.READ,
 }
 
 MODULE_DATA_CLASS: dict[str, DataClass] = {
@@ -102,6 +106,8 @@ MODULE_DATA_CLASS: dict[str, DataClass] = {
     "website": DataClass.PERSONAL,
     # Children applying, their guardians' contacts, medical notes, documents.
     "admissions": DataClass.PERSONAL,
+    # Families' sign-ins, their children and what the school told them.
+    "portal": DataClass.PERSONAL,
 }
 
 # Modules whose auto create/update operations are switched on, one at a time;

@@ -626,7 +626,9 @@ def create_channel(
     valid_ids = {
         uid
         for (uid,) in db.query(User.id).filter(
-            User.id.in_(set(data.member_ids)), User.company_id == company_id
+            User.id.in_(set(data.member_ids)),
+            User.company_id == company_id,
+            User.portal_kind.is_(None),
         )
     }
     valid_ids.add(user_id)  # creator is always a member
@@ -655,7 +657,11 @@ def get_or_create_dm(
         )
     other = (
         db.query(User)
-        .filter(User.id == other_user_id, User.company_id == company_id)
+        .filter(
+            User.id == other_user_id,
+            User.company_id == company_id,
+            User.portal_kind.is_(None),
+        )
         .first()
     )
     if other is None:
@@ -772,7 +778,9 @@ def add_members(
     valid_ids = {
         uid
         for (uid,) in db.query(User.id).filter(
-            User.id.in_(set(user_ids)), User.company_id == company_id
+            User.id.in_(set(user_ids)),
+            User.company_id == company_id,
+            User.portal_kind.is_(None),
         )
     }
     for uid in valid_ids - existing:
@@ -836,7 +844,9 @@ def invite_users(
     valid_ids = {
         uid
         for (uid,) in db.query(User.id).filter(
-            User.id.in_(set(user_ids)), User.company_id == company_id
+            User.id.in_(set(user_ids)),
+            User.company_id == company_id,
+            User.portal_kind.is_(None),
         )
     }
     channel_name = channel.name
@@ -1442,6 +1452,7 @@ def list_directory(
             User.company_id == company_id,
             User.id != user_id,
             User.active.is_(True),
+            User.portal_kind.is_(None),
         )
     )
     # Filter in SQL (before the limit) so search spans the whole tenant, not

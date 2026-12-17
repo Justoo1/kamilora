@@ -235,6 +235,9 @@ _CSRF_EXEMPT_PREFIXES = (
     "/synapse/wopi/",
     "/website/public/",
     "/admissions/public/",
+    # Accepting a portal invitation: authorised by the emailed token, before
+    # there is any session (api/v1/portal).
+    "/portal/public/",
 )
 
 

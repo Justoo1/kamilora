@@ -129,6 +129,13 @@ def _validate_user_link(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="User not found in this tenant",
         )
+    if user.portal_kind is not None:
+        # Portal sign-ins are linked by School → Portal's invitation only.
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="That is a family's portal sign-in; it is linked from "
+            "School → Portal.",
+        )
     query = db.query(Partner).filter(
         Partner.user_id == user_id, Partner.company_id == company_id
     )
@@ -536,6 +543,13 @@ def unlink_user(db: Session, partner_id: UUID, *, company_id: UUID) -> Partner:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This partner has no linked user account",
+        )
+    linked = db.get(User, partner.user_id)
+    if linked is not None and linked.portal_kind is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This is the guardian's portal sign-in. Switch it off in "
+            "School → Portal instead.",
         )
     partner.user_id = None
     safe_commit(db)
