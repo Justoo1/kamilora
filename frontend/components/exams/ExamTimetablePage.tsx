@@ -68,15 +68,14 @@ export function byDay(sittings: Sitting[]): [string, Sitting[]][] {
   return [...days.entries()];
 }
 
-/** "Created 4 assessments and linked 2 classes. Skipped: Primary 6A (…)." */
+/** "Created 4 assessments and linked 2 classes." The classes skipped are
+ *  listed on the page. */
 export function assessmentsMessage(res: AssessmentsCreated): string {
   const parts: string[] = [];
   if (res.created > 0) parts.push(`created ${res.created} assessment${res.created === 1 ? "" : "s"}`);
   if (res.linked > 0) parts.push(`linked ${res.linked} class${res.linked === 1 ? "" : "es"}`);
-  const head = parts.length
-    ? parts.join(" and ").replace(/^./, (c) => c.toUpperCase()) + "."
-    : "Every class already had its assessment.";
-  return head;
+  if (parts.length) return parts.join(" and ").replace(/^./, (c) => c.toUpperCase()) + ".";
+  return res.skipped.length > 0 ? "No assessment was made." : "Every class already had its assessment.";
 }
 
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" });

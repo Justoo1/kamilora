@@ -724,7 +724,11 @@ def test_publish_puts_sittings_on_invigilators_calendars(
     notes = thread(client, h, "exm_timetables", tt["id"])
     assert "Published: 2 sittings, 2 calendar events for 2 invigilators." in notes
     assert "Nana Yeboah (has no user account)" in notes
-    assert "Sitting changed:" in notes and "Back to draft: Dates moved." in notes
+    assert "Sitting changed:" in notes
+    assert (
+        "Back to draft: Dates moved. Taken off the portal; 1 calendar event removed."
+        in notes
+    )
     assert client.delete(f"{T}/{tt['id']}", headers=h).status_code == 204
 
 
@@ -755,6 +759,9 @@ def test_publish_can_tell_families(client, db, world, exm_manager, place):
         },
     )
     assert r.status_code == 200, r.text
+    note = "Announcement “End of term exams” posted to the families of 2 classes."
+    assert r.json()["announcement_note"] == note
+    assert note in thread(client, h, "exm_timetables", tt["id"])
     row = db.get(PortalAnnouncement, uuid.UUID(r.json()["announcement_id"]))
     assert row.status.value == "published"
     assert row.audience.value == "classes"

@@ -1482,7 +1482,7 @@ def publish(
             res_id=tt.id,
             company_id=company_id,
             actor_id=caller.user_id,
-            body=f"Families told: {announcement_note}",
+            body=announcement_note,
         )
     db.refresh(tt)
     return PublishResult(
@@ -1494,6 +1494,20 @@ def publish(
         announcement_id=announcement_id,
         announcement_note=announcement_note,
     )
+
+
+def _draft_tail(db: Session, company_id: UUID, removed: int) -> str:
+    """' Taken off the portal; 3 calendar events removed.', naming only what
+    happened."""
+    done = []
+    if portal_on(db, company_id):
+        done.append("taken off the portal")
+    if removed:
+        done.append(f"{_plural(removed, 'calendar event')} removed")
+    if not done:
+        return ""
+    text = "; ".join(done)
+    return f" {text[0].upper()}{text[1:]}."
 
 
 def to_draft(
@@ -1517,10 +1531,7 @@ def to_draft(
         res_id=tt.id,
         company_id=company_id,
         actor_id=caller.user_id,
-        body=(
-            f"Back to draft: {reason} Taken off the portal and "
-            f"{_plural(removed, 'calendar event')} removed."
-        ),
+        body=f"Back to draft: {reason}{_draft_tail(db, company_id, removed)}",
     )
     db.refresh(tt)
     return timetable_out(db, tt, caller)

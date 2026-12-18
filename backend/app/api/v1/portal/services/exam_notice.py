@@ -59,7 +59,7 @@ def announce_exam_timetable(db: Session, data: Announcement) -> tuple[UUID, str]
         queue_email(published.id, data.company_id)
     n = len(data.class_ids)
     return published.id, (
-        f"announcement “{published.title}” published to the families of "
+        f"Announcement “{published.title}” posted to the families of "
         f"{n} class{'es' if n != 1 else ''}."
     )
 

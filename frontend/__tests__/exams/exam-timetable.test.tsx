@@ -211,7 +211,10 @@ describe("helpers", () => {
 
   it("words what creating assessments did", () => {
     expect(assessmentsMessage({ created: 4, linked: 1, skipped: [] })).toBe("Created 4 assessments and linked 1 class.");
-    expect(assessmentsMessage({ created: 0, linked: 0, skipped: ["Primary 6A"] })).toBe("Every class already had its assessment.");
+    expect(assessmentsMessage({ created: 0, linked: 0, skipped: [] })).toBe("Every class already had its assessment.");
+    expect(assessmentsMessage({ created: 0, linked: 0, skipped: ["Primary 6A: the term's reports are published."] })).toBe(
+      "No assessment was made.",
+    );
   });
 
   it("words what publishing did", () => {
