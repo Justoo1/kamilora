@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+{# Student ID cards, 85.6 × 54 mm (credit-card size). One card prints on a
+   page of its own size; a class sheet prints ten to an A4 page with dashed
+   cut lines. Positions are absolute inside each card: WeasyPrint lays out
+   fixed boxes far more predictably than flex. #}
+<style>
+@page {
+  {% if sheet %}size: A4; margin: 8mm 10mm;{% else %}size: 85.6mm 54mm; margin: 0;{% endif %}
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'DejaVu Sans', Arial, sans-serif; color: #0f172a; }
+.page { page-break-after: always; }
+.page:last-child { page-break-after: auto; }
+.grid { width: 182mm; margin: 0 auto; font-size: 0; }
+.card {
+  position: relative; overflow: hidden; background: #fff;
+  width: 85.6mm; height: 54mm;
+  {% if sheet %}display: inline-block; vertical-align: top; margin: 0 0 2mm 0; border: 0.25mm dashed #94a3b8;{% endif %}
+}
+{% if sheet %}.card.right { margin-left: 6mm; }{% endif %}
+.band {
+  position: absolute; top: 0; left: 0; right: 0; height: 12mm;
+  background: {{ company.primary_color }}; color: #fff;
+}
+.band img { position: absolute; left: 2.5mm; top: 1.5mm; height: 9mm; max-width: 14mm; background: #fff; border-radius: 1mm; padding: 0.4mm; }
+.band .school { position: absolute; top: 2mm; right: 2.5mm; left: {% if company.logo_b64 %}18mm{% else %}2.5mm{% endif %}; }
+.band .name { font-size: 7.4pt; font-weight: bold; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.band .motto { font-size: 5pt; font-style: italic; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 0.6mm; }
+.band .kind { font-size: 4.8pt; letter-spacing: 0.4pt; text-transform: uppercase; opacity: 0.85; margin-top: 0.5mm; }
+.photo {
+  position: absolute; left: 3mm; top: 14.5mm; width: 21mm; height: 28mm;
+  border: 0.3mm solid #cbd5e1; border-radius: 1mm; background: #f1f5f9; overflow: hidden;
+}
+.photo img { width: 21mm; height: 28mm; display: block; }
+.photo .initials { width: 100%; padding-top: 9mm; text-align: center; font-size: 15pt; font-weight: bold; color: #94a3b8; }
+.details { position: absolute; left: 27mm; top: 14.5mm; right: 21mm; }
+.student-name { font-size: 8pt; font-weight: bold; line-height: 1.2; max-height: 7.6mm; overflow: hidden; }
+.row { margin-top: 1.4mm; }
+.label { font-size: 4.8pt; text-transform: uppercase; letter-spacing: 0.3pt; color: #64748b; }
+.value { font-size: 6.6pt; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qr { position: absolute; right: 3mm; top: 15mm; width: 16mm; height: 16mm; }
+.qr img { width: 16mm; height: 16mm; display: block; }
+.qr-caption { position: absolute; right: 3mm; top: 31.5mm; width: 16mm; text-align: center; font-size: 4.6pt; color: #64748b; }
+.foot {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 6.5mm;
+  border-top: 0.6mm solid {{ company.primary_color }};
+  font-size: 5.4pt; color: #334155; padding: 1.4mm 3mm 0;
+}
+.foot .right { position: absolute; right: 3mm; top: 1.4mm; }
+</style>
+</head>
+<body>
+{% macro one_card(c, extra="") %}
+<div class="card {{ extra }}">
+  <div class="band">
+    {% if company.logo_b64 %}<img src="{{ company.logo_b64 }}" alt="">{% endif %}
+    <div class="school">
+      <div class="name">{{ company.name }}</div>
+      {% if company.motto %}<div class="motto">{{ company.motto }}</div>{% endif %}
+      <div class="kind">Student identity card</div>
+    </div>
+  </div>
+  <div class="photo">
+    {% if c.photo %}<img src="{{ c.photo }}" alt="">{% else %}<div class="initials">{{ c.initials }}</div>{% endif %}
+  </div>
+  <div class="details">
+    <div class="student-name">{{ c.name }}</div>
+    <div class="row"><div class="label">Student number</div><div class="value">{{ c.number }}</div></div>
+    <div class="row"><div class="label">Class</div><div class="value">{{ c.class_name or "—" }}</div></div>
+    <div class="row"><div class="label">Academic year</div><div class="value">{{ c.year or "—" }}</div></div>
+  </div>
+  <div class="qr"><img src="{{ c.qr }}" alt=""></div>
+  <div class="qr-caption">{{ c.number }}</div>
+  <div class="foot">
+    {% if c.valid_until %}Valid until {{ c.valid_until | format_date(company.date_format) }}{% endif %}
+    {% if company.phone %}<span class="right">{{ company.phone }}</span>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
+{% if sheet %}
+  {% for page in cards | batch(10) %}
+  <div class="page"><div class="grid">
+    {% for c in page %}{{ one_card(c, "right" if loop.index is even else "") }}{% endfor %}
+  </div></div>
+  {% endfor %}
+{% else %}
+  {% for c in cards %}{{ one_card(c) }}{% endfor %}
+{% endif %}
+</body>
+</html>

@@ -49,6 +49,7 @@ from .common import (
     get_or_404,
     post_note,
 )
+from .photos import delete_photo_files, photo_version
 
 RES_MODEL = SchStudent.__chatter_model__
 SEQUENCE_CODE = "sch_student"
@@ -218,6 +219,7 @@ def _list_item(s: SchStudent, classes: dict, guardians: dict) -> dict:
         status=s.status,
         current_class=classes.get(s.id),
         primary_guardian=guardians.get(s.id),
+        photo_version=photo_version(s),
     )
 
 
@@ -605,8 +607,10 @@ def delete_student(db: Session, student_id: UUID, *, company_id: UUID) -> None:
     reason = _delete_blocker(db, student)
     if reason:
         raise conflict(reason)
+    stored = (student.photo_backend, student.photo_key)
     db.delete(student)
     safe_commit(db)
+    delete_photo_files(*stored)
 
 
 def bulk_delete_students(
@@ -619,6 +623,7 @@ def bulk_delete_students(
     )
     failed: list[BulkDeleteFailure] = []
     deleted = 0
+    stored: list[tuple] = []
     for student in rows:
         reason = _delete_blocker(db, student)
         if reason:
@@ -626,7 +631,10 @@ def bulk_delete_students(
                 BulkDeleteFailure(id=student.id, label=student.full_name, reason=reason)
             )
             continue
+        stored.append((student.photo_backend, student.photo_key))
         db.delete(student)
         deleted += 1
     safe_commit(db)
+    for backend, key in stored:
+        delete_photo_files(backend, key)
     return BulkDeleteResult(deleted=deleted, failed=failed)

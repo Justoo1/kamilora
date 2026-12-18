@@ -79,6 +79,9 @@ from .schemas import (
     StudentFeesOut,
     StudentOptionsIn,
     StudentOptionsOut,
+    YearCopyIn,
+    YearCopyPreview,
+    YearCopyResult,
 )
 from .services import billing as billing_services
 from .services import bills as bill_services
@@ -277,6 +280,37 @@ def create_structure(
 )
 def bulk_delete_structures(db: DbSession, company_id: CurrentCompany, data: BulkIds):
     return config_services.bulk_delete_structures(db, data.ids, company_id=company_id)
+
+
+@router.get(
+    "/structures/copy-year",
+    response_model=YearCopyPreview,
+    dependencies=[can_configure],
+)
+def copy_year_preview(
+    db: DbSession, company_id: CurrentCompany, from_year_id: UUID, to_year_id: UUID
+):
+    """What copying a whole year's fee structures would do (School's
+    year-end screen)."""
+    return config_services.copy_year_preview(
+        db, from_year_id, to_year_id, company_id=company_id
+    )
+
+
+@router.post(
+    "/structures/copy-year",
+    response_model=YearCopyResult,
+    dependencies=[can_configure],
+)
+def copy_year(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    data: YearCopyIn,
+):
+    return config_services.copy_year(
+        db, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
 
 
 @router.get(

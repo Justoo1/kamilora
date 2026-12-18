@@ -836,6 +836,8 @@ export const queryKeys = {
       list:    (p: object) => ["school", "students", "list", p] as const,
       detail:  (id: string) => ["school", "students", "detail", id] as const,
       options: (p: object) => ["school", "students", "options", p] as const,
+      photo:   (id: string, size: string, version: string) =>
+        ["school", "students", "photo", id, size, version] as const,
     },
     guardians: {
       all:  () => ["school", "guardians"] as const,
@@ -866,6 +868,12 @@ export const queryKeys = {
       all:  () => ["school", "timetable"] as const,
       view: (p: object) => ["school", "timetable", "view", p] as const,
       mine: (termId: string) => ["school", "timetable", "mine", termId] as const,
+    },
+    yearEnd: {
+      all:        () => ["school", "year-end"] as const,
+      classes:    (from: string, to: string) => ["school", "year-end", "classes", from, to] as const,
+      timetables: (from: string, to: string) => ["school", "year-end", "timetables", from, to] as const,
+      promotion:  (from: string, to: string) => ["school", "year-end", "promotion", from, to] as const,
     },
   },
   attendance: {
@@ -917,6 +925,7 @@ export const queryKeys = {
       all:    () => ["fees", "structures"] as const,
       list:   (p: object) => ["fees", "structures", "list", p] as const,
       detail: (id: string) => ["fees", "structures", "detail", id] as const,
+      copyYear: (from: string, to: string) => ["fees", "structures", "copy-year", from, to] as const,
     },
     students: {
       all:       () => ["fees", "students"] as const,

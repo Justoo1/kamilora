@@ -70,6 +70,7 @@ def _settings_out(row: ExmSettings) -> SettingsOut:
         exam_weight=row.exam_weight,
         pass_mark=float(row.pass_mark),
         default_scale=Ref(id=scale.id, name=scale.name) if scale else None,
+        report_card_photos=bool(row.report_card_photos),
     )
 
 
@@ -94,6 +95,8 @@ def update_settings(db: Session, data: SettingsIn, *, company_id: UUID) -> Setti
     row.exam_weight = data.exam_weight
     row.pass_mark = data.pass_mark
     row.default_scale_id = data.default_scale_id
+    if data.report_card_photos is not None:
+        row.report_card_photos = data.report_card_photos
     safe_commit(db)
     db.refresh(row)
     return _settings_out(row)

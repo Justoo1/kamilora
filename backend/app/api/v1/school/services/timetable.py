@@ -667,6 +667,42 @@ def set_class_timetable(
 # ── Copying a term's grids into another term ──────────────────────────────────
 
 
+def check_grid_rows(
+    db: Session,
+    *,
+    company_id: UUID,
+    cls: SchClass,
+    term: SchTerm,
+    rows: list[TimetableSlotIn],
+) -> _Grid:
+    """The clash checks for lessons going into an empty grid (a copy)."""
+    return _check_grid(
+        db, company_id=company_id, cls=cls, term=term, rows=rows, existing={}
+    )
+
+
+def place_rows(
+    db: Session, *, company_id: UUID, cls: SchClass, term: SchTerm, grid: _Grid
+) -> None:
+    """Add a checked grid's lessons and mark the term as changed. The caller
+    commits (a Chatter note does)."""
+    for r in grid.rows:
+        db.add(
+            SchTimetableSlot(
+                company_id=company_id,
+                class_id=cls.id,
+                term_id=term.id,
+                weekday=r["weekday"],
+                period_id=r["period"].id,
+                class_subject_id=r["class_subject"].id,
+                teacher_id=r["teacher"].id if r["teacher"] else None,
+                room=r["room"],
+            )
+        )
+    safe_flush(db)
+    term.timetable_changed_at = datetime.now(UTC)
+
+
 def copy_timetable(
     db: Session,
     term_id: UUID,
@@ -757,27 +793,11 @@ def copy_timetable(
             )
             for s in source_slots
         ]
-        grid = _check_grid(
-            db, company_id=company_id, cls=cls, term=term, rows=rows, existing={}
-        )
+        grid = check_grid_rows(db, company_id=company_id, cls=cls, term=term, rows=rows)
         if grid.errors:
             skip(cls, " ".join(grid.messages))
             continue
-        for r in grid.rows:
-            db.add(
-                SchTimetableSlot(
-                    company_id=company_id,
-                    class_id=cls.id,
-                    term_id=term.id,
-                    weekday=r["weekday"],
-                    period_id=r["period"].id,
-                    class_subject_id=r["class_subject"].id,
-                    teacher_id=r["teacher"].id if r["teacher"] else None,
-                    room=r["room"],
-                )
-            )
-        safe_flush(db)
-        term.timetable_changed_at = datetime.now(UTC)
+        place_rows(db, company_id=company_id, cls=cls, term=term, grid=grid)
         post_note(
             db,
             res_model=RES_MODEL,

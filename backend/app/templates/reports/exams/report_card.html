@@ -21,6 +21,8 @@
 .info td { padding: 2pt 4pt; }
 .info .label { color: #475569; width: 18%; }
 .info .value { font-weight: 600; width: 32%; }
+.info .photo { width: 54pt; padding: 0 0 0 6pt; vertical-align: top; text-align: right; }
+.info .photo img { width: 48pt; height: 64pt; border: 0.5pt solid #cbd5e1; border-radius: 2pt; }
 .boxes { display: flex; gap: 6pt; margin-bottom: 8pt; }
 .box { flex: 1; text-align: center; padding: 5pt 4pt; border-radius: 3pt; background: #f1f5f9; }
 .box .n { display: block; font-size: 12pt; font-weight: bold; color: #0f172a; }
@@ -57,6 +59,7 @@
     <tr>
       <td class="label">Name</td><td class="value">{{ d.student.name }}</td>
       <td class="label">Student number</td><td class="value">{{ d.student.number }}</td>
+      {% if card.photo %}<td class="photo" rowspan="4"><img src="{{ card.photo }}" alt=""></td>{% endif %}
     </tr>
     <tr>
       <td class="label">Class</td><td class="value">{{ d['class'] }}</td>

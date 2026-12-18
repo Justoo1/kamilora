@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from api.v1.school.models import SchClass, SchStudent, SchTerm
 from api.v1.school.services.common import WEEKDAY_LABELS, get_or_404, post_note
+from api.v1.school.services.photos import photo_version
 from api.v1.user_profiles.models import UserProfile
 from api.v1.users.models import User
 from core.db import safe_commit, safe_flush
@@ -111,6 +112,7 @@ def build_sheet(db: Session, cls: SchClass, day: date, *, company_id: UUID) -> S
                 student_id=student.id,
                 student_number=student.student_number,
                 full_name=student.full_name,
+                photo_version=photo_version(student),
                 status=line.status if line else AttendanceStatus.present,
                 minutes_late=line.minutes_late if line else None,
                 reason=line.reason if line else None,
@@ -129,6 +131,7 @@ def build_sheet(db: Session, cls: SchClass, day: date, *, company_id: UUID) -> S
                 student_id=line.student_id,
                 student_number=line.student.student_number,
                 full_name=line.student.full_name,
+                photo_version=photo_version(line.student),
                 status=line.status,
                 minutes_late=line.minutes_late,
                 reason=line.reason,

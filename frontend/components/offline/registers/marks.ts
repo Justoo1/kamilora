@@ -20,6 +20,8 @@ export interface MarkRow {
   student_id: string;
   student_number: string;
   full_name: string;
+  /** The student's thumbnail from the school bundle, when they have one. */
+  photo?: string;
   /** null: not marked yet (a student the class gained). */
   status: AttendanceStatus | null;
   /** The input's text; "" = none. */
@@ -45,7 +47,7 @@ export interface StaleMark {
 type MarkSource = Pick<OfflineLine, "status" | "minutes_late" | "reason">;
 
 export function markRow(
-  student: { id: string; student_number: string; full_name: string },
+  student: { id: string; student_number: string; full_name: string; photo?: string | null },
   line: MarkSource | null | undefined,
   fallback: AttendanceStatus | null = "present",
 ): MarkRow {
@@ -53,6 +55,7 @@ export function markRow(
     student_id: student.id,
     student_number: student.student_number,
     full_name: student.full_name,
+    ...(student.photo ? { photo: student.photo } : {}),
     status: line ? line.status : fallback,
     minutes_late:
       line && line.status === "late" && line.minutes_late !== null && line.minutes_late !== undefined

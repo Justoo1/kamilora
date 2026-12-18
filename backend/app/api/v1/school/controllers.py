@@ -16,6 +16,7 @@ from starlette import status
 
 from api.v1.auth.dependencies import CurrentUser, require_permission
 from core.dependencies import CurrentCompany, DbSession
+from core.report_engine import pdf_response
 
 from . import (
     bulk_import,
@@ -59,6 +60,8 @@ from .schemas import (
     PeriodPresetsResponse,
     PeriodResponse,
     PeriodUpdate,
+    PhotoMatch,
+    PhotoMatchRequest,
     PresetCatalog,
     PresetPopulate,
     PresetPopulateResult,
@@ -87,6 +90,14 @@ from .schemas import (
     TimetablePublishResult,
     TimetableResponse,
     TimetableSlotIn,
+    YearEndClassesPreview,
+    YearEndClassesResult,
+    YearEndClassesRun,
+    YearEndPromotionPreview,
+    YearEndPromotionRun,
+    YearEndTimetablePreview,
+    YearEndTimetableResult,
+    YearEndTimetableRun,
 )
 from .services import classes as class_services
 from .services import closures as closure_services
@@ -94,12 +105,15 @@ from .services import curriculum, setup_presets
 from .services import electives as elective_services
 from .services import enrollments as enrollment_services
 from .services import guardians as guardian_services
+from .services import id_cards as id_card_services
 from .services import periods as period_services
+from .services import photos as photo_services
 from .services import profile as profile_services
 from .services import rooms as room_services
 from .services import students as student_services
 from .services import teachers as teacher_services
 from .services import timetable as timetable_services
+from .services import year_end as year_end_services
 from .services import years as year_services
 from .services.offline import SchoolBundle, school_bundle
 from .services.offline import Scope as OfflineScope
@@ -732,6 +746,18 @@ async def import_students(
 
 
 @router.post(
+    "/students/photo-matches",
+    response_model=list[PhotoMatch],
+    dependencies=[can_update],
+)
+def student_photo_matches(
+    db: DbSession, company_id: CurrentCompany, data: PhotoMatchRequest
+):
+    """Which student each picked file is for (its name is a student number)."""
+    return photo_services.photo_matches(db, data.names, company_id=company_id)
+
+
+@router.post(
     "/students/bulk-delete", response_model=BulkDeleteResult, dependencies=[can_delete]
 )
 def bulk_delete_students(db: DbSession, company_id: CurrentCompany, data: BulkIds):
@@ -783,6 +809,58 @@ def update_student(
 def delete_student(db: DbSession, company_id: CurrentCompany, student_id: UUID):
     student_services.delete_student(db, student_id, company_id=company_id)
     return Response(status_code=NO_CONTENT)
+
+
+@router.get("/students/{student_id}/photo", dependencies=[can_read])
+def get_student_photo(
+    db: DbSession,
+    company_id: CurrentCompany,
+    student_id: UUID,
+    size: Literal["thumb", "full"] = "full",
+):
+    return photo_services.photo_response(db, student_id, size, company_id=company_id)
+
+
+@router.put(
+    "/students/{student_id}/photo",
+    response_model=StudentResponse,
+    dependencies=[can_update],
+)
+async def upload_student_photo(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    student_id: UUID,
+    file: UploadFile = File(...),
+):
+    data = await file.read(photo_services.MAX_UPLOAD_BYTES + 1)
+    photo_services.set_photo(
+        db, student_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+    return student_services.get_student(db, student_id, company_id=company_id)
+
+
+@router.delete(
+    "/students/{student_id}/photo",
+    response_model=StudentResponse,
+    dependencies=[can_update],
+)
+def delete_student_photo(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    student_id: UUID,
+):
+    photo_services.remove_photo(
+        db, student_id, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+    return student_services.get_student(db, student_id, company_id=company_id)
+
+
+@router.get("/students/{student_id}/id-card", dependencies=[can_read])
+def student_id_card(db: DbSession, company_id: CurrentCompany, student_id: UUID):
+    pdf, name = id_card_services.student_card_pdf(db, student_id, company_id=company_id)
+    return pdf_response(pdf, name)
 
 
 # ── Guardians ─────────────────────────────────────────────────────────────────
@@ -1062,6 +1140,12 @@ def enroll_students(
     )
 
 
+@router.get("/classes/{class_id}/id-cards", dependencies=[can_read])
+def class_id_cards(db: DbSession, company_id: CurrentCompany, class_id: UUID):
+    pdf, name = id_card_services.class_cards_pdf(db, class_id, company_id=company_id)
+    return pdf_response(pdf, name)
+
+
 @router.post(
     "/classes/{class_id}/promote",
     response_model=PromotionResult,
@@ -1252,4 +1336,94 @@ def offline_bundle(
     work out a class list, with no connection."""
     return school_bundle(
         db, company_id=company_id, user_id=current_user.get_uuid(), scope=scope
+    )
+
+
+# ── Year end ──────────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/year-end/classes",
+    response_model=YearEndClassesPreview,
+    dependencies=[can_configure],
+)
+def year_end_classes_preview(
+    db: DbSession, company_id: CurrentCompany, from_year_id: UUID, to_year_id: UUID
+):
+    return year_end_services.classes_preview(
+        db, from_year_id, to_year_id, company_id=company_id
+    )
+
+
+@router.post(
+    "/year-end/classes",
+    response_model=YearEndClassesResult,
+    dependencies=[can_configure],
+)
+def year_end_copy_classes(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    data: YearEndClassesRun,
+):
+    return year_end_services.copy_classes(
+        db, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.get(
+    "/year-end/timetables",
+    response_model=YearEndTimetablePreview,
+    dependencies=[can_configure],
+)
+def year_end_timetables_preview(
+    db: DbSession, company_id: CurrentCompany, from_year_id: UUID, to_year_id: UUID
+):
+    return year_end_services.timetables_preview(
+        db, from_year_id, to_year_id, company_id=company_id
+    )
+
+
+@router.post(
+    "/year-end/timetables",
+    response_model=YearEndTimetableResult,
+    dependencies=[can_configure],
+)
+def year_end_copy_timetables(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    data: YearEndTimetableRun,
+):
+    return year_end_services.copy_timetables(
+        db, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.get(
+    "/year-end/promotion",
+    response_model=YearEndPromotionPreview,
+    dependencies=[can_configure],
+)
+def year_end_promotion_preview(
+    db: DbSession, company_id: CurrentCompany, from_year_id: UUID, to_year_id: UUID
+):
+    return year_end_services.promotion_preview(
+        db, from_year_id, to_year_id, company_id=company_id
+    )
+
+
+@router.post(
+    "/year-end/promotion",
+    response_model=PromotionResult,
+    dependencies=[can_configure],
+)
+def year_end_promote(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    data: YearEndPromotionRun,
+):
+    return year_end_services.promote_school(
+        db, data, company_id=company_id, actor_id=current_user.get_uuid()
     )

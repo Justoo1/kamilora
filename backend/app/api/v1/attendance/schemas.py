@@ -70,6 +70,8 @@ class SheetLine(BaseModel):
     student_id: UUID
     student_number: str
     full_name: str
+    #: The School photo's version (None: no photo), for the thumbnail.
+    photo_version: str | None = None
     status: AttendanceStatus
     minutes_late: int | None = None
     reason: str | None = None

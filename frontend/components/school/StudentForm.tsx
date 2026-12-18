@@ -75,6 +75,7 @@ import {
 import { StudentClassesPanel } from "./StudentClassesPanel";
 import { StudentElectivesPanel } from "./StudentElectivesPanel";
 import { StudentGuardiansPanel } from "./StudentGuardiansPanel";
+import { StudentPhotoPanel } from "./StudentPhotoPanel";
 
 function FieldError({ message }: { message?: string }) {
   return message ? <p className="mt-1 text-xs text-destructive">{message}</p> : null;
@@ -439,6 +440,8 @@ function StudentFormFields({ initial, onSaved }: { initial?: Student; onSaved: (
             {formError}
           </div>
         )}
+
+        {isEdit && <StudentPhotoPanel student={initial!} />}
 
         <form
           onSubmit={(e) => {

@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { openPdf } from "@/components/exams/files";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Modal } from "@/components/shared/Modal";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
@@ -39,6 +40,7 @@ import {
   deleteEnrollment,
   endEnrollment,
   fetchAcademicYear,
+  fetchClassIdCards,
   fetchClassOptions,
   fetchClassStudents,
   moveEnrollment,
@@ -48,6 +50,7 @@ import {
 } from "@/lib/school";
 
 import { ClassFieldError } from "./ClassFailureList";
+import { StudentPhoto } from "./StudentPhoto";
 import { EnrollStudentsDialog } from "./EnrollStudentsDialog";
 import { PromoteDialog } from "./PromoteDialog";
 
@@ -68,6 +71,8 @@ export function ClassStudentsPanel({ schoolClass }: { schoolClass: SchoolClass }
   const invalidate = useClassInvalidation(schoolClass.id);
 
   const [showPast, setShowPast] = useState(false);
+  const [cardsBusy, setCardsBusy] = useState(false);
+  const [cardsError, setCardsError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [promoteOpen, setPromoteOpen] = useState(false);
@@ -126,6 +131,18 @@ export function ClassStudentsPanel({ schoolClass }: { schoolClass: SchoolClass }
       : `${schoolClass.student_count} student${schoolClass.student_count === 1 ? "" : "s"}`;
   const full = schoolClass.capacity != null && schoolClass.student_count >= schoolClass.capacity;
 
+  const printCards = async () => {
+    setCardsError(null);
+    setCardsBusy(true);
+    try {
+      await openPdf(() => fetchClassIdCards(schoolClass.id));
+    } catch (err) {
+      setCardsError(formErrorFrom(err, "Couldn't make the ID cards."));
+    } finally {
+      setCardsBusy(false);
+    }
+  };
+
   return (
     <section className="border-t border-border px-6 py-6">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -135,6 +152,17 @@ export function ClassStudentsPanel({ schoolClass }: { schoolClass: SchoolClass }
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CheckField label="Show past students" checked={showPast} onChange={setShowPast} />
+          <GhostButton
+            onClick={printCards}
+            disabled={cardsBusy || activeRows.length === 0}
+            title={
+              activeRows.length === 0
+                ? `${schoolClass.name} has no students to print cards for`
+                : "An A4 sheet of ID cards, ten to a page"
+            }
+          >
+            {cardsBusy ? "Making cards…" : "ID cards"}
+          </GhostButton>
           {perms.canUpdate && (
             <GhostButton
               onClick={() => setPromoteOpen(true)}
@@ -160,6 +188,7 @@ export function ClassStudentsPanel({ schoolClass }: { schoolClass: SchoolClass }
         </div>
       </div>
 
+      {cardsError && <p className="mb-2 text-xs text-destructive">{cardsError}</p>}
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full min-w-[720px] text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
@@ -204,12 +233,18 @@ export function ClassStudentsPanel({ schoolClass }: { schoolClass: SchoolClass }
                     </td>
                   )}
                   <td className="px-3 py-2 font-mono text-xs">{row.student_number}</td>
-                  <td className="max-w-[16rem] truncate px-3 py-2" title={row.full_name}>
+                  <td className="max-w-[16rem] px-3 py-2" title={row.full_name}>
                     <Link
                       href={`/school/students/${row.student_id}`}
-                      className="text-primary underline-offset-2 hover:underline"
+                      className="flex min-w-0 items-center gap-2 text-primary underline-offset-2 hover:underline"
                     >
-                      {row.full_name}
+                      <StudentPhoto
+                        studentId={row.student_id}
+                        name={row.full_name}
+                        version={row.photo_version}
+                        size="xs"
+                      />
+                      <span className="truncate">{row.full_name}</span>
                     </Link>
                   </td>
                   <td className="px-3 py-2">{row.gender ? GENDER_LABELS[row.gender] : "—"}</td>

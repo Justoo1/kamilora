@@ -10,7 +10,9 @@ The rules, enforced here and not only by hiding buttons (CB-27):
   as "moved" and opens the new one the same day.
 - Promotion ends each student's enrollment as promoted / repeated and opens
   one in a class of a later year, or, for the last grade, marks the student
-  graduated.
+  graduated. A student moving on keeps their electives where the new class
+  teaches the same subject. The class page's Promote and the year-end
+  screen's whole-school promotion share ``move_on``.
 
 Every change is written to the student's audit trail; a promotion is also
 written to the class's.
@@ -28,8 +30,10 @@ from core.validators import company_today, field_error
 from ..models import (
     EnrollmentStatus,
     SchClass,
+    SchClassSubject,
     SchEnrollment,
     SchStudent,
+    SchStudentSubject,
     StudentStatus,
 )
 from ..schemas import (
@@ -50,6 +54,7 @@ from .common import (
     post_note,
     unprocessable,
 )
+from .photos import photo_version
 
 STUDENT_MODEL = SchStudent.__chatter_model__
 CLASS_MODEL = SchClass.__chatter_model__
@@ -195,6 +200,7 @@ def class_students(
             status=e.status,
             enrolled_on=e.enrolled_on,
             ended_on=e.ended_on,
+            photo_version=photo_version(e.student),
         )
         for e in rows
     ]
@@ -399,62 +405,125 @@ def end_active_enrollments(
 
 # ── Promotion ─────────────────────────────────────────────────────────────────
 
+OUTCOMES = {
+    "promote": EnrollmentStatus.promoted,
+    "repeat": EnrollmentStatus.repeated,
+    "complete": EnrollmentStatus.completed,
+}
+VERBS = {
+    "promote": "Promoted",
+    "repeat": "Repeating",
+    "complete": "Completed the school",
+}
 
-def promote(
-    db: Session,
-    class_id: UUID,
-    data: ClassPromotion,
-    *,
-    company_id: UUID,
-    actor_id: UUID | None,
-) -> PromotionResult:
-    source = get_or_404(db, SchClass, class_id, company_id=company_id, label="Class")
-    today = company_today(db, company_id)
+
+def check_target(source: SchClass, action: str, target: SchClass) -> None:
+    """The rules a promote / repeat target must meet (field errors)."""
     source_year = source.academic_year
-    ended_on = min(today, source_year.end_date)
-
-    target: SchClass | None = None
-    if data.action in ("promote", "repeat"):
-        target = load_class(
-            db, data.target_class_id, company_id=company_id, field="target_class_id"
+    if target.academic_year.start_date <= source_year.start_date:
+        raise field_error(
+            "target_class_id",
+            f"The target class must belong to a later academic year than {source_year.name}.",
         )
-        if target.academic_year.start_date <= source_year.start_date:
-            raise field_error(
-                "target_class_id",
-                f"The target class must belong to a later academic year than {source_year.name}.",
-            )
-        if (
-            data.action == "promote"
-            and target.grade_level.sequence <= source.grade_level.sequence
-        ):
-            raise field_error(
-                "target_class_id",
-                f"Promotion goes to a higher grade level than {source.grade_level.name}. "
-                "Use Repeat to keep students at the same level.",
-            )
-        if data.action == "repeat" and target.grade_level_id != source.grade_level_id:
-            raise field_error(
-                "target_class_id",
-                f"Repeating students stay at {source.grade_level.name}. Pick a "
-                f"{source.grade_level.name} class.",
-            )
-    elif data.effective_on is not None:
-        if data.effective_on > today:
-            raise field_error("effective_on", "Effective date can't be in the future.")
-        ended_on = data.effective_on
+    if (
+        action == "promote"
+        and target.grade_level.sequence <= source.grade_level.sequence
+    ):
+        raise field_error(
+            "target_class_id",
+            f"Promotion goes to a higher grade level than {source.grade_level.name}. "
+            "Use Repeat to keep students at the same level.",
+        )
+    if action == "repeat" and target.grade_level_id != source.grade_level_id:
+        raise field_error(
+            "target_class_id",
+            f"Repeating students stay at {source.grade_level.name}. Pick a "
+            f"{source.grade_level.name} class.",
+        )
 
+
+def carry_electives(
+    db: Session, student_id: UUID, source: SchClass, target: SchClass
+) -> list[str]:
+    """Link a student moving on to the same elective subjects in ``target``
+    where it teaches them. Returns the subjects carried."""
+    taken = (
+        db.query(SchStudentSubject)
+        .join(SchClassSubject, SchClassSubject.id == SchStudentSubject.class_subject_id)
+        .filter(
+            SchStudentSubject.student_id == student_id,
+            SchClassSubject.class_id == source.id,
+        )
+        .all()
+    )
+    if not taken:
+        return []
+    wanted = {row.class_subject.subject_id for row in taken}
+    targets = (
+        db.query(SchClassSubject)
+        .filter(
+            SchClassSubject.class_id == target.id,
+            SchClassSubject.subject_id.in_(wanted),
+        )
+        .all()
+    )
+    already = {
+        r.class_subject_id
+        for r in db.query(SchStudentSubject.class_subject_id).filter(
+            SchStudentSubject.student_id == student_id,
+            SchStudentSubject.class_subject_id.in_([t.id for t in targets]),
+        )
+    }
+    carried = []
+    for cs in targets:
+        if cs.subject.is_core:
+            continue
+        if cs.id not in already:
+            db.add(
+                SchStudentSubject(
+                    company_id=target.company_id,
+                    student_id=student_id,
+                    class_subject_id=cs.id,
+                )
+            )
+        carried.append(cs.subject.name)
+    db.flush()
+    return sorted(carried, key=str.lower)
+
+
+class Moved:
+    """One student moved on, for the notes written after the commit."""
+
+    def __init__(self, enr: SchEnrollment, carried: list[str]):
+        self.enrollment = enr
+        self.carried = carried
+
+
+def move_on(
+    db: Session,
+    source: SchClass,
+    action: str,
+    target: SchClass | None,
+    student_ids: list[UUID],
+    *,
+    ended_on: date,
+) -> tuple[list[Moved], list[BulkDeleteFailure]]:
+    """End these students' enrollments in ``source`` as promoted, repeated or
+    completed, and (promote, repeat) open one in ``target``. Checks each
+    student; the caller has checked the target with ``check_target``. Flushes,
+    never commits, so a whole school's promotion is one transaction."""
     enrollments = (
         db.query(SchEnrollment)
         .filter(
             SchEnrollment.class_id == source.id,
-            SchEnrollment.student_id.in_(list(dict.fromkeys(data.student_ids))),
+            SchEnrollment.student_id.in_(list(dict.fromkeys(student_ids))),
         )
         .all()
     )
     by_student = {e.student_id: e for e in enrollments}
     failed: list[BulkDeleteFailure] = []
     ready: list[SchEnrollment] = []
-    for student_id in dict.fromkeys(data.student_ids):
+    for student_id in dict.fromkeys(student_ids):
         enr = by_student.get(student_id)
         if enr is None:
             failed.append(
@@ -488,47 +557,52 @@ def promote(
     if target is not None and ready:
         check_can_enroll(db, target, adding=len(ready), field="target_class_id")
 
-    outcome = {
-        "promote": EnrollmentStatus.promoted,
-        "repeat": EnrollmentStatus.repeated,
-        "complete": EnrollmentStatus.completed,
-    }[data.action]
+    moved: list[Moved] = []
     for enr in ready:
-        enr.status = outcome
+        enr.status = OUTCOMES[action]
         enr.ended_on = max(ended_on, enr.enrolled_on)
+        carried: list[str] = []
         if target is not None:
             add_enrollment(
                 db, target, enr.student, enrolled_on=target.academic_year.start_date
             )
+            carried = carry_electives(db, enr.student_id, source, target)
         else:
             enr.student.status = StudentStatus.graduated
             enr.student.left_on = enr.ended_on
+        moved.append(Moved(enr, carried))
     db.flush()
-    safe_commit(db)
+    return moved, failed
 
-    if not ready:
-        if failed:
-            raise conflict(
-                "No student was moved: " + " ".join(f.reason for f in failed[:5])
-            )
-        return PromotionResult(moved=0, failed=failed)
 
-    verb = {
-        "promote": "Promoted",
-        "repeat": "Repeating",
-        "complete": "Completed the school",
-    }[data.action]
+def note_moves(
+    db: Session,
+    source: SchClass,
+    action: str,
+    target: SchClass | None,
+    moved: list[Moved],
+    *,
+    company_id: UUID,
+    actor_id: UUID | None,
+) -> None:
+    """The audit notes for a promotion, after it is committed."""
+    if not moved:
+        return
+    verb = VERBS[action]
     where = f" to {target.name} ({target.academic_year.name})" if target else ""
-    for enr in ready:
+    for m in moved:
+        body = f"{verb} from {source.name}{where}."
+        if m.carried:
+            body += "\nElectives carried: " + ", ".join(m.carried) + "."
         post_note(
             db,
             res_model=STUDENT_MODEL,
-            res_id=enr.student_id,
+            res_id=m.enrollment.student_id,
             company_id=company_id,
             actor_id=actor_id,
             # The status change itself (Active → Graduated) is logged by
             # field tracking; this says why.
-            body=f"{verb} from {source.name}{where}.",
+            body=body,
         )
     post_note(
         db,
@@ -536,6 +610,46 @@ def promote(
         res_id=source.id,
         company_id=company_id,
         actor_id=actor_id,
-        body=f"{verb}{where}: {len(ready)} student{'s' if len(ready) != 1 else ''}.",
+        body=f"{verb}{where}: {len(moved)} student{'s' if len(moved) != 1 else ''}.",
     )
-    return PromotionResult(moved=len(ready), failed=failed)
+
+
+def promote(
+    db: Session,
+    class_id: UUID,
+    data: ClassPromotion,
+    *,
+    company_id: UUID,
+    actor_id: UUID | None,
+) -> PromotionResult:
+    source = get_or_404(db, SchClass, class_id, company_id=company_id, label="Class")
+    today = company_today(db, company_id)
+    ended_on = min(today, source.academic_year.end_date)
+
+    target: SchClass | None = None
+    if data.action in ("promote", "repeat"):
+        target = load_class(
+            db, data.target_class_id, company_id=company_id, field="target_class_id"
+        )
+        check_target(source, data.action, target)
+    elif data.effective_on is not None:
+        if data.effective_on > today:
+            raise field_error("effective_on", "Effective date can't be in the future.")
+        ended_on = data.effective_on
+
+    moved, failed = move_on(
+        db, source, data.action, target, data.student_ids, ended_on=ended_on
+    )
+    safe_commit(db)
+
+    if not moved:
+        if failed:
+            raise conflict(
+                "No student was moved: " + " ".join(f.reason for f in failed[:5])
+            )
+        return PromotionResult(moved=0, failed=failed)
+
+    note_moves(
+        db, source, data.action, target, moved, company_id=company_id, actor_id=actor_id
+    )
+    return PromotionResult(moved=len(moved), failed=failed)

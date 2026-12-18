@@ -7,6 +7,7 @@
  */
 
 import { StatusToggle } from "@/components/attendance/StatusToggle";
+import { StudentPhoto } from "@/components/school/StudentPhoto";
 import { ATTENDANCE_STATUSES, ATTENDANCE_STATUS_LABELS, ATT_LIMITS, type AttendanceStatus } from "@/lib/attendance";
 import { cn } from "@/lib/utils";
 
@@ -75,8 +76,16 @@ export function MarksTable({
               <tr key={r.student_id} data-testid={`row-${r.student_id}`} className={cn(err && "bg-destructive/5")}>
                 <td className="px-3 py-2 align-top font-mono text-xs text-muted-foreground">{r.student_number}</td>
                 <td className="max-w-[16rem] px-3 py-2 align-top">
-                  <span className="block truncate font-medium" title={r.full_name}>
-                    {r.full_name}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <StudentPhoto
+                      studentId={r.student_id}
+                      name={r.full_name}
+                      dataUri={r.photo ?? null}
+                      size="sm"
+                    />
+                    <span className="block truncate font-medium" title={r.full_name}>
+                      {r.full_name}
+                    </span>
                   </span>
                   {note?.(r)}
                   {err?.status && <p className="mt-1 text-xs text-destructive">{err.status}</p>}

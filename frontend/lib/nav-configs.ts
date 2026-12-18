@@ -1830,6 +1830,7 @@ export const SCHOOL_NAV: AppSidebarConfig = {
         { type: "leaf", label: "Closures",       href: "/school/config/closures" },
         { type: "leaf", label: "Programmes",     href: "/school/config/programmes" },
         { type: "leaf", label: "School Profile", href: "/school/config/profile" },
+        { type: "leaf", label: "Year End",       href: "/school/year-end" },
       ],
     },
   ],

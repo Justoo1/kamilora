@@ -15,6 +15,15 @@ from PIL import Image
 
 from tests.helpers.users import bearer_for_email, create_verified_user
 
+
+@pytest.fixture(autouse=True)
+def no_site_port(monkeypatch):
+    """Emailed site links are compared without a port; a developer's .env
+    may set SITE_PORT for their own stack (the dev frontend's 3100)."""
+    from core.config import config
+
+    monkeypatch.setattr(config, "SITE_PORT", "")
+
 A = "/admissions"
 TODAY = date.today()
 

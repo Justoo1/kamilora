@@ -19,6 +19,7 @@ import { RELATIONSHIP_LABELS, type GuardianRelationship } from "@/lib/school";
 
 import { DeviceLoading, DeviceReadError, NothingDownloaded, classHref, classesOn } from "./common";
 import { genderLabel, statusLabel, statusTone } from "./OfflineStudents";
+import { StudentPhoto } from "@/components/school/StudentPhoto";
 
 const NONE = <span className="text-muted-foreground">—</span>;
 
@@ -116,6 +117,14 @@ function StudentProfile({ school, student }: { school: SchoolBundle; student: Of
         title={student.full_name}
         status={<StatusPill tone={statusTone(student.status)}>{statusLabel(student.status)}</StatusPill>}
       />
+      <div className="mx-6 mt-4">
+        <StudentPhoto
+          studentId={student.id}
+          name={student.full_name}
+          dataUri={student.photo ?? null}
+          size="lg"
+        />
+      </div>
       {student.medical_notes && (
         <div
           role="note"

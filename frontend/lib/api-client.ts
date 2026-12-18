@@ -316,6 +316,12 @@ export const apiClient = {
       release,
     );
   },
+  putForm<T>(path: string, formData: FormData, options?: FetchOptions) {
+    const release = holdActivity();
+    return apiFetch<T>(path, { ...options, method: "PUT", body: formData }).finally(
+      release,
+    );
+  },
   patchForm<T>(path: string, formData: FormData, options?: FetchOptions) {
     const release = holdActivity();
     return apiFetch<T>(path, { ...options, method: "PATCH", body: formData }).finally(

@@ -238,13 +238,17 @@ def test_active_grade_levels_each_have_their_own_order(client, manager):
         "/grade-levels",
         {"name": "Class 1", "sequence": 10, "is_active": False},
     )
-    r = client.patch(f"{S}/grade-levels/{old['id']}", headers=h, json={"is_active": True})
+    r = client.patch(
+        f"{S}/grade-levels/{old['id']}", headers=h, json={"is_active": True}
+    )
     assert r.status_code == 422
     p2 = post(client, h, "/grade-levels", {"name": "Primary 2", "sequence": 20})
     r = client.patch(f"{S}/grade-levels/{p2['id']}", headers=h, json={"sequence": 10})
     assert r.status_code == 422
     # Renaming a level keeps its own number.
-    r = client.patch(f"{S}/grade-levels/{p1['id']}", headers=h, json={"name": "Basic 1"})
+    r = client.patch(
+        f"{S}/grade-levels/{p1['id']}", headers=h, json={"name": "Basic 1"}
+    )
     assert r.status_code == 200
 
 

@@ -696,3 +696,72 @@ def test_the_email_body_escapes_every_value():
     )
     assert "<b>Kofi</b>" not in body and "&lt;b&gt;Kofi&lt;/b&gt;" in body
     assert "St Mary&#x27;s &amp; Co" in body and "A &lt;B&gt;" in body
+
+
+def test_report_cards_carry_the_school_photo(
+    client, db, monkeypatch, tmp_path, school, exm_manager, world
+):
+    """A student's School photo prints on the card unless the Exams setting
+    turns photos off. It is read at printing time, not frozen."""
+    import io
+    import uuid
+
+    from PIL import Image
+
+    from api.v1.exams.models import ExmReportSet
+    from api.v1.exams.report_contexts import card_pdf_ctx
+    from api.v1.school.services import photos
+    from core import storage
+
+    monkeypatch.setattr(storage, "UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(storage, "_r2_configured", lambda: False)
+    h = exm_manager["headers"]
+    fill_term(client, h, world)
+    rs = _create(client, h, world)
+    ama = _report(rs, "Ama")
+    buf = io.BytesIO()
+    Image.new("RGB", (400, 500), (10, 120, 200)).save(buf, format="JPEG")
+    photos.set_photo(
+        db,
+        uuid.UUID(ama["student"]["id"]),
+        buf.getvalue(),
+        company_id=school.id,
+        actor_id=None,
+    )
+
+    def cards():
+        row = db.get(ExmReportSet, uuid.UUID(rs["id"]))
+        db.refresh(row)
+        ctx = card_pdf_ctx(db, company_id=school.id, rs=row, reports=row.reports)
+        return {c["data"]["student"]["name"]: c.get("photo") for c in ctx["cards"]}
+
+    printed = cards()
+    assert printed[ama["student"]["name"]].startswith("data:image/jpeg;base64,")
+    assert sum(1 for p in printed.values() if p) == 1
+    _is_pdf(client.get(f"{E}/report-sets/{rs['id']}/pdf", headers=h))
+
+    settings = client.get(f"{E}/settings", headers=h).json()
+    assert settings["report_card_photos"] is True
+    r = client.put(
+        f"{E}/settings",
+        headers=h,
+        json={
+            "class_score_weight": settings["class_score_weight"],
+            "exam_weight": settings["exam_weight"],
+            "pass_mark": settings["pass_mark"],
+            "report_card_photos": False,
+        },
+    )
+    assert r.status_code == 200 and r.json()["report_card_photos"] is False, r.text
+    assert not any(cards().values())
+    # Leaving the field out keeps it as it is.
+    r = client.put(
+        f"{E}/settings",
+        headers=h,
+        json={
+            "class_score_weight": settings["class_score_weight"],
+            "exam_weight": settings["exam_weight"],
+            "pass_mark": settings["pass_mark"],
+        },
+    )
+    assert r.json()["report_card_photos"] is False

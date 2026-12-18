@@ -49,6 +49,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     SmallInteger,
     String,
     Table,
@@ -58,7 +59,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 
 from api.v1.chatter.mixin import Chattered
 from api.v1.chatter.registry import register_chatter_model
@@ -353,6 +354,14 @@ class SchStudent(Chattered, BaseModel):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
     )
+    #: The photo (``services/photos.py``): the image itself in storage, at
+    #: most 800 px, and a 200 px square JPEG kept here so lists, registers and
+    #: the offline bundle never go to storage. ``photo_updated_at`` versions
+    #: the browser's cached copy.
+    photo_backend = Column(String(8), nullable=True)
+    photo_key = Column(String(255), nullable=True)
+    photo_thumb = deferred(Column(LargeBinary, nullable=True))
+    photo_updated_at = Column(DateTime(timezone=True), nullable=True)
 
     guardian_links = relationship(
         "SchGuardianLink",
@@ -469,6 +478,15 @@ class SchClass(Chattered, BaseModel):
     )
     capacity = Column(Integer, nullable=True)
     room = Column(String(64), nullable=True)
+    #: The class this one was copied from at year end (next year's Primary 3A
+    #: remembers this year's): the timetable copy and the repeat target
+    #: follow it.
+    previous_class_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_classes.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
 
     academic_year = relationship("SchAcademicYear", lazy="joined")
     grade_level = relationship("SchGradeLevel", lazy="joined")

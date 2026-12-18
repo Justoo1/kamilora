@@ -26,10 +26,12 @@ def fixed_today(monkeypatch):
     from api.v1.school.services import (
         closures,
         enrollments,
+        id_cards,
         offline,
         profile,
         students,
         timetable,
+        year_end,
         years,
     )
 
@@ -37,10 +39,12 @@ def fixed_today(monkeypatch):
         bulk_import,
         closures,
         enrollments,
+        id_cards,
         offline,
         profile,
         students,
         timetable,
+        year_end,
         years,
     ):
         monkeypatch.setattr(module, "company_today", lambda db, company_id: TODAY)

@@ -14,6 +14,7 @@ Static paths are declared before the ``/{id}`` routes that share a prefix.
 
 import asyncio
 import re
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -36,6 +37,7 @@ from api.v1.auth.dependencies import (
 from api.v1.auth.schemas import AccessTokenResponse
 from api.v1.fees import online as fee_online
 from api.v1.online_payments.schemas import PayerStatus, StartOut
+from api.v1.school.services import photos as photo_services
 from api.v1.users.models import PortalKind, User
 from core.dependencies import CurrentCompany, DbSession
 from core.middlewares import limiter
@@ -187,6 +189,21 @@ def my_announcement(db: DbSession, current_user: CurrentUser, announcement_id: U
 def child_overview(db: DbSession, current_user: CurrentUser, student_id: UUID):
     user = _me(db, current_user)
     return family.overview(db, user, student_or_404(db, user, student_id))
+
+
+@router.get("/my/students/{student_id}/photo")
+def child_photo(
+    db: DbSession,
+    current_user: CurrentUser,
+    student_id: UUID,
+    size: Literal["thumb", "full"] = "thumb",
+):
+    """The child's School photo, for the family's own children only."""
+    user = _me(db, current_user)
+    mine = student_or_404(db, user, student_id)
+    return photo_services.photo_response(
+        db, mine.student.id, size, company_id=mine.student.company_id
+    )
 
 
 @router.get("/my/students/{student_id}/attendance", response_model=ChildAttendance)

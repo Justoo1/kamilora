@@ -62,6 +62,7 @@ class SettingsOut(BaseModel):
     exam_weight: int
     pass_mark: float
     default_scale: Ref | None = None
+    report_card_photos: bool = True
 
 
 class SettingsIn(BaseModel):
@@ -69,6 +70,8 @@ class SettingsIn(BaseModel):
     exam_weight: int = Field(ge=0, le=100)
     pass_mark: Percent
     default_scale_id: UUID | None = None
+    #: Left out: unchanged.
+    report_card_photos: bool | None = None
 
     @model_validator(mode="after")
     def _weights_sum(self):

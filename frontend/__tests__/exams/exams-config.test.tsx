@@ -136,7 +136,21 @@ describe("Exam settings", () => {
         exam_weight: 60,
         pass_mark: 50,
         default_scale_id: "s1",
+        report_card_photos: true,
       }),
+    );
+  });
+
+  it("turns photos on report cards off", async () => {
+    render(<ExamSettingsForm />);
+    const box = await screen.findByLabelText("Photos on report cards");
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ report_card_photos: false }),
+      ),
     );
   });
 

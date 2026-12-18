@@ -114,6 +114,8 @@ export interface ExamSettings {
   exam_weight: number;
   pass_mark: number;
   default_scale: Ref | null;
+  /** Print the student's School photo on report cards. */
+  report_card_photos?: boolean;
 }
 
 export interface ExamSettingsInput {
@@ -121,6 +123,7 @@ export interface ExamSettingsInput {
   exam_weight: number;
   pass_mark: number;
   default_scale_id: string | null;
+  report_card_photos?: boolean;
 }
 
 export const getSettings = () => apiClient.get<ExamSettings>(`${BASE}/settings`);

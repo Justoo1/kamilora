@@ -227,3 +227,35 @@ def test_invited_but_not_accepted_cannot_use_the_portal(client, ptl_manager, wor
         data={"username": world["emails"]["Kofi"], "password": "anything-at-all"},
     )
     assert r.status_code == 400
+
+
+def test_child_photo_for_the_family_only(
+    client, db, monkeypatch, tmp_path, school, world, kwame, efua
+):
+    import io
+    import uuid
+
+    from PIL import Image
+
+    from api.v1.school.services import photos
+    from core import storage
+
+    monkeypatch.setattr(storage, "UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setattr(storage, "_r2_configured", lambda: False)
+    kofi, ama = _kid(world, "Kofi"), _kid(world, "Ama")
+    r = client.get(f"{P}/my/students/{kofi}/photo", headers=kwame)
+    assert r.status_code == 404, "no photo yet"
+    assert pget(client, kwame, "/me")["children"][0]["photo_version"] is None
+
+    buf = io.BytesIO()
+    Image.new("RGB", (300, 400), (0, 90, 40)).save(buf, format="JPEG")
+    photos.set_photo(
+        db, uuid.UUID(kofi), buf.getvalue(), company_id=school.id, actor_id=None
+    )
+    assert pget(client, kwame, "/me")["children"][0]["photo_version"]
+    r = client.get(f"{P}/my/students/{kofi}/photo", headers=kwame)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    r = client.get(f"{P}/my/students/{kofi}/photo", headers=efua)
+    assert r.status_code == 404
+    r = client.get(f"{P}/my/students/{ama}/photo", headers=efua)
+    assert r.status_code == 404, "Ama has no photo"

@@ -240,6 +240,8 @@ class ChildOut(BaseModel):
     is_primary: bool
     is_self: bool
     sees_fees: bool
+    #: The School photo's version (None: no photo).
+    photo_version: str | None = None
 
 
 class PortalMe(BaseModel):

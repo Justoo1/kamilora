@@ -28,6 +28,7 @@ from api.v1.school.models import (
 from api.v1.school.services import closures as closure_services
 from api.v1.school.services import timetable as timetable_services
 from api.v1.school.services.common import closure_on, current_year
+from api.v1.school.services.photos import photo_version
 from api.v1.school.website_sources import term_dates as school_term_dates
 from api.v1.users.models import User
 from core.apps import app_enabled
@@ -111,6 +112,7 @@ def _child(mine: MyStudent, placed: dict, fees_on: bool) -> ChildOut:
         is_primary=mine.is_primary,
         is_self=mine.is_self,
         sees_fees=mine.sees_fees and fees_on,
+        photo_version=photo_version(s),
     )
 
 

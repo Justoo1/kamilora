@@ -395,6 +395,8 @@ export interface StudentListItem {
   status: StudentStatus;
   current_class: CurrentClass | null;
   primary_guardian: string | null;
+  /** Changes with the photo; null when the student has none. */
+  photo_version?: string | null;
 }
 
 export interface Student extends StudentListItem {
@@ -606,6 +608,7 @@ export interface ClassStudent {
   status: EnrollmentStatus;
   enrolled_on: string;
   ended_on: string | null;
+  photo_version?: string | null;
 }
 
 export const fetchClasses = (p: ClassListParams) =>
@@ -1130,3 +1133,193 @@ export const setStudentElectives = (studentId: string, classSubjectIds: string[]
   apiClient.put<StudentElectives>(`${BASE}/students/${studentId}/electives`, {
     class_subject_ids: classSubjectIds,
   });
+
+// ── Photos and ID cards ───────────────────────────────────────────────────────
+
+export type PhotoSize = "thumb" | "full";
+
+/** Accepted photo files, matching `services/photos.py`. */
+export const PHOTO_ACCEPT = "image/jpeg,image/png,image/webp";
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+
+export const fetchStudentPhoto = (id: string, size: PhotoSize, version: string) =>
+  apiClient.getBlob(`${BASE}/students/${id}/photo${qs({ size, v: version })}`);
+
+export function uploadStudentPhoto(id: string, file: Blob, name = "photo.jpg") {
+  const form = new FormData();
+  form.append("file", file, name);
+  return apiClient.putForm<Student>(`${BASE}/students/${id}/photo`, form);
+}
+
+export const removeStudentPhoto = (id: string) =>
+  apiClient.delete<Student>(`${BASE}/students/${id}/photo`);
+
+export interface PhotoMatch {
+  name: string;
+  student_id: string | null;
+  student_number: string | null;
+  full_name: string | null;
+  status: StudentStatus | null;
+  has_photo: boolean;
+  photo_version?: string | null;
+}
+
+export const fetchPhotoMatches = (names: string[]) =>
+  apiClient.post<PhotoMatch[]>(`${BASE}/students/photo-matches`, { names });
+
+export const fetchStudentIdCard = (id: string) =>
+  apiClient.getBlob(`${BASE}/students/${id}/id-card`);
+export const fetchClassIdCards = (id: string) =>
+  apiClient.getBlob(`${BASE}/classes/${id}/id-cards`);
+
+/** Why a picked file can't be a photo, or null. Mirrors the server's rules. */
+export function photoFileProblem(file: { name: string; type: string; size: number }): string | null {
+  const name = file.name.toLowerCase();
+  if (/\.(heic|heif)$/.test(name) || /heic|heif/.test(file.type)) {
+    return "This is an HEIC photo (an iPhone's own format). Save it as JPEG first.";
+  }
+  const typed = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
+  const named = /\.(jpe?g|png|webp)$/.test(name);
+  if (!typed && !named) return "Use a JPEG, PNG or WebP image.";
+  if (file.size === 0) return "The file is empty.";
+  if (file.size > PHOTO_MAX_BYTES) {
+    return `The photo is ${(file.size / 1024 / 1024).toFixed(1)} MB; the most is 10 MB.`;
+  }
+  return null;
+}
+
+// ── Year end ──────────────────────────────────────────────────────────────────
+
+export interface YearEndYears {
+  from_year_id: string;
+  to_year_id: string;
+}
+
+export interface YearEndSkipped {
+  name: string;
+  reason: string;
+}
+
+export interface YearEndDone {
+  class_id: string;
+  name: string;
+  lessons?: number | null;
+}
+
+export type YearEndStatus = "create" | "exists" | "skip";
+export type YearEndTimetableStatus = "copy" | "exists" | "skip";
+
+export interface YearEndClassItem {
+  class_id: string;
+  name: string;
+  grade_level: string;
+  programme: string | null;
+  class_teacher: string | null;
+  room: string | null;
+  capacity: number | null;
+  subject_count: number;
+  student_count: number;
+  status: YearEndStatus;
+  reason: string | null;
+  existing_class_id: string | null;
+  notes: string[];
+}
+
+export interface YearEndClassesPreview {
+  from_year: string;
+  to_year: string;
+  classes: YearEndClassItem[];
+}
+
+export interface YearEndClassesResult {
+  created: YearEndDone[];
+  skipped: YearEndSkipped[];
+}
+
+export interface YearEndTimetableItem {
+  class_id: string;
+  name: string;
+  from_class: string;
+  source_term: string | null;
+  lessons: number;
+  status: YearEndTimetableStatus;
+  reason: string | null;
+}
+
+export interface YearEndTimetablePreview {
+  from_year: string;
+  to_year: string;
+  term_id: string | null;
+  term: string | null;
+  classes: YearEndTimetableItem[];
+}
+
+export interface YearEndTimetableResult {
+  term: string;
+  copied: YearEndDone[];
+  skipped: YearEndSkipped[];
+}
+
+export interface YearEndTargetClass {
+  id: string;
+  name: string;
+  grade_level_id: string;
+  grade_level: string;
+  grade_sequence: number;
+  programme: string | null;
+  capacity: number | null;
+  student_count: number;
+}
+
+export interface YearEndPromotionStudent {
+  student_id: string;
+  student_number: string;
+  full_name: string;
+  gender: Gender | null;
+  photo_version?: string | null;
+}
+
+export interface YearEndPromotionClass {
+  class_id: string;
+  name: string;
+  grade_level: string;
+  grade_sequence: number;
+  next_grade_level: string | null;
+  action: PromotionAction;
+  target_class_id: string | null;
+  repeat_class_id: string | null;
+  note: string | null;
+  students: YearEndPromotionStudent[];
+}
+
+export interface YearEndPromotionPreview {
+  from_year: string;
+  to_year: string;
+  classes: YearEndPromotionClass[];
+  targets: YearEndTargetClass[];
+}
+
+export interface YearEndMove {
+  student_id: string;
+  class_id: string;
+  action: PromotionAction;
+  target_class_id: string | null;
+}
+
+const yearsQs = (y: YearEndYears) => qs(y);
+
+export const fetchYearEndClasses = (y: YearEndYears) =>
+  apiClient.get<YearEndClassesPreview>(`${BASE}/year-end/classes${yearsQs(y)}`);
+export const copyYearEndClasses = (y: YearEndYears, classIds: string[]) =>
+  apiClient.post<YearEndClassesResult>(`${BASE}/year-end/classes`, { ...y, class_ids: classIds });
+export const fetchYearEndTimetables = (y: YearEndYears) =>
+  apiClient.get<YearEndTimetablePreview>(`${BASE}/year-end/timetables${yearsQs(y)}`);
+export const copyYearEndTimetables = (y: YearEndYears, classIds: string[]) =>
+  apiClient.post<YearEndTimetableResult>(`${BASE}/year-end/timetables`, {
+    ...y,
+    class_ids: classIds,
+  });
+export const fetchYearEndPromotion = (y: YearEndYears) =>
+  apiClient.get<YearEndPromotionPreview>(`${BASE}/year-end/promotion${yearsQs(y)}`);
+export const promoteSchool = (y: YearEndYears, moves: YearEndMove[]) =>
+  apiClient.post<PromotionResult>(`${BASE}/year-end/promotion`, { ...y, moves });

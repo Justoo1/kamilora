@@ -8,7 +8,7 @@ stored row on a PATCH (CB-01).
 """
 
 from datetime import date, datetime, time
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
@@ -513,6 +513,9 @@ class StudentListItem(BaseModel):
     status: StudentStatus
     current_class: CurrentClass | None = None
     primary_guardian: str | None = None
+    #: Changes whenever the photo does (None: no photo), so the browser's
+    #: cached copy is replaced (``services/photos.py::photo_version``).
+    photo_version: str | None = None
 
 
 class EnrollmentHistoryItem(BaseModel):
@@ -538,6 +541,22 @@ class StudentResponse(StudentListItem):
     notes: str | None
     guardians: list[GuardianSummary] = []
     enrollments: list[EnrollmentHistoryItem] = []
+
+
+class PhotoMatchRequest(BaseModel):
+    """File names picked for a bulk photo upload."""
+
+    names: list[Annotated[str, Field(max_length=255)]] = Field(max_length=2000)
+
+
+class PhotoMatch(BaseModel):
+    name: str
+    student_id: UUID | None = None
+    student_number: str | None = None
+    full_name: str | None = None
+    status: StudentStatus | None = None
+    has_photo: bool = False
+    photo_version: str | None = None
 
 
 class StudentOption(BaseModel):
@@ -713,6 +732,7 @@ class ClassStudentItem(BaseModel):
     status: EnrollmentStatus
     enrolled_on: date
     ended_on: date | None
+    photo_version: str | None = None
 
 
 class EnrollmentEnd(BaseModel):
@@ -754,6 +774,141 @@ class ClassPromotion(BaseModel):
 class PromotionResult(BaseModel):
     moved: int
     failed: list[BulkDeleteFailure] = []
+
+
+# ── Year end ──────────────────────────────────────────────────────────────────
+
+
+class YearEndSkipped(BaseModel):
+    name: str
+    reason: str
+
+
+class YearEndDone(BaseModel):
+    class_id: UUID
+    name: str
+    lessons: int | None = None
+
+
+class YearEndClassItem(BaseModel):
+    """A class of the from-year and what copying it would do: ``create``,
+    ``exists`` (next year already has a class of that name) or ``skip``."""
+
+    class_id: UUID
+    name: str
+    grade_level: str
+    programme: str | None = None
+    class_teacher: str | None = None
+    room: str | None = None
+    capacity: int | None = None
+    subject_count: int = 0
+    student_count: int = 0
+    status: Literal["create", "exists", "skip"]
+    reason: str | None = None
+    existing_class_id: UUID | None = None
+    #: What the copy leaves off (an inactive teacher, subject or programme).
+    notes: list[str] = []
+
+
+class YearEndClassesPreview(BaseModel):
+    from_year: str
+    to_year: str
+    classes: list[YearEndClassItem] = []
+
+
+class YearEndYears(BaseModel):
+    from_year_id: UUID
+    to_year_id: UUID
+
+
+class YearEndClassesRun(YearEndYears):
+    class_ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
+class YearEndClassesResult(BaseModel):
+    created: list[YearEndDone] = []
+    skipped: list[YearEndSkipped] = []
+
+
+class YearEndTimetableItem(BaseModel):
+    class_id: UUID
+    name: str
+    from_class: str
+    source_term: str | None = None
+    lessons: int = 0
+    status: Literal["copy", "exists", "skip"]
+    reason: str | None = None
+
+
+class YearEndTimetablePreview(BaseModel):
+    from_year: str
+    to_year: str
+    #: Next year's first term, which the lessons go into.
+    term_id: UUID | None = None
+    term: str | None = None
+    classes: list[YearEndTimetableItem] = []
+
+
+class YearEndTimetableRun(YearEndYears):
+    class_ids: list[UUID] = Field(min_length=1, max_length=500)
+
+
+class YearEndTimetableResult(BaseModel):
+    term: str
+    copied: list[YearEndDone] = []
+    skipped: list[YearEndSkipped] = []
+
+
+class YearEndTargetClass(BaseModel):
+    id: UUID
+    name: str
+    grade_level_id: UUID
+    grade_level: str
+    grade_sequence: int
+    programme: str | None = None
+    capacity: int | None = None
+    student_count: int = 0
+
+
+class YearEndPromotionStudent(BaseModel):
+    student_id: UUID
+    student_number: str
+    full_name: str
+    gender: Gender | None = None
+    photo_version: str | None = None
+
+
+class YearEndPromotionClass(BaseModel):
+    class_id: UUID
+    name: str
+    grade_level: str
+    grade_sequence: int
+    #: None: the last grade level, whose students complete the school.
+    next_grade_level: str | None = None
+    action: PromotionAction = "promote"
+    target_class_id: UUID | None = None
+    repeat_class_id: UUID | None = None
+    note: str | None = None
+    students: list[YearEndPromotionStudent] = []
+
+
+class YearEndPromotionPreview(BaseModel):
+    from_year: str
+    to_year: str
+    classes: list[YearEndPromotionClass] = []
+    #: Next year's classes, for the pickers.
+    targets: list[YearEndTargetClass] = []
+
+
+class YearEndMove(BaseModel):
+    student_id: UUID
+    class_id: UUID
+    action: PromotionAction
+    target_class_id: UUID | None = None
+
+
+class YearEndPromotionRun(YearEndYears):
+    moves: list[YearEndMove] = Field(min_length=1, max_length=5000)
 
 
 # ── School profile ────────────────────────────────────────────────────────────

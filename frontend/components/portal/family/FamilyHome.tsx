@@ -16,6 +16,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { RichTextView } from "@/components/shared/RichTextView";
 
 import { usePortalMe } from "./PortalShell";
+import { StudentPhoto } from "@/components/school/StudentPhoto";
 
 function ChildCard({ child }: { child: Child }) {
   const detail = [child.class_name, child.academic_year].filter(Boolean).join(" · ");
@@ -24,12 +25,22 @@ function ChildCard({ child }: { child: Child }) {
       href={`/portal/students/${child.id}`}
       className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 hover:bg-primary/5"
     >
-      <span
-        aria-hidden="true"
-        className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
-      >
-        {child.first_name.slice(0, 1).toUpperCase()}
-      </span>
+      {child.photo_version ? (
+        <StudentPhoto
+          studentId={child.id}
+          name={child.name}
+          version={child.photo_version}
+          source="portal"
+          className="size-10"
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+        >
+          {child.first_name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-foreground" title={child.name}>
           {child.name}

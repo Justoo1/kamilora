@@ -89,6 +89,8 @@ export interface SheetLine {
   student_id: string;
   student_number: string;
   full_name: string;
+  /** The School photo's version; null or absent = no photo. */
+  photo_version?: string | null;
   status: AttendanceStatus;
   minutes_late: number | null;
   reason: string | null;

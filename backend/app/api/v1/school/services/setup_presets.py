@@ -155,7 +155,9 @@ def _place_levels(
     canon = [n for g in gh.GRADE_GROUPS for n in g.names]
     rows = (
         db.query(SchGradeLevel.name, SchGradeLevel.sequence)
-        .filter(SchGradeLevel.company_id == company_id, SchGradeLevel.is_active.is_(True))
+        .filter(
+            SchGradeLevel.company_id == company_id, SchGradeLevel.is_active.is_(True)
+        )
         .all()
     )
     taken = {int(seq) for _, seq in rows}

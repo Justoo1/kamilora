@@ -102,6 +102,11 @@ class ExmSettings(BaseModel):
         nullable=True,
     )
 
+    #: Print the student's School photo on report cards.
+    report_card_photos = Column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+
     default_scale = relationship("ExmGradingScale", lazy="joined")
 
     __table_args__ = (

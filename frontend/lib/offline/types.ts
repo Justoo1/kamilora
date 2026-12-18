@@ -66,6 +66,8 @@ export interface OfflineStudent {
   email: string | null;
   address: string | null;
   medical_notes: string | null;
+  /** The 200 px thumbnail as a data URI; absent in bundles saved before it. */
+  photo?: string | null;
   guardians: OfflineGuardian[];
 }
 

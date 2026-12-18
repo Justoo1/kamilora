@@ -225,7 +225,7 @@ function serverSheet(lines: SheetLine[], overrides: Partial<Sheet> = {}): Sheet 
 }
 
 const names = () =>
-  screen.getAllByTestId(/^row-/).map((r) => r.querySelectorAll("td")[1].querySelector("span")?.textContent);
+  screen.getAllByTestId(/^row-/).map((r) => r.querySelectorAll("td")[1].querySelector("span.font-medium")?.textContent);
 const radio = (id: string, label: string) =>
   within(screen.getByTestId(`row-${id}`)).getByRole("radio", { name: label });
 

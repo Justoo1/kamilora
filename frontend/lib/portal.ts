@@ -308,6 +308,8 @@ export interface Child {
   is_primary: boolean;
   is_self: boolean;
   sees_fees: boolean;
+  /** The School photo's version; null = no photo. */
+  photo_version?: string | null;
 }
 
 export interface PortalMe {

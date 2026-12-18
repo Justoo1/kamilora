@@ -16,6 +16,7 @@ import { sanitizeDecimalInput } from "@/components/shared/DecimalInput";
 import { PermissionGate } from "@/components/shared/PermissionGate";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import {
+  CheckField,
   ErpInput,
   Field,
   FormSection,
@@ -87,6 +88,7 @@ function SettingsFields({ initial }: { initial: ExamSettings }) {
   const [examWeight, setExamWeight] = useState(String(initial.exam_weight));
   const [passMark, setPassMark] = useState(formatMark(initial.pass_mark));
   const [scaleId, setScaleId] = useState(initial.default_scale?.id ?? "");
+  const [photos, setPhotos] = useState(initial.report_card_photos ?? true);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -106,7 +108,8 @@ function SettingsFields({ initial }: { initial: ExamSettings }) {
     classWeight !== String(saved.class_score_weight) ||
     examWeight !== String(saved.exam_weight) ||
     passMark !== formatMark(saved.pass_mark) ||
-    scaleId !== (saved.default_scale?.id ?? "");
+    scaleId !== (saved.default_scale?.id ?? "") ||
+    photos !== (saved.report_card_photos ?? true);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -115,6 +118,7 @@ function SettingsFields({ initial }: { initial: ExamSettings }) {
         exam_weight: Number(examWeight),
         pass_mark: Number(passMark),
         default_scale_id: scaleId || null,
+        report_card_photos: photos,
       }),
     onSuccess: (next) => {
       setErrors({});
@@ -125,6 +129,7 @@ function SettingsFields({ initial }: { initial: ExamSettings }) {
       setExamWeight(String(next.exam_weight));
       setPassMark(formatMark(next.pass_mark));
       setScaleId(next.default_scale?.id ?? "");
+      setPhotos(next.report_card_photos ?? true);
       queryClient.setQueryData(queryKeys.exams.settings(), next);
       queryClient.invalidateQueries({ queryKey: queryKeys.exams.all() });
     },
@@ -166,6 +171,7 @@ function SettingsFields({ initial }: { initial: ExamSettings }) {
       setExamWeight(String(saved.exam_weight));
       setPassMark(formatMark(saved.pass_mark));
       setScaleId(saved.default_scale?.id ?? "");
+      setPhotos(saved.report_card_photos ?? true);
       setErrors({});
       setFormError(null);
     });
@@ -284,6 +290,17 @@ function SettingsFields({ initial }: { initial: ExamSettings }) {
               disabled={readOnly}
             />
             <FieldError message={errors.default_scale_id} />
+          </Field>
+          <Field
+            label="Report cards"
+            help="Print each student's photo from their School record on the card."
+          >
+            <CheckField
+              label="Photos on report cards"
+              checked={photos}
+              onChange={setPhotos}
+              disabled={readOnly}
+            />
           </Field>
         </FormSection>
       </div>

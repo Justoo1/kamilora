@@ -49,6 +49,12 @@ from ..schemas import (
     StructureLineOut,
     StructureListItem,
     StructureOut,
+    YearCopyDone,
+    YearCopyIn,
+    YearCopyItem,
+    YearCopyPreview,
+    YearCopyResult,
+    YearCopySkipped,
 )
 from .common import (
     ZERO,
@@ -829,3 +835,125 @@ def copy_structure(
         body=f"Copied to {target.name}.",
     )
     return out
+
+
+# ── Copying a whole year (the School year-end screen, step 4) ────────────────
+
+
+def _year_copy_plan(
+    db: Session, source: SchAcademicYear, target: SchAcademicYear, company_id: UUID
+) -> list[dict]:
+    """Each structure of ``source`` and whether it can be copied to
+    ``target``: ``copy``, ``exists`` (a structure for the same grade level and
+    programme is already there) or ``skip`` (a one-term line's term number
+    is missing in ``target``)."""
+    existing = {
+        (s.grade_level_id, s.programme_id)
+        for s in db.query(FeeStructure).filter(
+            FeeStructure.company_id == company_id,
+            FeeStructure.academic_year_id == target.id,
+        )
+    }
+    sequences = {t.sequence for t in target.terms}
+    rows = (
+        db.query(FeeStructure)
+        .join(SchGradeLevel, SchGradeLevel.id == FeeStructure.grade_level_id)
+        .filter(
+            FeeStructure.company_id == company_id,
+            FeeStructure.academic_year_id == source.id,
+        )
+        .order_by(SchGradeLevel.sequence, FeeStructure.programme_id.isnot(None))
+        .all()
+    )
+    plan = []
+    for st in rows:
+        item = {
+            "structure_id": st.id,
+            "name": st.grade_level.name
+            + (f" · {st.programme.name}" if st.programme else ""),
+            "lines": len(st.lines),
+            "total": sum((line.amount for line in st.lines), Decimal("0")),
+            "status": "copy",
+            "reason": None,
+        }
+        if (st.grade_level_id, st.programme_id) in existing:
+            item["status"] = "exists"
+            item["reason"] = f"{target.name} already has a fee structure for it."
+        else:
+            missing = sorted(
+                {
+                    line.term.sequence
+                    for line in st.lines
+                    if line.term is not None and line.term.sequence not in sequences
+                }
+            )
+            if missing:
+                item["status"] = "skip"
+                item["reason"] = (
+                    f"{target.name} has no term "
+                    + ", ".join(str(n) for n in missing)
+                    + " for its one-term lines. Add the term first."
+                )
+        plan.append(item)
+    return plan
+
+
+def _two_years(
+    db: Session, from_year_id: UUID, to_year_id: UUID, company_id: UUID
+) -> tuple[SchAcademicYear, SchAcademicYear]:
+    source = get_or_422(
+        db,
+        SchAcademicYear,
+        from_year_id,
+        company_id=company_id,
+        label="Academic year",
+        field="from_year_id",
+    )
+    target = get_or_422(
+        db,
+        SchAcademicYear,
+        to_year_id,
+        company_id=company_id,
+        label="Academic year",
+        field="to_year_id",
+    )
+    if target.id == source.id:
+        raise field_error("to_year_id", "Pick a different academic year to copy to.")
+    return source, target
+
+
+def copy_year_preview(
+    db: Session, from_year_id: UUID, to_year_id: UUID, *, company_id: UUID
+) -> YearCopyPreview:
+    source, target = _two_years(db, from_year_id, to_year_id, company_id)
+    return YearCopyPreview(
+        from_year=source.name,
+        to_year=target.name,
+        structures=[
+            YearCopyItem(**item)
+            for item in _year_copy_plan(db, source, target, company_id)
+        ],
+    )
+
+
+def copy_year(
+    db: Session, data: YearCopyIn, *, company_id: UUID, actor_id: UUID | None
+) -> YearCopyResult:
+    """Copy every structure of a year that has no twin in the target year."""
+    source, target = _two_years(db, data.from_year_id, data.to_year_id, company_id)
+    result = YearCopyResult()
+    for item in _year_copy_plan(db, source, target, company_id):
+        if item["status"] != "copy":
+            result.skipped.append(
+                YearCopySkipped(name=item["name"], reason=item["reason"])
+            )
+            continue
+        out = copy_structure(
+            db,
+            item["structure_id"],
+            StructureCopyIn(academic_year_id=target.id),
+            company_id=company_id,
+            actor_id=actor_id,
+        )
+        result.copied.append(YearCopyDone(structure_id=out.id, name=item["name"]))
+    return result

@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 
 import { PayOnlineDialog } from "./PayOnline";
 import { usePortalMe } from "./PortalShell";
+import { StudentPhoto } from "@/components/school/StudentPhoto";
 
 type Tab = "overview" | "attendance" | "reports" | "fees" | "timetable";
 const TAB_LABELS: Record<Tab, string> = {
@@ -539,11 +540,22 @@ export function ChildPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold text-foreground" title={child.name}>
-            {child.name}
-          </h1>
-          <p className="text-[13px] text-muted-foreground">{detail}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          {child.photo_version && (
+            <StudentPhoto
+              studentId={child.id}
+              name={child.name}
+              version={child.photo_version}
+              source="portal"
+              size="md"
+            />
+          )}
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-semibold text-foreground" title={child.name}>
+              {child.name}
+            </h1>
+            <p className="text-[13px] text-muted-foreground">{detail}</p>
+          </div>
         </div>
         {me.children.length > 1 && (
           <label className="flex items-center gap-2 text-[13px] text-muted-foreground">

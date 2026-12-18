@@ -64,6 +64,7 @@ import { useUrlFilters } from "@/lib/use-url-filters";
 import { cn } from "@/lib/utils";
 
 import { StatusToggle } from "./StatusToggle";
+import { StudentPhoto } from "@/components/school/StudentPhoto";
 
 const FILTER_DEFAULTS = { class_id: "", date: "" };
 
@@ -566,8 +567,16 @@ export function SheetEditor({
                     {line.student_number}
                   </td>
                   <td className="max-w-[16rem] px-3 py-2 align-top">
-                    <span className="block truncate font-medium" title={line.full_name}>
-                      {line.full_name}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <StudentPhoto
+                        studentId={line.student_id}
+                        name={line.full_name}
+                        version={line.photo_version}
+                        size="sm"
+                      />
+                      <span className="block truncate font-medium" title={line.full_name}>
+                        {line.full_name}
+                      </span>
                     </span>
                     {sheet.exists && !line.recorded && (
                       <span className="text-xs text-muted-foreground">Not on the saved register yet</span>

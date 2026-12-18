@@ -10,7 +10,7 @@ the student owes, a bill already paid) are the service's.
 
 import datetime as dt
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -201,6 +201,43 @@ class StructureOut(StructureListItem):
 
 class StructureCopyIn(BaseModel):
     academic_year_id: UUID
+
+
+class YearCopyIn(BaseModel):
+    """Copy every fee structure of one academic year to another."""
+
+    from_year_id: UUID
+    to_year_id: UUID
+
+
+class YearCopyItem(BaseModel):
+    structure_id: UUID
+    name: str
+    lines: int
+    total: float
+    status: Literal["copy", "exists", "skip"]
+    reason: str | None = None
+
+
+class YearCopyPreview(BaseModel):
+    from_year: str
+    to_year: str
+    structures: list[YearCopyItem] = []
+
+
+class YearCopyDone(BaseModel):
+    structure_id: UUID
+    name: str
+
+
+class YearCopySkipped(BaseModel):
+    name: str
+    reason: str
+
+
+class YearCopyResult(BaseModel):
+    copied: list[YearCopyDone] = []
+    skipped: list[YearCopySkipped] = []
 
 
 # ── A student's optional items and discounts ──────────────────────────────────

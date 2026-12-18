@@ -51,6 +51,8 @@ import {
   type StudentStatus,
 } from "@/lib/school";
 
+import { StudentPhoto } from "./StudentPhoto";
+
 const FILTER_DEFAULTS = {
   q: "",
   // "all" is an explicit choice; the default view is the students on roll.
@@ -168,6 +170,11 @@ function StudentListInner() {
                 </GhostButton>
               </PermissionGate>
             )}
+            <PermissionGate appId="school" action="update">
+              <Link href="/school/students/photos">
+                <GhostButton>Upload photos</GhostButton>
+              </Link>
+            </PermissionGate>
             <PermissionGate appId="school" action="create">
               <Link href="/school/students/import">
                 <GhostButton>Import</GhostButton>
@@ -339,9 +346,18 @@ function StudentListInner() {
                     {s.student_number}
                   </Link>
                 </Td>
-                <Td className="max-w-[16rem] truncate" title={name}>
-                  <Link href={`/school/students/${s.id}`} className="hover:underline">
-                    {name}
+                <Td className="max-w-[16rem]" title={name}>
+                  <Link
+                    href={`/school/students/${s.id}`}
+                    className="flex min-w-0 items-center gap-2 hover:underline"
+                  >
+                    <StudentPhoto
+                      studentId={s.id}
+                      name={s.full_name}
+                      version={s.photo_version}
+                      size="xs"
+                    />
+                    <span className="truncate">{name}</span>
                   </Link>
                 </Td>
                 <Td className="max-w-[12rem] truncate" title={s.current_class?.name}>

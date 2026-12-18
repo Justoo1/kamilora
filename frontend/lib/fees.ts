@@ -351,6 +351,37 @@ export const copyStructure = (id: string, academicYearId: string) =>
     academic_year_id: academicYearId,
   });
 
+/** Copying a whole year's structures (School's year-end screen, step 4). */
+export interface YearCopyItem {
+  structure_id: string;
+  name: string;
+  lines: number;
+  total: number;
+  status: "copy" | "exists" | "skip";
+  reason: string | null;
+}
+
+export interface YearCopyPreview {
+  from_year: string;
+  to_year: string;
+  structures: YearCopyItem[];
+}
+
+export interface YearCopyResult {
+  copied: { structure_id: string; name: string }[];
+  skipped: { name: string; reason: string }[];
+}
+
+export const fetchYearCopyPreview = (fromYearId: string, toYearId: string) =>
+  apiClient.get<YearCopyPreview>(
+    `${BASE}/structures/copy-year?from_year_id=${encodeURIComponent(fromYearId)}&to_year_id=${encodeURIComponent(toYearId)}`,
+  );
+export const copyYearStructures = (fromYearId: string, toYearId: string) =>
+  apiClient.post<YearCopyResult>(`${BASE}/structures/copy-year`, {
+    from_year_id: fromYearId,
+    to_year_id: toYearId,
+  });
+
 /** What a student billed every term pays on these lines: lines for every
  *  term, not optional, not new students only. */
 export function basePerTerm(lines: { amount: string | number; term_id?: string | null; term?: Ref | null; is_optional: boolean; new_students_only: boolean }[]): number {

@@ -161,3 +161,50 @@ def test_structures(client, fee_manager, setup, structure, configured):
         client, h, "/structures/bulk-delete", {"ids": [plain["id"], copy["id"]]}, 200
     )
     assert out["deleted"] == 2
+
+
+def test_copy_a_whole_year(client, fee_manager, bursar, setup, structure, configured):
+    """School's year-end screen copies every structure of a year at once."""
+    h = fee_manager["headers"]
+    items = configured["items"]
+    plain = fpost(
+        client,
+        h,
+        "/structures",
+        {
+            "academic_year_id": setup["this_year"]["id"],
+            "grade_level_id": setup["p4"]["id"],
+            "lines": [{"fee_item_id": items["Tuition"]["id"], "amount": "900"}],
+        },
+    )
+    years = {
+        "from_year_id": setup["this_year"]["id"],
+        "to_year_id": setup["next_year"]["id"],
+    }
+    preview = fget(client, h, "/structures/copy-year", **years)
+    assert preview["to_year"] == "2026/27"
+    by_name = {s["name"]: s for s in preview["structures"]}
+    # Primary 3 has a Term 1-only line and next year has no terms yet.
+    assert by_name["Primary 3"]["status"] == "skip"
+    assert "has no term 1" in by_name["Primary 3"]["reason"]
+    assert by_name["Primary 4"]["status"] == "copy"
+    assert by_name["Primary 4"]["total"] == 900
+
+    out = fpost(client, h, "/structures/copy-year", years, 200)
+    assert [c["name"] for c in out["copied"]] == ["Primary 4"]
+    assert [s["name"] for s in out["skipped"]] == ["Primary 3"]
+    again = fpost(client, h, "/structures/copy-year", years, 200)
+    assert again["copied"] == []
+    assert {s["name"]: s["reason"] for s in again["skipped"]}["Primary 4"] == (
+        "2026/27 already has a fee structure for it."
+    )
+    assert plain["id"] not in {c["structure_id"] for c in out["copied"]}
+
+    r = client.get(f"{F}/structures/copy-year", headers=bursar["headers"], params=years)
+    assert r.status_code == 403
+    r = client.post(
+        f"{F}/structures/copy-year",
+        headers=h,
+        json={**years, "to_year_id": years["from_year_id"]},
+    )
+    assert r.status_code == 422

@@ -31,6 +31,7 @@ from ..models import (
     SchTimetableSlot,
 )
 from .common import current_year, school_days
+from .photos import data_uri, thumb_bytes
 
 Scope = Literal["mine", "all"]
 
@@ -104,6 +105,8 @@ class OfflineStudent(BaseModel):
     email: str | None = None
     address: str | None = None
     medical_notes: str | None = None
+    #: The 200 px thumbnail as a data URI (``services/photos.py``).
+    photo: str | None = None
     guardians: list[OfflineGuardian] = Field(default_factory=list)
 
 
@@ -290,6 +293,7 @@ def school_bundle(
             )
             .all()
         )
+        thumbs = thumb_bytes(db, [s.id for s in students])
         bundle.students = [
             OfflineStudent(
                 id=s.id,
@@ -304,6 +308,7 @@ def school_bundle(
                 email=s.email,
                 address=", ".join(p for p in (s.address, s.city) if p) or None,
                 medical_notes=s.medical_notes,
+                photo=data_uri(thumbs.get(s.id)),
                 guardians=sorted(
                     (_guardian(link) for link in s.guardian_links),
                     key=lambda g: (not g.is_primary, g.name.lower()),
