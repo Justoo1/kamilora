@@ -228,6 +228,8 @@ class Sections(BaseModel):
     reports: bool
     fees: bool
     timetable: bool
+    #: Exam timetables (the Exams app).
+    exams: bool = False
 
 
 class ChildOut(BaseModel):

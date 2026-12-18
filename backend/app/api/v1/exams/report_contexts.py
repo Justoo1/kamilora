@@ -158,3 +158,182 @@ def broadsheet_pdf_ctx(db: Session, *, company_id: UUID, sheet: Broadsheet) -> d
         "ordinal": ordinal,
         "mark": mark,
     }
+
+
+# ── Exam timetable PDFs ───────────────────────────────────────────────────────
+
+#: What a timetable PDF is arranged by.
+TIMETABLE_VIEWS = {
+    "overview": "Whole timetable",
+    "class": "By class",
+    "room": "By room",
+    "invigilator": "By invigilator",
+}
+
+
+def _paper(view) -> dict:
+    """The paper's cell: its name, and the sitting's notes beneath."""
+    return {"text": view.label, "note": view.notes}
+
+
+def _when_cells(view) -> list[str]:
+    return [
+        f"{view.date:%a} {view.date.day} {view.date:%b %Y}",
+        f"{view.start_time}–{view.end_time}",
+    ]
+
+
+def exam_timetable_pdf_ctx(
+    db: Session,
+    *,
+    company_id: UUID,
+    timetable,
+    views: list,
+    by: str,
+    ref_id: UUID | None = None,
+) -> dict:
+    """Sections of rows, one per class, room or invigilator (one page each),
+    or one for the whole timetable day by day. ``ref_id`` keeps one."""
+    sections: list[dict] = []
+    if by == "overview":
+        days: dict = {}
+        for v in views:
+            days.setdefault(v.date, []).append(v)
+        rows = []
+        for items in days.values():
+            for v in items:
+                rooms = "; ".join(
+                    f"{r.room.name}: {', '.join(r.classes)}" for r in v.rooms
+                )
+                roomless = [c.school_class.name for c in v.classes if c.room is None]
+                if roomless:
+                    rooms = "; ".join(p for p in (rooms, ", ".join(roomless)) if p)
+                rows.append(
+                    _when_cells(v)
+                    + [
+                        _paper(v),
+                        rooms,
+                        ", ".join(i.teacher.name for i in v.invigilators) or "—",
+                    ]
+                )
+        sections.append(
+            {
+                "heading": None,
+                "columns": [
+                    "Date",
+                    "Time",
+                    "Paper",
+                    "Classes and rooms",
+                    "Invigilators",
+                ],
+                "rows": rows,
+            }
+        )
+    elif by == "class":
+        found: dict = {}
+        for v in views:
+            for c in v.classes:
+                if ref_id is not None and c.school_class.id != ref_id:
+                    continue
+                entry = found.setdefault(
+                    c.school_class.id, {"name": c.school_class.name, "rows": []}
+                )
+                entry["rows"].append(
+                    _when_cells(v) + [_paper(v), c.room.name if c.room else "—"]
+                )
+        for entry in sorted(found.values(), key=lambda e: e["name"].casefold()):
+            sections.append(
+                {
+                    "heading": entry["name"],
+                    "columns": ["Date", "Time", "Paper", "Room"],
+                    "rows": entry["rows"],
+                }
+            )
+    elif by == "room":
+        found = {}
+        for v in views:
+            for r in v.rooms:
+                if ref_id is not None and r.room.id != ref_id:
+                    continue
+                entry = found.setdefault(
+                    r.room.id,
+                    {
+                        "name": r.room.name
+                        + (f" (seats {r.room.seats})" if r.room.seats else ""),
+                        "rows": [],
+                    },
+                )
+                students = str(r.students)
+                if r.room.seats:
+                    students += f" / {r.room.seats}"
+                entry["rows"].append(
+                    _when_cells(v)
+                    + [
+                        _paper(v),
+                        ", ".join(r.classes),
+                        students,
+                        ", ".join(r.invigilators) or "—",
+                    ]
+                )
+        for entry in sorted(found.values(), key=lambda e: e["name"].casefold()):
+            sections.append(
+                {
+                    "heading": entry["name"],
+                    "columns": [
+                        "Date",
+                        "Time",
+                        "Paper",
+                        "Classes",
+                        "Students",
+                        "Invigilators",
+                    ],
+                    "rows": entry["rows"],
+                }
+            )
+    else:
+        found = {}
+        for v in views:
+            for i in v.invigilators:
+                if ref_id is not None and i.teacher.id != ref_id:
+                    continue
+                entry = found.setdefault(
+                    i.teacher.id, {"name": i.teacher.name, "rows": []}
+                )
+                if i.room is not None:
+                    where = i.room.name
+                    classes = next(
+                        (
+                            ", ".join(r.classes)
+                            for r in v.rooms
+                            if r.room.id == i.room.id
+                        ),
+                        "",
+                    )
+                else:
+                    where = ", ".join(r.room.name for r in v.rooms) or "—"
+                    classes = ", ".join(c.school_class.name for c in v.classes)
+                entry["rows"].append(_when_cells(v) + [_paper(v), where, classes])
+        for entry in sorted(found.values(), key=lambda e: e["name"].casefold()):
+            sections.append(
+                {
+                    "heading": entry["name"],
+                    "columns": ["Date", "Time", "Paper", "Room", "Classes"],
+                    "rows": entry["rows"],
+                }
+            )
+
+    term = timetable.term
+    return {
+        "company": company_ctx(db, company_id),
+        "report": {
+            "title": timetable.name,
+            "subtitle": (
+                f"{term.name}, {term.academic_year.name} · {TIMETABLE_VIEWS[by]}"
+                + ("" if timetable.status.value == "published" else " (draft)")
+            ),
+            "print_date": today(db, company_id),
+            "landscape": by in ("overview", "room"),
+        },
+        "sections": sections,
+        "notes": timetable.notes,
+    }

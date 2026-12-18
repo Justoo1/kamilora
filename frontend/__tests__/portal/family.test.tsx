@@ -25,6 +25,7 @@ jest.mock("@/lib/portal", () => ({
   fetchOverview: jest.fn(),
   fetchChildFees: jest.fn(),
   fetchChildAttendance: jest.fn(),
+  fetchChildExams: jest.fn(),
   fetchMyAnnouncements: jest.fn(),
   checkWelcome: jest.fn(),
   acceptWelcome: jest.fn(),
@@ -70,7 +71,7 @@ function me(overrides: Partial<PortalMe>): PortalMe {
     name: "Efua Mensah",
     school: "Sunrise School",
     children: [child({}), child({ id: "s2", name: "Kofi Mensah", first_name: "Kofi", is_primary: false, sees_fees: false })],
-    sections: { attendance: true, reports: true, fees: true, timetable: true },
+    sections: { attendance: true, reports: true, fees: true, timetable: true, exams: true },
     ...overrides,
   };
 }
@@ -105,13 +106,54 @@ it("offers fees only to a child whose fees this account may see", async () => {
 });
 
 it("leaves out the sections whose app the school doesn't use, and ignores a tab in the URL it doesn't offer", async () => {
-  fetchPortalMe.mockResolvedValue(me({ sections: { attendance: false, reports: true, fees: false, timetable: false } }));
+  fetchPortalMe.mockResolvedValue(me({ sections: { attendance: false, reports: true, fees: false, timetable: false, exams: false } }));
   mockSearchParams.set("tab", "fees");
   render(<ChildPage />);
   await screen.findByRole("heading", { name: "Ama Mensah" });
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Report cards"]);
   expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
   expect(api.fetchChildFees).not.toHaveBeenCalled();
+});
+
+it("shows a child's own exam papers, latest timetable first", async () => {
+  fetchPortalMe.mockResolvedValue(me({}));
+  mockSearchParams.set("tab", "exams");
+  (api.fetchChildExams as jest.Mock).mockResolvedValue([
+    {
+      id: "tt-1",
+      name: "Mid-term tests",
+      term: "Term 1, 2026/2027",
+      start_date: "2026-10-19",
+      end_date: "2026-10-23",
+      sittings: [{ date: "2026-10-19", start_time: "09:00", end_time: "10:00", subject: "English", paper: null, room: null }],
+    },
+    {
+      id: "tt-2",
+      name: "End of term examinations",
+      term: "Term 1, 2026/2027",
+      start_date: "2026-12-07",
+      end_date: "2026-12-11",
+      sittings: [
+        { date: "2026-12-07", start_time: "08:30", end_time: "10:00", subject: "Mathematics", paper: "Paper 1", room: "Hall" },
+        { date: "2026-12-07", start_time: "11:00", end_time: "12:00", subject: "French", paper: null, room: "Room 6" },
+      ],
+    },
+  ]);
+  render(<ChildPage />);
+  expect(await screen.findByText("Mathematics Paper 1")).toBeInTheDocument();
+  expect(api.fetchChildExams).toHaveBeenCalledWith("s1");
+  expect(screen.getByText("08:30–10:00")).toBeInTheDocument();
+  expect(screen.getByText("Hall")).toBeInTheDocument();
+  const names = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  expect(names.indexOf("End of term examinations")).toBeLessThan(names.indexOf("Mid-term tests"));
+});
+
+it("says when no exam timetable is published for the child", async () => {
+  fetchPortalMe.mockResolvedValue(me({}));
+  mockSearchParams.set("tab", "exams");
+  (api.fetchChildExams as jest.Mock).mockResolvedValue([]);
+  render(<ChildPage />);
+  expect(await screen.findByText("No exam timetable has been published for Ama yet.")).toBeInTheDocument();
 });
 
 it("says a child who isn't linked to this account is not found", async () => {

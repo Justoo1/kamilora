@@ -70,6 +70,10 @@ from .schemas import (
     ProgrammeUpdate,
     PromotionResult,
     Ref,
+    RoomCreate,
+    RoomResponse,
+    RoomsAdded,
+    RoomUpdate,
     SchoolDashboard,
     SchoolProfile,
     StudentCreate,
@@ -1234,6 +1238,48 @@ def my_timetable(
     )
 
 
+@router.get("/rooms", response_model=Page[RoomResponse], dependencies=[can_read])
+def list_rooms(
+    db: DbSession,
+    company_id: CurrentCompany,
+    q: str | None = Query(None, max_length=200),
+    active: bool | None = None,
+    sort: str | None = None,
+):
+    query = room_services.rooms_query(
+        db, company_id=company_id, q=q, active=active, sort=sort
+    )
+    return paginate_query(
+        db,
+        query,
+        transformer=lambda rows: room_services.decorate(db, company_id, rows),
+    )
+
+
+@router.post(
+    "/rooms",
+    response_model=RoomResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[can_configure],
+)
+def create_room(db: DbSession, company_id: CurrentCompany, data: RoomCreate):
+    return room_services.create_room(db, data, company_id=company_id)
+
+
+@router.post(
+    "/rooms/bulk-delete", response_model=BulkDeleteResult, dependencies=[can_configure]
+)
+def bulk_delete_rooms(db: DbSession, company_id: CurrentCompany, data: BulkIds):
+    return room_services.bulk_delete_rooms(db, data.ids, company_id=company_id)
+
+
+@router.post(
+    "/rooms/add-in-use", response_model=RoomsAdded, dependencies=[can_configure]
+)
+def add_rooms_in_use(db: DbSession, company_id: CurrentCompany):
+    return room_services.add_rooms_in_use(db, company_id=company_id)
+
+
 @router.get("/rooms/options", response_model=list[str], dependencies=[can_read])
 def room_options(
     db: DbSession,
@@ -1245,6 +1291,27 @@ def room_options(
     return room_services.room_options(
         db, company_id=company_id, q=q, term_id=term_id, limit=limit
     )
+
+
+@router.get("/rooms/{room_id}", response_model=RoomResponse, dependencies=[can_read])
+def get_room(db: DbSession, company_id: CurrentCompany, room_id: UUID):
+    room = room_services.get_room(db, room_id, company_id=company_id)
+    return room_services.room_out(db, room)
+
+
+@router.patch(
+    "/rooms/{room_id}", response_model=RoomResponse, dependencies=[can_configure]
+)
+def update_room(
+    db: DbSession, company_id: CurrentCompany, room_id: UUID, data: RoomUpdate
+):
+    return room_services.update_room(db, room_id, data, company_id=company_id)
+
+
+@router.delete("/rooms/{room_id}", status_code=NO_CONTENT, dependencies=[can_configure])
+def delete_room(db: DbSession, company_id: CurrentCompany, room_id: UUID):
+    room_services.delete_room(db, room_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
 
 
 @router.get("/timetable", response_model=TimetableResponse, dependencies=[can_read])

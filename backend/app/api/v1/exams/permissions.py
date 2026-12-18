@@ -8,6 +8,8 @@
 #   delete     delete assessments (with their scores) and draft report sets
 #   configure  assessment types, weights, grading scales, the comment bank
 #   publish    publish and reopen a class's term reports; the head's comment
+#   schedule   build, publish and delete exam timetables (everyone who
+#              reads Exams sees them)
 #   any_class  do the ``create``/``update`` work above for any class subject.
 #              Without it, a user works only on the class subjects they teach
 #              (their HR employee is the subject's teacher) and writes reports
@@ -28,6 +30,7 @@ APP_PERMISSIONS = {
             "delete",
             "configure",
             "publish",
+            "schedule",
             "any_class",
         ],
     },

@@ -794,3 +794,10 @@ def offline_bundle(
     """This term's score sheets for the class subjects the caller may enter
     scores on."""
     return exams_bundle(db, company_id=company_id, caller=caller, scope=scope)
+
+
+# ── Exam timetables (Phase 12) ────────────────────────────────────────────────
+
+from .timetable_controllers import router as timetable_router  # noqa: E402
+
+router.include_router(timetable_router)

@@ -42,6 +42,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Table,
+    Time,
     UniqueConstraint,
     text,
 )
@@ -81,6 +82,14 @@ class ReportStatus(str, enum.Enum):
 class CommentKind(str, enum.Enum):
     class_teacher = "class_teacher"
     head = "head"
+
+
+class TimetableStatus(str, enum.Enum):
+    """A draft is seen by staff only; a published timetable is on the
+    invigilators' calendars and in the portal."""
+
+    draft = "draft"
+    published = "published"
 
 
 # ── Configuration ─────────────────────────────────────────────────────────────
@@ -551,6 +560,257 @@ register_constraint_message(
 register_constraint_message(
     "exm_scores_student_id_fkey",
     "This student has exam scores and can't be deleted.",
+)
+# ── Exam timetables ───────────────────────────────────────────────────────────
+
+
+class ExmTimetable(Chattered, BaseModel):
+    """A term's exam timetable ("End of term examinations"): its sittings run
+    from ``start_date`` to ``end_date``. ``assessment_type`` is the type its
+    papers are marked under, used to link each class to its assessment."""
+
+    __tablename__ = "exm_timetables"
+    __chatter_model__ = "exm_timetables"
+    __chatter_track__ = {
+        "name": "Name",
+        "start_date": "Starts",
+        "end_date": "Ends",
+        "assessment_type_id": "Assessment type",
+        "notes": "Notes",
+    }
+
+    term_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_terms.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    name = Column(String(100), nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    assessment_type_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("exm_assessment_types.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    status = Column(
+        Enum(TimetableStatus, name="exm_timetable_status", native_enum=True),
+        nullable=False,
+        default=TimetableStatus.draft,
+        server_default=TimetableStatus.draft.value,
+    )
+    published_at = Column(DateTime(timezone=True), nullable=True)
+    published_by_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    #: A sitting changed after the last publish: the calendars are behind.
+    needs_publish = Column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    notes = Column(String(500), nullable=True)
+
+    term = relationship("SchTerm", lazy="joined")
+    assessment_type = relationship("ExmAssessmentType", lazy="joined")
+    published_by = relationship("User", lazy="joined")
+    sittings = relationship(
+        "ExmSitting",
+        back_populates="timetable",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="(ExmSitting.date, ExmSitting.start_time)",
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_exm_timetables_name",
+            "term_id",
+            text("lower(name)"),
+            unique=True,
+        ),
+        CheckConstraint("end_date >= start_date", name="ck_exm_timetables_dates"),
+    )
+
+    @property
+    def title(self) -> str:
+        """ "End of term examinations — Term 1 (2025/26)"."""
+        term = self.term
+        if term is None:
+            return self.name or ""
+        year = term.academic_year.name if term.academic_year else ""
+        return f"{self.name} — {term.name} ({year})"
+
+
+register_chatter_model(
+    ExmTimetable, app_name="exams", title_field="title", label="Exam timetable"
+)
+
+
+class ExmSitting(BaseModel):
+    """One paper on a date from ``start_time`` to ``end_time``, written by
+    the classes on its lines, in their rooms, watched by its invigilators."""
+
+    __tablename__ = "exm_sittings"
+
+    timetable_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("exm_timetables.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    subject_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_subjects.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    paper = Column(String(64), nullable=True)
+    date = Column(Date, nullable=False)
+    start_time = Column(Time, nullable=False)
+    end_time = Column(Time, nullable=False)
+    notes = Column(String(255), nullable=True)
+
+    timetable = relationship("ExmTimetable", back_populates="sittings")
+    subject = relationship("SchSubject", lazy="joined")
+    classes = relationship(
+        "ExmSittingClass",
+        back_populates="sitting",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+    )
+    invigilators = relationship(
+        "ExmSittingInvigilator",
+        back_populates="sitting",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="selectin",
+    )
+
+    __table_args__ = (
+        CheckConstraint("end_time > start_time", name="ck_exm_sittings_times"),
+        Index("ix_exm_sittings_company_date", "company_id", "date"),
+    )
+
+    @property
+    def label(self) -> str:
+        """ "Mathematics Paper 2"."""
+        subject = self.subject.name if self.subject is not None else "Subject"
+        return f"{subject} {self.paper}" if self.paper else subject
+
+
+class ExmSittingClass(BaseModel):
+    """A class writing a sitting: its class subject for the paper, the
+    assessment the paper counts towards, and its room."""
+
+    __tablename__ = "exm_sitting_classes"
+
+    sitting_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("exm_sittings.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    class_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_classes.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    class_subject_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_class_subjects.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    assessment_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("exm_assessments.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    room_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_rooms.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+
+    sitting = relationship("ExmSitting", back_populates="classes")
+    school_class = relationship("SchClass", lazy="joined")
+    class_subject = relationship("SchClassSubject", lazy="joined")
+    assessment = relationship("ExmAssessment", lazy="joined")
+    room = relationship("SchRoom", lazy="joined")
+
+    __table_args__ = (
+        UniqueConstraint("sitting_id", "class_id", name="uq_exm_sitting_classes_class"),
+    )
+
+
+class ExmSittingInvigilator(BaseModel):
+    """A teacher watching a sitting, in one of its rooms or across it."""
+
+    __tablename__ = "exm_sitting_invigilators"
+
+    sitting_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("exm_sittings.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    teacher_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_teachers.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    room_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_rooms.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+
+    sitting = relationship("ExmSitting", back_populates="invigilators")
+    teacher = relationship("SchTeacher", lazy="joined")
+    room = relationship("SchRoom", lazy="joined")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "sitting_id", "teacher_id", name="uq_exm_sitting_invigilators_teacher"
+        ),
+    )
+
+
+register_constraint_message(
+    "uq_exm_timetables_name", "This term already has an exam timetable with that name."
+)
+register_constraint_message(
+    "ck_exm_timetables_dates", "End date must be on or after Start date."
+)
+register_constraint_message(
+    "ck_exm_sittings_times", "End time must be after Start time."
+)
+register_constraint_message(
+    "exm_timetables_term_id_fkey",
+    "This term has exam timetables, so it can't be removed.",
+)
+register_constraint_message(
+    "exm_sittings_subject_id_fkey",
+    "This subject is on an exam timetable and can't be deleted.",
+)
+register_constraint_message(
+    "exm_sitting_classes_class_id_fkey",
+    "This class is on an exam timetable and can't be deleted.",
+)
+register_constraint_message(
+    "exm_sitting_classes_class_subject_id_fkey",
+    "This class subject is on an exam timetable and can't be removed.",
+)
+register_constraint_message(
+    "exm_sitting_invigilators_teacher_id_fkey",
+    "This teacher invigilates on an exam timetable and can't be deleted.",
 )
 register_constraint_message(
     "exm_report_sets_class_id_fkey",

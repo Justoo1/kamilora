@@ -710,6 +710,35 @@ class SchClosure(BaseModel):
     )
 
 
+#: The most seats a room can have.
+MAX_ROOM_SEATS = 10_000
+
+
+class SchRoom(BaseModel):
+    """A room in the register, with how many it seats (blank = not counted).
+    Exam sittings pick rooms from here; classes and lessons still keep their
+    room as text, and the room picker offers both."""
+
+    __tablename__ = "sch_rooms"
+
+    name = Column(String(64), nullable=False)
+    seats = Column(Integer, nullable=True)
+    is_active = Column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    notes = Column(String(255), nullable=True)
+
+    __table_args__ = (
+        # Stored normalised (trimmed, inner spaces collapsed), so lower() is
+        # the whole key, as for a lesson's room.
+        Index("uq_sch_rooms_name", "company_id", text("lower(name)"), unique=True),
+        CheckConstraint(
+            f"seats IS NULL OR (seats >= 1 AND seats <= {MAX_ROOM_SEATS})",
+            name="ck_sch_rooms_seats",
+        ),
+    )
+
+
 class SchTimetableSlot(BaseModel):
     """One lesson in a class's weekly grid for a term: on ``weekday`` (0 =
     Monday) in ``period``, ``class_subject`` is taught by ``teacher`` in

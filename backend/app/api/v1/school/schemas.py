@@ -1001,6 +1001,64 @@ class ClosureUpdate(BaseModel):
         return _optional_text(v)
 
 
+# ── Rooms ─────────────────────────────────────────────────────────────────────
+
+
+def _room_name(v):
+    return _required_name(v, "Name")
+
+
+class RoomCreate(BaseModel):
+    name: str = Field(max_length=64)
+    seats: int | None = Field(default=None, ge=1, le=10_000)
+    is_active: bool = True
+    notes: str | None = Field(default=None, max_length=255)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v):
+        return _room_name(v)
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _notes(cls, v):
+        return _optional_text(v)
+
+
+class RoomUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=64)
+    seats: int | None = Field(default=None, ge=1, le=10_000)
+    is_active: bool | None = None
+    notes: str | None = Field(default=None, max_length=255)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _name(cls, v):
+        return None if v is None else _room_name(v)
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _notes(cls, v):
+        return _optional_text(v)
+
+
+class RoomResponse(BaseModel):
+    id: UUID
+    name: str
+    seats: int | None = None
+    is_active: bool
+    notes: str | None = None
+    #: Exam sittings that use the room (from apps that register a count).
+    used_by: int = 0
+    created_at: datetime
+    updated_at: datetime | None = None
+
+
+class RoomsAdded(BaseModel):
+    added: int
+    names: list[str] = []
+
+
 class ClosureBrief(BaseModel):
     """A closure as the timetable, the dashboard and the day's board show it."""
 

@@ -259,3 +259,66 @@ def test_child_photo_for_the_family_only(
     assert r.status_code == 404
     r = client.get(f"{P}/my/students/{ama}/photo", headers=efua)
     assert r.status_code == 404, "Ama has no photo"
+
+
+def test_exam_timetable_for_the_family(client, admin, world, kwame):
+    """Only a published timetable shows, with the child's own sittings: an
+    elective only for a student who takes it, and the room of their class."""
+    h = admin["headers"]
+    class_id = world["class_id"]
+
+    def made(path, body, status=201):
+        r = client.post(path, headers=h, json=body)
+        assert r.status_code == status, r.text
+        return r.json()
+
+    maths = made("/school/subjects", {"name": "Mathematics", "code": "MAT"})
+    french = made(
+        "/school/subjects", {"name": "French", "code": "FRE", "is_core": False}
+    )
+    r = client.put(
+        f"/school/classes/{class_id}/subjects",
+        headers=h,
+        json=[{"subject_id": maths["id"]}, {"subject_id": french["id"]}],
+    )
+    assert r.status_code == 200, r.text
+    hall = made("/school/rooms", {"name": "Hall", "seats": 200})
+    tt = made(
+        "/exams/exam-timetables",
+        {
+            "term_id": world["term"],
+            "name": "End of term examinations",
+            "start_date": "2026-03-09",
+            "end_date": "2026-03-27",
+        },
+    )
+    for subject, day in ((maths, "2026-03-16"), (french, "2026-03-17")):
+        made(
+            f"/exams/exam-timetables/{tt['id']}/sittings",
+            {
+                "subject_id": subject["id"],
+                "paper": "Paper 1",
+                "date": day,
+                "start_time": "08:30",
+                "end_time": "10:00",
+                "classes": [{"class_id": class_id, "room_id": hall["id"]}],
+            },
+        )
+    kofi = _kid(world, "Kofi")
+    assert pget(client, kwame, "/me")["sections"]["exams"] is True
+    assert pget(client, kwame, f"/my/students/{kofi}/exams") == []
+
+    r = client.post(f"/exams/exam-timetables/{tt['id']}/publish", headers=h, json={})
+    assert r.status_code == 200, r.text
+    got = pget(client, kwame, f"/my/students/{kofi}/exams")
+    assert [t["name"] for t in got] == ["End of term examinations"]
+    assert got[0]["sittings"] == [
+        {
+            "date": "2026-03-16",
+            "start_time": "08:30",
+            "end_time": "10:00",
+            "subject": "Mathematics",
+            "paper": "Paper 1",
+            "room": "Hall",
+        }
+    ]

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+{% if report.landscape %}@page { size: A4 landscape; }{% endif %}
+.exam-table { font-size: 8.5pt; }
+.exam-table td { vertical-align: top; }
+.section-heading { font-size: 11pt; font-weight: 700; margin: 0 0 6pt; }
+.section + .section { page-break-before: always; }
+.note { font-size: 7.5pt; color: #475569; margin-top: 2pt; }
+.meta { font-size: 8pt; color: #475569; margin-bottom: 6pt; }
+{% endblock %}
+
+{% block content %}
+{% if notes %}<p class="meta">{{ notes }}</p>{% endif %}
+{% if sections %}
+{% for section in sections %}
+<div class="section">
+  {% if section.heading %}<div class="section-heading">{{ section.heading }}</div>{% endif %}
+  {% if section.rows %}
+  <table class="report-table exam-table">
+    <thead>
+      <tr>{% for c in section.columns %}<th>{{ c }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for row in section.rows %}
+      <tr>{% for cell in row %}<td>{% if cell is mapping %}{{ cell.text }}{% if cell.note %}<div class="note">{{ cell.note }}</div>{% endif %}{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No sittings.</p>
+  {% endif %}
+</div>
+{% endfor %}
+{% else %}
+<p class="muted">No sittings to print.</p>
+{% endif %}
+{% endblock %}

@@ -296,6 +296,8 @@ export interface Sections {
   reports: boolean;
   fees: boolean;
   timetable: boolean;
+  /** Exams is on: published exam timetables are shown. */
+  exams: boolean;
 }
 
 export interface Child {
@@ -420,6 +422,28 @@ export interface ChildTimetable {
   note: string | null;
 }
 
+/** One paper the child writes. */
+export interface FamilyExamSitting {
+  date: string;
+  /** "HH:MM" */
+  start_time: string;
+  end_time: string;
+  subject: string;
+  paper: string | null;
+  room: string | null;
+}
+
+/** A published exam timetable, with the child's own papers only. */
+export interface FamilyExamTimetable {
+  id: string;
+  name: string;
+  /** "Term 2, 2026/2027" */
+  term: string;
+  start_date: string;
+  end_date: string;
+  sittings: FamilyExamSitting[];
+}
+
 export interface TermDates {
   academic_year: string | null;
   terms: DateSpan[];
@@ -447,6 +471,8 @@ export const fetchChildReports = (id: string) =>
 export const fetchChildFees = (id: string) => apiClient.get<ChildFees>(`${MY}/students/${id}/fees`);
 export const fetchChildTimetable = (id: string) =>
   apiClient.get<ChildTimetable>(`${MY}/students/${id}/timetable`);
+export const fetchChildExams = (id: string) =>
+  apiClient.get<FamilyExamTimetable[]>(`${MY}/students/${id}/exams`);
 export const fetchTermDates = () => apiClient.get<TermDates>(`${MY}/term-dates`);
 export const fetchMyAnnouncements = (p: { page?: number; size?: number } = {}) =>
   apiClient.get<Page<FamilyAnnouncement>>(`${MY}/announcements${qs(p)}`);

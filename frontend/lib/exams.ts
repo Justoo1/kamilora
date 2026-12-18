@@ -685,3 +685,205 @@ export const REPORT_STATUS_TONE: Record<ReportStatus, "neutral" | "good"> = {
   draft: "neutral",
   published: "good",
 };
+
+// ── Exam timetables (Phase 12) ────────────────────────────────────────────────
+
+export const TIMETABLE_MAX_LEN = {
+  name: 100,
+  notes: 500,
+  paper: 64,
+  sittingNotes: 255,
+  title: 200,
+  message: 5000,
+  reason: 500,
+} as const;
+
+export type TimetableStatus = "draft" | "published";
+export const TIMETABLE_STATUS_LABELS: Record<TimetableStatus, string> = {
+  draft: "Draft",
+  published: "Published",
+};
+
+/** What a timetable PDF is arranged by. */
+export type TimetablePdfBy = "overview" | "class" | "room" | "invigilator";
+export const TIMETABLE_PDF_LABELS: Record<TimetablePdfBy, string> = {
+  overview: "Whole timetable",
+  class: "By class",
+  room: "By room",
+  invigilator: "By invigilator",
+};
+
+export const TIMETABLE_RES_MODEL = "exm_timetables";
+
+export interface ExamTimetableListItem {
+  id: string;
+  name: string;
+  term: Ref;
+  academic_year: Ref;
+  start_date: string;
+  end_date: string;
+  status: TimetableStatus;
+  assessment_type: Ref | null;
+  sittings: number;
+  classes: number;
+  /** Published, then changed: the invigilators' calendars are behind. */
+  needs_publish: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface RoomRef {
+  id: string;
+  name: string;
+  seats: number | null;
+}
+
+export interface SittingClass {
+  school_class: Ref;
+  class_subject_id: string;
+  assessment: Ref | null;
+  room: RoomRef | null;
+  /** The students who write it (an elective's takers only). */
+  students: number;
+}
+
+export interface SittingInvigilator {
+  teacher: Ref;
+  /** Null: across the sitting. */
+  room: RoomRef | null;
+  has_user: boolean;
+}
+
+export interface SittingRoom {
+  room: RoomRef;
+  classes: string[];
+  students: number;
+  invigilators: string[];
+}
+
+export interface Sitting {
+  id: string;
+  subject: Ref;
+  paper: string | null;
+  /** "Mathematics Paper 2" */
+  label: string;
+  date: string;
+  /** "HH:MM" */
+  start_time: string;
+  end_time: string;
+  notes: string | null;
+  classes: SittingClass[];
+  invigilators: SittingInvigilator[];
+  rooms: SittingRoom[];
+  warnings: string[];
+}
+
+export interface ExamTimetable extends ExamTimetableListItem {
+  notes: string | null;
+  published_by: string | null;
+  sitting_list: Sitting[];
+  warnings: number;
+  can_schedule: boolean;
+  /** The Portal is on: publishing can tell families. */
+  portal_on: boolean;
+}
+
+export interface ExamTimetableInput {
+  term_id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  assessment_type_id: string | null;
+  notes: string | null;
+}
+
+export interface SittingInput {
+  subject_id: string;
+  paper: string | null;
+  date: string;
+  start_time: string;
+  end_time: string;
+  notes: string | null;
+  classes: { class_id: string; assessment_id: string | null; room_id: string | null }[];
+  invigilators: { teacher_id: string; room_id: string | null }[];
+}
+
+export interface SittingClassOption {
+  class_id: string;
+  class_name: string;
+  grade_level: string | null;
+  class_subject_id: string;
+  is_elective: boolean;
+  students: number;
+  home_room_id: string | null;
+  assessments: { id: string; name: string; type: Ref }[];
+  /** Linked on save when none is picked. */
+  default_assessment_id: string | null;
+}
+
+export interface PublishInput {
+  announce: boolean;
+  title?: string | null;
+  message?: string | null;
+}
+
+export interface PublishOutcome {
+  timetable: ExamTimetable;
+  sittings: number;
+  events_created: number;
+  invigilators: number;
+  skipped: { teacher: string; reason: string }[];
+  announcement_id: string | null;
+  announcement_note: string | null;
+}
+
+export interface AssessmentsCreated {
+  created: number;
+  linked: number;
+  skipped: string[];
+}
+
+export interface ExamTimetableListParams {
+  q?: string;
+  term_id?: string;
+  academic_year_id?: string;
+  status?: TimetableStatus;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+const TT = `${BASE}/exam-timetables`;
+
+export const fetchExamTimetables = (p: ExamTimetableListParams) =>
+  apiClient.get<Page<ExamTimetableListItem>>(`${TT}${qs(p)}`);
+export const fetchExamTimetable = (id: string) => apiClient.get<ExamTimetable>(`${TT}/${id}`);
+export const createExamTimetable = (body: ExamTimetableInput) =>
+  apiClient.post<ExamTimetable>(TT, body);
+export const updateExamTimetable = (id: string, body: Partial<Omit<ExamTimetableInput, "term_id">>) =>
+  apiClient.patch<ExamTimetable>(`${TT}/${id}`, body);
+export const deleteExamTimetable = (id: string) => apiClient.delete<void>(`${TT}/${id}`);
+export const bulkDeleteExamTimetables = (ids: string[]) =>
+  apiClient.post<BulkDeleteResult>(`${TT}/bulk-delete`, { ids });
+export const fetchSittingClassOptions = (id: string, subjectId: string) =>
+  apiClient.get<SittingClassOption[]>(`${TT}/${id}/class-options${qs({ subject_id: subjectId })}`);
+export const addSitting = (id: string, body: SittingInput) =>
+  apiClient.post<Sitting>(`${TT}/${id}/sittings`, body);
+export const updateSitting = (id: string, sittingId: string, body: SittingInput) =>
+  apiClient.put<Sitting>(`${TT}/${id}/sittings/${sittingId}`, body);
+export const deleteSitting = (id: string, sittingId: string) =>
+  apiClient.delete<void>(`${TT}/${id}/sittings/${sittingId}`);
+export const createMissingAssessments = (id: string) =>
+  apiClient.post<AssessmentsCreated>(`${TT}/${id}/create-assessments`, {});
+export const publishExamTimetable = (id: string, body: PublishInput) =>
+  apiClient.post<PublishOutcome>(`${TT}/${id}/publish`, body);
+export const examTimetableToDraft = (id: string, reason: string) =>
+  apiClient.post<ExamTimetable>(`${TT}/${id}/to-draft`, { reason });
+export const examTimetablePdf = (id: string, by: TimetablePdfBy, inline = true) =>
+  apiClient.getBlob(`${TT}/${id}/pdf${qs({ by, inline })}`);
+
+/** "Mon 16 Mar" style date with the time span, for a sitting's heading. */
+export function sittingTimes(s: Pick<Sitting, "start_time" | "end_time">): string {
+  return `${s.start_time}–${s.end_time}`;
+}

@@ -502,6 +502,23 @@
           ]
         },
         {
+          "op": "list exam_timetables",
+          "route": "GET /exams/exam-timetables",
+          "permission": "exams:read",
+          "search": "q",
+          "filters": [
+            "term_id",
+            "academic_year_id",
+            "status",
+            "sort"
+          ]
+        },
+        {
+          "op": "get exam_timetables",
+          "route": "GET /exams/exam-timetables/{timetable_id}",
+          "permission": "exams:read"
+        },
+        {
           "op": "list grading_scales",
           "route": "GET /exams/grading-scales",
           "permission": "exams:read",
@@ -1816,6 +1833,21 @@
         {
           "op": "get programmes",
           "route": "GET /school/programmes/{programme_id}",
+          "permission": "school:read"
+        },
+        {
+          "op": "list rooms",
+          "route": "GET /school/rooms",
+          "permission": "school:read",
+          "search": "q",
+          "filters": [
+            "active",
+            "sort"
+          ]
+        },
+        {
+          "op": "get rooms",
+          "route": "GET /school/rooms/{room_id}",
           "permission": "school:read"
         },
         {

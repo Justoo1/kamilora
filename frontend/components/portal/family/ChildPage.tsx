@@ -2,7 +2,8 @@
 
 /**
  * One child's school record for their family: overview, attendance, report
- * cards, fees (primary guardian only) and the timetable. The tab is in the
+ * cards, fees (primary guardian only), the timetable and published exam
+ * timetables (their own papers only). The tab is in the
  * URL, so a link can open on it. Sections the school hasn't switched on
  * (apps not installed) aren't offered.
  */
@@ -25,6 +26,7 @@ import {
   WEEKDAY_LABELS,
   billPdfPath,
   fetchChildAttendance,
+  fetchChildExams,
   fetchChildFees,
   fetchChildReports,
   fetchChildTimetable,
@@ -45,13 +47,14 @@ import { PayOnlineDialog } from "./PayOnline";
 import { usePortalMe } from "./PortalShell";
 import { StudentPhoto } from "@/components/school/StudentPhoto";
 
-type Tab = "overview" | "attendance" | "reports" | "fees" | "timetable";
+type Tab = "overview" | "attendance" | "reports" | "fees" | "timetable" | "exams";
 const TAB_LABELS: Record<Tab, string> = {
   overview: "Overview",
   attendance: "Attendance",
   reports: "Report cards",
   fees: "Fees",
   timetable: "Timetable",
+  exams: "Exams",
 };
 
 function tabsFor(me: PortalMe, child: Child): Tab[] {
@@ -60,6 +63,7 @@ function tabsFor(me: PortalMe, child: Child): Tab[] {
   if (me.sections.reports) tabs.push("reports");
   if (me.sections.fees && child.sees_fees) tabs.push("fees");
   if (me.sections.timetable) tabs.push("timetable");
+  if (me.sections.exams) tabs.push("exams");
   return tabs;
 }
 
@@ -521,6 +525,68 @@ function Timetable({ child }: { child: Child }) {
   );
 }
 
+// ── Exams ─────────────────────────────────────────────────────────────────────
+
+const EXAM_DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" });
+
+function Exams({ child }: { child: Child }) {
+  const { formatDate } = useSettings();
+  const { data, error, isLoading } = useQuery({
+    queryKey: queryKeys.portal.family.exams(child.id),
+    queryFn: () => fetchChildExams(child.id),
+  });
+  if (isLoading) return <Loading />;
+  if (error || !data) return <Failed error={error} what="the exam timetables" />;
+  if (data.length === 0) {
+    return <p className="text-sm text-muted-foreground">No exam timetable has been published for {child.first_name} yet.</p>;
+  }
+
+  // The latest first: the one coming up is what a family opens this for.
+  return (
+    <div className="space-y-4">
+      {[...data].reverse().map((tt) => {
+        const days = new Map<string, typeof tt.sittings>();
+        for (const s of tt.sittings) days.set(s.date, [...(days.get(s.date) ?? []), s]);
+        return (
+          <Card key={tt.id} className="space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold">{tt.name}</h3>
+              <p className="text-[13px] text-muted-foreground">
+                {tt.term} · {formatDate(tt.start_date)} to {formatDate(tt.end_date)}
+              </p>
+            </div>
+            <div className="space-y-3">
+              {[...days.entries()].map(([day, sittings]) => (
+                <div key={day}>
+                  <p className="text-[13px] font-medium">
+                    {EXAM_DAY.format(new Date(`${day}T00:00:00Z`))} {formatDate(day)}
+                  </p>
+                  <ul className="mt-1 space-y-1 text-sm">
+                    {sittings.map((s, i) => (
+                      <li key={`${s.start_time}-${i}`} className="flex gap-3">
+                        <span className="w-24 shrink-0 tabular-nums text-xs leading-5 text-muted-foreground">
+                          {s.start_time}–{s.end_time}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">
+                            {s.subject}
+                            {s.paper ? ` ${s.paper}` : ""}
+                          </span>
+                          {s.room && <span className="block truncate text-xs text-muted-foreground">{s.room}</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── The page ──────────────────────────────────────────────────────────────────
 
 export function ChildPage() {
@@ -605,6 +671,7 @@ export function ChildPage() {
           />
         )}
         {tab === "timetable" && <Timetable child={child} />}
+        {tab === "exams" && <Exams child={child} />}
       </div>
     </div>
   );

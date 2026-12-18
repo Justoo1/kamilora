@@ -177,7 +177,7 @@ export function TimetableGridEditor({
   // Rooms already in use this term, offered as the room field's suggestions.
   const roomParams = { term_id: termId, limit: 500 };
   const { data: knownRooms = [] } = useQuery({
-    queryKey: queryKeys.school.rooms(roomParams),
+    queryKey: queryKeys.school.rooms.options(roomParams),
     queryFn: () => fetchRoomOptions(roomParams),
   });
 

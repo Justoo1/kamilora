@@ -76,6 +76,8 @@ export const MAX_LEN = {
   periodName: 64,
   closureName: 120,
   closureNote: 255,
+  roomName: 64,
+  roomNotes: 255,
 } as const;
 
 /** Tell an open Chatter panel to reload after a save (CB-25). */
@@ -1000,8 +1002,56 @@ export interface TimetableParams {
   room?: string;
 }
 
-/** Rooms named on classes and lessons (a term's, or every year's), spelled
- *  as first stored, case and spacing folded together. */
+// ── Rooms ─────────────────────────────────────────────────────────────────────
+
+/** The most seats a room can have (the API's limit). */
+export const MAX_ROOM_SEATS = 10_000;
+
+/** A room in the register. Exam sittings pick from here; classes and
+ *  lessons still keep their room as text. */
+export interface Room {
+  id: string;
+  name: string;
+  /** Blank: not counted. */
+  seats: number | null;
+  is_active: boolean;
+  notes: string | null;
+  /** Exam sittings that use the room: it can't be deleted while > 0. */
+  used_by: number;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface RoomInput {
+  name: string;
+  seats: number | null;
+  is_active: boolean;
+  notes: string | null;
+}
+
+export interface RoomListParams {
+  q?: string;
+  active?: boolean;
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export const fetchRooms = (p: RoomListParams) =>
+  apiClient.get<Page<Room>>(`${BASE}/rooms${qs(p)}`);
+export const createRoom = (body: RoomInput) => apiClient.post<Room>(`${BASE}/rooms`, body);
+export const updateRoom = (id: string, body: Partial<RoomInput>) =>
+  apiClient.patch<Room>(`${BASE}/rooms/${id}`, body);
+export const deleteRoom = (id: string) => apiClient.delete<void>(`${BASE}/rooms/${id}`);
+export const bulkDeleteRooms = (ids: string[]) =>
+  apiClient.post<BulkDeleteResult>(`${BASE}/rooms/bulk-delete`, { ids });
+/** Add every room typed on a class or a lesson that the register lacks. */
+export const addRoomsInUse = () =>
+  apiClient.post<{ added: number; names: string[] }>(`${BASE}/rooms/add-in-use`, {});
+
+/** The register's active rooms and the rooms named on classes and lessons
+ *  (a term's, or every year's), spelled as first stored, case and spacing
+ *  folded together. */
 export const fetchRoomOptions = (p: { term_id?: string; q?: string; limit?: number }) =>
   apiClient.get<string[]>(`${BASE}/rooms/options${qs(p)}`);
 

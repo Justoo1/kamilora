@@ -17,6 +17,7 @@ from api.v1.attendance.models import AttLine, AttRegister
 from api.v1.company.models import Company
 from api.v1.exams.models import ExmReportSet, ExmStudentReport, ReportStatus
 from api.v1.exams.report_contexts import ordinal
+from api.v1.exams.schemas import FamilyExamSitting, FamilyExamTimetable
 from api.v1.school.models import (
     EnrollmentStatus,
     SchAcademicYear,
@@ -73,6 +74,7 @@ def sections(db: Session, company_id: UUID) -> Sections:
         reports=on("exams"),
         fees=on("fees"),
         timetable=on("school"),
+        exams=on("exams"),
     )
 
 
@@ -547,6 +549,53 @@ def child_timetable(db: Session, user: User, mine: MyStudent) -> ChildTimetable:
             for s in view.slots
         ],
     )
+
+
+# ── Exam timetables ───────────────────────────────────────────────────────────
+
+
+def child_exams(db: Session, user: User, mine: MyStudent) -> list[FamilyExamTimetable]:
+    """The published exam timetables of the child's class this year, with
+    their own sittings (electives only for subjects they take)."""
+    from api.v1.exams.services import timetables as exam_timetables
+
+    company_id = user.company_id
+    if not sections(db, company_id).exams:
+        raise _not_offered("Exam timetables")
+    placed = _classes(db, company_id, [mine.student.id])
+    cls, _ = placed.get(mine.student.id, (None, None))
+    if cls is None:
+        return []
+    out = []
+    for tt in exam_timetables.family_timetables(
+        db, company_id=company_id, student_id=mine.student.id, class_ids=[cls.id]
+    ):
+        mine_sittings = exam_timetables.family_sittings(
+            db, tt, student_id=mine.student.id, class_ids=[cls.id]
+        )
+        if not mine_sittings:
+            continue
+        out.append(
+            FamilyExamTimetable(
+                id=tt.id,
+                name=tt.name,
+                term=f"{tt.term.name}, {tt.term.academic_year.name}",
+                start_date=tt.start_date,
+                end_date=tt.end_date,
+                sittings=[
+                    FamilyExamSitting(
+                        date=s.date,
+                        start_time=exam_timetables.hm(s.start_time),
+                        end_time=exam_timetables.hm(s.end_time),
+                        subject=s.subject.name,
+                        paper=s.paper,
+                        room=c.room.name if c.room is not None else None,
+                    )
+                    for s, c in mine_sittings
+                ],
+            )
+        )
+    return out
 
 
 # ── Term dates ────────────────────────────────────────────────────────────────

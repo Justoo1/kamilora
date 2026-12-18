@@ -113,7 +113,7 @@ function TimetableInner() {
   // The term's rooms: its classes' home rooms and the rooms of its lessons.
   const roomParams = { term_id: termId, limit: 500 };
   const { data: rooms = [] } = useQuery({
-    queryKey: queryKeys.school.rooms(roomParams),
+    queryKey: queryKeys.school.rooms.options(roomParams),
     queryFn: () => fetchRoomOptions(roomParams),
     enabled: Boolean(termId) && view === "room",
   });

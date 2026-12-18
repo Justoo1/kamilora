@@ -24,6 +24,7 @@ from .models import (
     Component,
     ReportStatus,
     ScoreStatus,
+    TimetableStatus,
 )
 
 Marks = Annotated[Decimal, Field(ge=0, le=MAX_MARKS, decimal_places=2)]
@@ -644,3 +645,230 @@ class Dashboard(BaseModel):
     my_subjects: list[DashboardSubject]
     reports_published: int
     reports_total: int
+
+
+# ── Exam timetables ───────────────────────────────────────────────────────────
+
+
+class TimetableIn(BaseModel):
+    term_id: UUID
+    name: str = Field(max_length=100)
+    start_date: dt.date
+    end_date: dt.date
+    assessment_type_id: UUID | None = None
+    notes: str | None = Field(default=None, max_length=500)
+
+    _c = field_validator("name", "notes", mode="before")(_clean)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v):
+        if not v:
+            raise ValueError("Name is required.")
+        return " ".join(v.split())
+
+    @model_validator(mode="after")
+    def _dates(self):
+        if self.end_date < self.start_date:
+            raise FieldValueError(
+                "end_date", "End date must be on or after Start date."
+            )
+        return self
+
+
+class TimetablePatch(BaseModel):
+    """The term stays: make a new timetable for another term."""
+
+    name: str | None = Field(default=None, max_length=100)
+    start_date: dt.date | None = None
+    end_date: dt.date | None = None
+    assessment_type_id: UUID | None = None
+    notes: str | None = Field(default=None, max_length=500)
+
+    _c = field_validator("name", "notes", mode="before")(_clean)
+
+
+class TimetableListItem(BaseModel):
+    id: UUID
+    name: str
+    term: Ref
+    academic_year: Ref
+    start_date: dt.date
+    end_date: dt.date
+    status: TimetableStatus
+    assessment_type: Ref | None = None
+    sittings: int
+    classes: int
+    needs_publish: bool
+    published_at: dt.datetime | None = None
+    created_at: dt.datetime
+    updated_at: dt.datetime | None = None
+
+
+class SittingClassIn(BaseModel):
+    class_id: UUID
+    assessment_id: UUID | None = None
+    room_id: UUID | None = None
+
+
+class InvigilatorIn(BaseModel):
+    teacher_id: UUID
+    #: Blank: across the sitting, every room.
+    room_id: UUID | None = None
+
+
+class SittingIn(BaseModel):
+    subject_id: UUID
+    paper: str | None = Field(default=None, max_length=64)
+    date: dt.date
+    start_time: dt.time
+    end_time: dt.time
+    notes: str | None = Field(default=None, max_length=255)
+    classes: list[SittingClassIn] = Field(default_factory=list, max_length=200)
+    invigilators: list[InvigilatorIn] = Field(default_factory=list, max_length=200)
+
+    _c = field_validator("paper", "notes", mode="before")(_clean)
+
+    @model_validator(mode="after")
+    def _times(self):
+        if self.end_time <= self.start_time:
+            raise FieldValueError("end_time", "End time must be after Start time.")
+        if not self.classes:
+            raise FieldValueError("classes", "Add at least one class.")
+        return self
+
+
+class RoomRef(BaseModel):
+    id: UUID
+    name: str
+    seats: int | None = None
+
+
+class SittingClassOut(BaseModel):
+    school_class: Ref
+    class_subject_id: UUID
+    assessment: Ref | None = None
+    room: RoomRef | None = None
+    #: The students who write it (an elective's takers only).
+    students: int
+
+
+class InvigilatorOut(BaseModel):
+    teacher: Ref
+    room: RoomRef | None = None
+    #: A teacher with no sign-in can't have it on their calendar.
+    has_user: bool
+
+
+class SittingRoomOut(BaseModel):
+    room: RoomRef
+    classes: list[str]
+    students: int
+    invigilators: list[str]
+
+
+class SittingOut(BaseModel):
+    id: UUID
+    subject: Ref
+    paper: str | None = None
+    label: str
+    date: dt.date
+    start_time: str
+    end_time: str
+    notes: str | None = None
+    classes: list[SittingClassOut]
+    invigilators: list[InvigilatorOut]
+    rooms: list[SittingRoomOut]
+    warnings: list[str] = []
+
+
+class TimetableOut(TimetableListItem):
+    notes: str | None = None
+    published_by: str | None = None
+    sitting_list: list[SittingOut]
+    warnings: int
+    can_schedule: bool
+    #: The portal is on, so publishing can tell families.
+    portal_on: bool
+
+
+class ClassAssessmentOption(BaseModel):
+    id: UUID
+    name: str
+    type: Ref
+
+
+class SittingClassOption(BaseModel):
+    """A class of the term's year taught the subject, for the sitting form."""
+
+    class_id: UUID
+    class_name: str
+    grade_level: str | None = None
+    class_subject_id: UUID
+    is_elective: bool
+    students: int
+    #: The register room matching the class's home room, if any.
+    home_room_id: UUID | None = None
+    assessments: list[ClassAssessmentOption]
+    #: The assessment linked on save when none is picked.
+    default_assessment_id: UUID | None = None
+
+
+class PublishIn(BaseModel):
+    """``announce``: also post a portal announcement to the classes'
+    families (guardians and students)."""
+
+    announce: bool = False
+    title: str | None = Field(default=None, max_length=200)
+    message: str | None = Field(default=None, max_length=5000)
+
+    _c = field_validator("title", "message", mode="before")(_clean)
+
+    @model_validator(mode="after")
+    def _announce(self):
+        if self.announce:
+            if not self.title:
+                raise FieldValueError("title", "Title is required.")
+            if not self.message:
+                raise FieldValueError("message", "Message is required.")
+        return self
+
+
+class PublishSkip(BaseModel):
+    teacher: str
+    reason: str
+
+
+class PublishResult(BaseModel):
+    timetable: TimetableOut
+    sittings: int
+    events_created: int
+    invigilators: int
+    skipped: list[PublishSkip] = []
+    #: The announcement posted to the families, when asked for.
+    announcement_id: UUID | None = None
+    announcement_note: str | None = None
+
+
+class AssessmentsCreated(BaseModel):
+    created: int
+    linked: int
+    skipped: list[str] = []
+
+
+class FamilyExamSitting(BaseModel):
+    date: dt.date
+    start_time: str
+    end_time: str
+    subject: str
+    paper: str | None = None
+    room: str | None = None
+
+
+class FamilyExamTimetable(BaseModel):
+    id: UUID
+    name: str
+    term: str
+    start_date: dt.date
+    end_date: dt.date
+    sittings: list[FamilyExamSitting]

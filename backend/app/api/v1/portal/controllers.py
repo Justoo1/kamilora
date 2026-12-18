@@ -35,6 +35,7 @@ from api.v1.auth.dependencies import (
     require_permission,
 )
 from api.v1.auth.schemas import AccessTokenResponse
+from api.v1.exams.schemas import FamilyExamTimetable
 from api.v1.fees import online as fee_online
 from api.v1.online_payments.schemas import PayerStatus, StartOut
 from api.v1.school.services import photos as photo_services
@@ -75,7 +76,10 @@ from .schemas import (
 from .scope import fees_or_404, my_students, student_or_404
 from .services import accounts as account_services
 from .services import announcements as announcement_services
-from .services import family
+from .services import (
+    exam_notice,  # noqa: F401  (registers the announcer)
+    family,
+)
 
 APP = "portal"
 
@@ -340,6 +344,12 @@ def my_payment(db: DbSession, current_user: CurrentUser, reference: str):
     user = _me(db, current_user)
     ids = {m.student.id for m in my_students(db, user) if m.sees_fees}
     return fee_online.portal_payment(db, reference, ids)
+
+
+@router.get("/my/students/{student_id}/exams", response_model=list[FamilyExamTimetable])
+def child_exams(db: DbSession, current_user: CurrentUser, student_id: UUID):
+    user = _me(db, current_user)
+    return family.child_exams(db, user, student_or_404(db, user, student_id))
 
 
 @router.get("/my/students/{student_id}/timetable", response_model=ChildTimetable)

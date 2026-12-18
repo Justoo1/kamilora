@@ -1828,6 +1828,7 @@ export const SCHOOL_NAV: AppSidebarConfig = {
         { type: "leaf", label: "Grade Levels",   href: "/school/config/grade-levels" },
         { type: "leaf", label: "Periods",        href: "/school/config/periods" },
         { type: "leaf", label: "Closures",       href: "/school/config/closures" },
+        { type: "leaf", label: "Rooms",          href: "/school/config/rooms" },
         { type: "leaf", label: "Programmes",     href: "/school/config/programmes" },
         { type: "leaf", label: "School Profile", href: "/school/config/profile" },
         { type: "leaf", label: "Year End",       href: "/school/year-end" },
@@ -1877,6 +1878,7 @@ export const EXAMS_NAV: AppSidebarConfig = {
     { type: "link", label: "Score sheets", icon: Table2,          href: "/exams/scores" },
     { type: "link", label: "Results",      icon: BarChart3,       href: "/exams/results" },
     { type: "link", label: "Term reports", icon: FileText,        href: "/exams/reports" },
+    { type: "link", label: "Exam timetables", icon: CalendarClock, href: "/exams/timetables" },
     {
       type: "group",
       label: "Configuration",

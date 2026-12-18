@@ -854,7 +854,12 @@ export const queryKeys = {
     periods:      () => ["school", "periods"] as const,
     periodPresets: () => ["school", "periods", "presets"] as const,
     setupPresets: (kind: string, yearId: string) => ["school", "presets", kind, yearId] as const,
-    rooms:        (p: object) => ["school", "rooms", p] as const,
+    rooms: {
+      all:     () => ["school", "rooms"] as const,
+      list:    (p: object) => ["school", "rooms", "list", p] as const,
+      /** Room names for the lesson pickers (register + typed rooms). */
+      options: (p: object) => ["school", "rooms", "options", p] as const,
+    },
     closures: {
       all:  () => ["school", "closures"] as const,
       list: (p: object) => ["school", "closures", "list", p] as const,
@@ -911,6 +916,12 @@ export const queryKeys = {
       all:    () => ["exams", "report-sets"] as const,
       list:   (p: object) => ["exams", "report-sets", "list", p] as const,
       detail: (id: string) => ["exams", "report-sets", "detail", id] as const,
+    },
+    timetables: {
+      all:          () => ["exams", "timetables"] as const,
+      list:         (p: object) => ["exams", "timetables", "list", p] as const,
+      detail:       (id: string) => ["exams", "timetables", "detail", id] as const,
+      classOptions: (id: string, subjectId: string) => ["exams", "timetables", "class-options", id, subjectId] as const,
     },
   },
   fees: {
@@ -1146,6 +1157,7 @@ export const queryKeys = {
       payOptions: (id: string) => ["portal", "family", "pay-options", id] as const,
       payment:    (ref: string) => ["portal", "family", "payment", ref] as const,
       timetable:  (id: string) => ["portal", "family", "timetable", id] as const,
+      exams:      (id: string) => ["portal", "family", "exams", id] as const,
       termDates:  () => ["portal", "family", "term-dates"] as const,
       announcements: (p: object) => ["portal", "family", "announcements", p] as const,
       announcement:  (id: string) => ["portal", "family", "announcement", id] as const,
