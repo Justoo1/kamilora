@@ -553,6 +553,13 @@ class FeeReceipt(Chattered, BaseModel):
     )
     #: When the receipt was emailed to the guardians; set once.
     emailed_at = Column(DateTime(timezone=True), nullable=True)
+    #: Paid online: the gateway payment it came from (Phase 10).
+    online_transaction_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("opay_transactions.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_by_id = Column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),

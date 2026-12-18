@@ -114,6 +114,13 @@ const application: Application = {
   next_steps: [],
   editable: true,
   can_enrol: false,
+  fee_state: "not_required",
+  fee_amount: null,
+  fee_paid_at: null,
+  fee_waived_reason: null,
+  fee_transaction_id: null,
+  fee_reference: null,
+  can_waive_fee: false,
 };
 
 const toasts: string[] = [];

@@ -4,6 +4,7 @@
     "auth",
     "chatter",
     "company",
+    "online_payments",
     "security_groups",
     "synapse",
     "user_profiles",
@@ -45,6 +46,7 @@
             "status",
             "grade_level_id",
             "source",
+            "fee_state",
             "sort"
           ]
         },

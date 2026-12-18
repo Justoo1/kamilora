@@ -2,6 +2,7 @@
 
 import datetime as dt
 import re
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -14,7 +15,8 @@ from pydantic import (
     validate_email,
 )
 
-from core.validators import FieldValueError, clean_text, normalize_name
+from api.v1.online_payments.schemas import PayerStatus
+from core.validators import MAX_MONEY, FieldValueError, clean_text, normalize_name
 
 from .models import (
     ADDRESS_LEN,
@@ -33,6 +35,7 @@ from .models import (
     SCHOOL_LEN,
     ApplicationSource,
     ApplicationStatus,
+    FeeState,
 )
 
 MAX_DOCUMENT_KINDS = 8
@@ -178,6 +181,21 @@ class SettingsIn(_In):
         default_factory=list, max_length=MAX_DOCUMENT_KINDS
     )
     notify_emails: list[str] = Field(default_factory=list, max_length=MAX_NOTIFY_EMAILS)
+    #: Blank or 0: no application fee.
+    application_fee: Decimal | None = Field(
+        default=None, ge=0, le=MAX_MONEY, decimal_places=2
+    )
+    fee_income_account_id: UUID | None = None
+    fee_before_review: bool = False
+
+    @model_validator(mode="after")
+    def _fee(self):
+        if self.application_fee and not self.fee_income_account_id:
+            raise FieldValueError(
+                "fee_income_account_id",
+                "Income account is required when there is an application fee.",
+            )
+        return self
 
     @field_validator("documents")
     @classmethod
@@ -225,6 +243,12 @@ class SettingsOut(BaseModel):
     not_accepting_reason: str | None
     #: Where the form is on the company's site, when it has one switched on.
     apply_url: str | None
+    application_fee: float | None = None
+    fee_income_account: Ref | None = None
+    fee_before_review: bool = False
+    #: The school takes payments online (Fees → Configuration → Online
+    #: payments), so families can pay the fee from their status page.
+    online_payments_ready: bool = False
 
 
 class Options(BaseModel):
@@ -233,6 +257,8 @@ class Options(BaseModel):
     grade_levels: list[Ref]
     academic_years: list[Ref]
     current_year_id: UUID | None
+    #: Income accounts an application fee can be booked to.
+    income_accounts: list[Ref] = []
 
 
 class ClassOption(BaseModel):
@@ -425,6 +451,8 @@ class ApplicationListItem(BaseModel):
     document_count: int
     created_at: dt.datetime
     status_changed_at: dt.datetime | None
+    fee_state: FeeState = FeeState.not_required
+    fee_amount: float | None = None
 
 
 class Duplicate(BaseModel):
@@ -442,6 +470,8 @@ class NextStep(BaseModel):
     #: The verb the step needs.
     verb: str
     needs_note: bool
+    #: Why the step can't be taken yet (an unpaid application fee).
+    blocked: str | None = None
 
 
 class ApplicationOut(ApplicationListItem):
@@ -472,6 +502,12 @@ class ApplicationOut(ApplicationListItem):
     #: Whether its details can still be changed (not once enrolled).
     editable: bool
     can_enrol: bool
+    fee_paid_at: dt.datetime | None = None
+    fee_waived_reason: str | None = None
+    fee_transaction_id: UUID | None = None
+    fee_reference: str | None = None
+    #: The fee is unpaid and can be waived.
+    can_waive_fee: bool = False
 
 
 class EnrolResult(BaseModel):
@@ -510,6 +546,12 @@ class PublicInfo(BaseModel):
     max_file_mb: int
     token: str
     turnstile_site_key: str | None
+    #: The fee an application sent from the site is charged, told to the
+    #: family before they send; None = no fee.
+    application_fee: float | None = None
+    currency: str | None = None
+    #: The fee can be paid online from the status page (else at the school).
+    fee_payable_online: bool = False
 
 
 class PublicApplyResult(BaseModel):
@@ -532,3 +574,47 @@ class PublicStatus(BaseModel):
     note: str | None
     submitted_on: dt.date
     updated_on: dt.date | None
+    fee: "PublicFee | None" = None
+
+
+class PublicFee(BaseModel):
+    """The application fee, for the family's status page."""
+
+    state: FeeState
+    amount: float
+    currency: str
+    #: The fee can be paid online now.
+    can_pay_online: bool
+    #: The school's payments are in test mode (no real money).
+    test_mode: bool
+    payer_bears_charge: bool
+    charge_percent: float
+    #: The payment the family just came back from, checked with the gateway.
+    payment: PayerStatus | None = None
+
+
+class PublicPayIn(BaseModel):
+    ref: str = Field(..., max_length=64)
+    token: str = Field(..., max_length=128)
+    #: For the gateway's receipt; blank = the first guardian's.
+    email: str | None = Field(default=None, max_length=EMAIL_LEN)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _email(cls, value):
+        return clean_email(value) if isinstance(value, str) else value
+
+
+class WaiveFeeIn(BaseModel):
+    reason: str = Field(..., min_length=1, max_length=DECISION_NOTE_LEN)
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _reason(cls, value):
+        value = clean_text(value) if isinstance(value, str) else value
+        if not value:
+            raise ValueError("Reason is required.")
+        return value
+
+
+PublicStatus.model_rebuild()

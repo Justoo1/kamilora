@@ -128,6 +128,17 @@ export const RELATIONSHIP_LABELS: Record<Relationship, string> = {
 /** Verbs of the `admissions` permission app. */
 export type AdmissionsVerb = "read" | "create" | "update" | "delete" | "decide" | "enrol" | "configure";
 
+// ── Application fee (Phase 10) ────────────────────────────────────────────────
+
+export type FeeState = "not_required" | "unpaid" | "paid" | "waived";
+export const FEE_STATE_LABELS: Record<FeeState, string> = {
+  not_required: "No fee",
+  unpaid: "Unpaid",
+  paid: "Paid",
+  waived: "Waived",
+};
+export const FEE_STATES: FeeState[] = ["unpaid", "paid", "waived", "not_required"];
+
 // ── Settings ──────────────────────────────────────────────────────────────────
 
 export interface DocumentKind {
@@ -153,6 +164,13 @@ export interface AdmissionSettings {
   not_accepting_reason: string | null;
   /** The form's address on the company's site, when the site is switched on. */
   apply_url: string | null;
+  /** Charged on applications sent from the website; null = no fee (Phase 10). */
+  application_fee: number | null;
+  fee_income_account: Ref | null;
+  /** An unpaid fee keeps the application from review. */
+  fee_before_review: boolean;
+  /** The school takes payments online (Fees → Configuration → Online payments). */
+  online_payments_ready: boolean;
 }
 
 export interface AdmissionSettingsInput {
@@ -167,6 +185,9 @@ export interface AdmissionSettingsInput {
   /** `key` is kept for a document already saved, left out for a new one. */
   documents: { key?: string | null; label: string; required: boolean }[];
   notify_emails: string[];
+  application_fee: string | null;
+  fee_income_account_id: string | null;
+  fee_before_review: boolean;
 }
 
 /** Shown on the form when the school has not written its own. */
@@ -177,6 +198,8 @@ export interface AdmissionOptions {
   grade_levels: Ref[];
   academic_years: Ref[];
   current_year_id: string | null;
+  /** Income accounts an application fee can be booked to. */
+  income_accounts: Ref[];
 }
 
 export interface ClassOption {
@@ -188,9 +211,13 @@ export interface ClassOption {
   places_left: number | null;
 }
 
+export const waiveApplicationFee = (id: string, reason: string) =>
+  apiClient.post<Application>(`${BASE}/applications/${id}/waive-fee`, { reason });
 export const fetchSettings = () => apiClient.get<AdmissionSettings>(`${BASE}/settings`);
 export const saveSettings = (body: AdmissionSettingsInput) => apiClient.put<AdmissionSettings>(`${BASE}/settings`, body);
 export const fetchOptions = () => apiClient.get<AdmissionOptions>(`${BASE}/options`);
+/** The application fees income account (4180), added when the chart has none. */
+export const setupFeeAccount = () => apiClient.post<Ref>(`${BASE}/settings/fee-account`, {});
 export const fetchClassOptions = (academicYearId?: string | null) =>
   apiClient.get<ClassOption[]>(`${BASE}/classes${qs({ academic_year_id: academicYearId })}`);
 
@@ -220,6 +247,8 @@ export interface ApplicationListItem {
   document_count: number;
   created_at: string;
   status_changed_at: string | null;
+  fee_state: FeeState;
+  fee_amount: number | null;
 }
 
 export interface ApplicationDocument {
@@ -246,6 +275,8 @@ export interface NextStep {
   label: string;
   verb: AdmissionsVerb;
   needs_note: boolean;
+  /** Why the step can't be taken yet (an unpaid application fee). */
+  blocked: string | null;
 }
 
 export interface Application extends ApplicationListItem {
@@ -278,6 +309,12 @@ export interface Application extends ApplicationListItem {
   /** False once enrolled: the record is then read-only. */
   editable: boolean;
   can_enrol: boolean;
+  fee_paid_at: string | null;
+  fee_waived_reason: string | null;
+  fee_transaction_id: string | null;
+  /** The online payment's reference. */
+  fee_reference: string | null;
+  can_waive_fee: boolean;
 }
 
 export interface GuardianInput {
@@ -310,6 +347,7 @@ export interface ApplicationFilters {
   status?: ApplicationStatus | "";
   grade_level_id?: string;
   source?: ApplicationSource | "";
+  fee_state?: FeeState | "";
   sort?: string;
   page?: number;
   size?: number;
@@ -408,6 +446,11 @@ export interface PublicInfo {
   /** Proof the form was opened, and when; sent back with the application. */
   token: string;
   turnstile_site_key: string | null;
+  /** The fee an application sent from the site is charged; null = no fee. */
+  application_fee?: number | null;
+  currency?: string | null;
+  /** The fee can be paid online from the status page (else at the school). */
+  fee_payable_online?: boolean;
 }
 
 export interface PublicApplicationInput extends Omit<ApplicationInput, "notes"> {
@@ -439,6 +482,25 @@ export interface PublicStatus {
   note: string | null;
   submitted_on: string;
   updated_on: string | null;
+  /** The application fee, when one is charged (Phase 10). */
+  fee: PublicFee | null;
+}
+
+export interface PublicFee {
+  state: FeeState;
+  amount: number;
+  currency: string;
+  can_pay_online: boolean;
+  test_mode: boolean;
+  payer_bears_charge: boolean;
+  charge_percent: number;
+  /** The payment the family just came back from. */
+  payment: {
+    reference: string;
+    status: "pending" | "paid" | "failed" | "abandoned" | "problem";
+    total: number;
+    currency: string;
+  } | null;
 }
 
 /** What the site's own server replies with when a call is refused. */

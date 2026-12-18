@@ -81,6 +81,9 @@ MODULE_ACCESS: dict[str, Access] = {
     # out: people do those. The assistant can look accounts and
     # announcements up.
     "portal": Access.READ,
+    # Only a gateway's webhook and the development sandbox's payment page:
+    # nothing for the assistant. Staff see online payments under Fees.
+    "online_payments": Access.DENY,
 }
 
 MODULE_DATA_CLASS: dict[str, DataClass] = {
@@ -108,6 +111,8 @@ MODULE_DATA_CLASS: dict[str, DataClass] = {
     "admissions": DataClass.PERSONAL,
     # Families' sign-ins, their children and what the school told them.
     "portal": DataClass.PERSONAL,
+    # Who paid what online, their email and name as the gateway gave them.
+    "online_payments": DataClass.PERSONAL,
 }
 
 # Modules whose auto create/update operations are switched on, one at a time;

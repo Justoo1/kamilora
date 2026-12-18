@@ -255,7 +255,10 @@ def test_status_page_needs_the_reference_and_the_secret(
         "note",
         "submitted_on",
         "updated_on",
+        "fee",
     }
+    # No application fee is asked here (Phase 10's fee: test_application_fee.py).
+    assert page["fee"] is None
     wrong = _status(client, host, status=404, ref=result["reference"], token="x" * 43)
     unknown = _status(client, host, status=404, ref="ADM/1900/99999", token="x" * 43)
     assert message(wrong) == message(unknown)

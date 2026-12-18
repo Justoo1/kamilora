@@ -338,6 +338,28 @@ describe("the form", () => {
     expect(within(first()).getByLabelText(/^Email/)).toHaveValue("abena@example.org");
   });
 
+  it("tells the family about the application fee before they send", () => {
+    render(<ApplyForm info={{ ...INFO, application_fee: 1500, currency: "GHS", fee_payable_online: true }} today={TODAY} />);
+    reachReview();
+    expect(screen.getByRole("region", { name: "Application fee" })).toHaveTextContent(
+      "This school asks for an application fee of GHS 1,500.00. Once you have sent the application, you can pay it online",
+    );
+  });
+
+  it("promises no online payment when the school can't take one", () => {
+    render(<ApplyForm info={{ ...INFO, application_fee: 50, currency: "GHS", fee_payable_online: false }} today={TODAY} />);
+    reachReview();
+    expect(screen.getByRole("region", { name: "Application fee" })).toHaveTextContent(
+      "This school asks for an application fee of GHS 50.00. The school will tell you how to pay it.",
+    );
+  });
+
+  it("says nothing of a fee when the school asks for none", () => {
+    render(<ApplyForm info={INFO} today={TODAY} />);
+    reachReview();
+    expect(screen.queryByRole("region", { name: "Application fee" })).not.toBeInTheDocument();
+  });
+
   it("needs the declaration ticked and a name under it", () => {
     render(<ApplyForm info={INFO} today={TODAY} />);
     reachReview();

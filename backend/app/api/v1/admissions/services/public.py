@@ -58,11 +58,20 @@ def unprocessable(message: str) -> HTTPException:
 
 
 def info(db: Session, site: WebSite) -> PublicInfo:
+    from api.v1.online_payments.services.common import currency, is_ready
+
+    from ..online import fee_for_new
+
     company_id = site.company_id
     settings = find_settings(db, company_id)
     is_open, _, message = accepting(db, company_id)
     levels = offered_levels(db, company_id, settings) if is_open else []
+    _, fee = fee_for_new(settings, ApplicationSource.online)
+    fee = fee if is_open else None
     return PublicInfo(
+        application_fee=float(fee) if fee is not None else None,
+        currency=currency(db, company_id) if fee is not None else None,
+        fee_payable_online=fee is not None and is_ready(db, company_id),
         school=site.name,
         open=is_open,
         message=message,
@@ -195,7 +204,13 @@ def apply(
     )
 
 
-def status(db: Session, site: WebSite, reference: str, token: str) -> PublicStatus:
+def status(
+    db: Session,
+    site: WebSite,
+    reference: str,
+    token: str,
+    payment: str | None = None,
+) -> PublicStatus:
     row = (
         db.query(AdmApplication)
         .filter(
@@ -223,7 +238,14 @@ def status(db: Session, site: WebSite, reference: str, token: str) -> PublicStat
         note=row.decision_note if row.status in _SHOW_NOTE else None,
         submitted_on=row.created_at.date(),
         updated_on=changed if changed and changed != row.created_at.date() else None,
+        fee=_fee(db, row, payment),
     )
+
+
+def _fee(db: Session, row, payment: str | None):
+    from ..online import public_fee
+
+    return public_fee(db, row, payment)
 
 
 from ..models import ApplicationStatus as _S  # noqa: E402

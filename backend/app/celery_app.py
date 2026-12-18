@@ -24,6 +24,7 @@ celery = Celery(
         "app.tasks.cleanup",
         "app.tasks.exams",
         "app.tasks.fees",
+        "app.tasks.online_payments",
         "app.tasks.payroll",
         "app.tasks.portal",
         "app.tasks.website",
@@ -193,6 +194,12 @@ celery.conf.beat_schedule = {
         # (run_daily_reminders), like the inventory expiry digest.
         "task": "app.tasks.fees.daily_reminders",
         "schedule": crontab(minute=10),
+    },
+    "online-payments-sweep": {
+        # Payments left pending at the gateway, interrupted bookings and
+        # pending refunds (online_payments/services/confirm.py::sweep).
+        "task": "app.tasks.online_payments.sweep",
+        "schedule": crontab(minute="*/10"),
     },
     "test-management-due-digest": {
         # 07:00 like the inventory expiry digest and for the same reason: it is

@@ -28,8 +28,14 @@ export function readApplyInfo(host: string) {
   return read<PublicInfo>(host, "/info");
 }
 
-/** Where one application stands, for whoever holds its reference and secret. */
-export function readApplicationStatus(host: string, reference: string, token: string) {
-  const query = new URLSearchParams({ ref: reference, token }).toString();
+/**
+ * Where one application stands, for whoever holds its reference and secret.
+ * `payment`: the online payment the family is coming back from, which the
+ * backend checks with the gateway before answering.
+ */
+export function readApplicationStatus(host: string, reference: string, token: string, payment?: string) {
+  const params = new URLSearchParams({ ref: reference, token });
+  if (payment) params.set("payment", payment);
+  const query = params.toString();
   return read<PublicStatus>(host, `/status?${query}`);
 }

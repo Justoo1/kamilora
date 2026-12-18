@@ -35,10 +35,12 @@ import {
   fetchOptions,
   fetchSettings,
   saveSettings,
+  setupFeeAccount,
   type AdmissionOptions,
   type AdmissionSettings,
   type AdmissionSettingsInput,
 } from "@/lib/admissions";
+import { MAX_AMOUNT as MAX_MONEY } from "@/lib/accounting";
 import { clearField, fieldErrorsFrom, formErrorFrom, type FieldErrors } from "@/lib/api-errors";
 import { todayIsoInZone } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
@@ -73,6 +75,10 @@ export interface SettingsDraft {
   declaration: string;
   documents: DocumentRow[];
   notify_emails: EmailRow[];
+  /** Blank: no application fee. */
+  application_fee: string;
+  fee_income_account_id: string;
+  fee_before_review: boolean;
 }
 
 export function draftFrom(settings: AdmissionSettings): SettingsDraft {
@@ -87,6 +93,9 @@ export function draftFrom(settings: AdmissionSettings): SettingsDraft {
     declaration: settings.declaration ?? "",
     documents: settings.documents.map((d) => ({ row: `saved-${d.key}`, key: d.key, label: d.label, required: d.required })),
     notify_emails: settings.notify_emails.map((value, i) => ({ row: `saved-${i}`, value })),
+    application_fee: settings.application_fee ? settings.application_fee.toFixed(2) : "",
+    fee_income_account_id: settings.fee_income_account?.id ?? "",
+    fee_before_review: settings.fee_before_review,
   };
 }
 
@@ -111,6 +120,11 @@ export function settingsBody(draft: SettingsDraft): AdmissionSettingsInput {
       required: d.required,
     })),
     notify_emails: draft.notify_emails.map((e) => e.value.trim()).filter(Boolean),
+    // Blank or 0 is no fee; anything else is sent as typed (so a mistyped
+    // amount still counts as a change and is refused with a message).
+    application_fee: !draft.application_fee.trim() || Number(draft.application_fee) === 0 ? null : draft.application_fee.trim(),
+    fee_income_account_id: draft.fee_income_account_id || null,
+    fee_before_review: draft.fee_before_review,
   };
 }
 
@@ -137,6 +151,25 @@ export function settingsProblems(draft: SettingsDraft, hasGradeLevels: boolean):
     }
     names.add(label.toLowerCase());
   });
+
+  const fee = draft.application_fee.trim();
+  if (fee) {
+    const amount = Number(fee);
+    if (Number.isNaN(amount) || !/^-?\d+(\.\d+)?$/.test(fee)) {
+      errors.application_fee = "Application fee must be an amount, such as 150.00.";
+    } else if (amount < 0) {
+      errors.application_fee = "Application fee can't be negative.";
+    } else if (!/^\d+(\.\d{1,2})?$/.test(fee)) {
+      errors.application_fee = "Application fee can have at most 2 decimal places.";
+    } else if (amount > MAX_MONEY) {
+      errors.application_fee = `Application fee can be at most ${MAX_MONEY.toLocaleString("en-US")}.`;
+    }
+    // Asked for even while the fee itself is wrong, so every problem shows at
+    // once; a zero or negative fee is no fee and needs no account.
+    if (!(amount <= 0) && !draft.fee_income_account_id) {
+      errors.fee_income_account_id = "Income account is required when there is an application fee.";
+    }
+  }
 
   const addresses = new Set<string>();
   draft.notify_emails.forEach((e, i) => {
@@ -256,6 +289,8 @@ function SettingsFields({ initial, options }: { initial: AdmissionSettings; opti
   const [draft, setDraft] = useState<SettingsDraft>(() => draftFrom(initial));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  /** The account "Use 4180" just made, until the options are fetched again. */
+  const [addedAccount, setAddedAccount] = useState<{ id: string; name: string } | null>(null);
 
   const dirty = JSON.stringify(settingsBody(draft)) !== JSON.stringify(settingsBody(saved));
   const hasGradeLevels = options.grade_levels.length > 0;
@@ -278,6 +313,17 @@ function SettingsFields({ initial, options }: { initial: AdmissionSettings; opti
   });
 
   const { guard, dialog } = useUnsavedChanges(dirty && !mutation.isPending);
+
+  const feeAccount = useMutation({
+    mutationFn: setupFeeAccount,
+    onSuccess: (account) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.admissions.options() });
+      setAddedAccount(account);
+      set("fee_income_account_id", account.id);
+      toast(`${account.name} ready: save to use it`);
+    },
+    onError: (err) => setFormError(formErrorFrom(err, "Couldn't set up the income account.")),
+  });
 
   const clear = (...fields: string[]) => {
     setErrors((prev) => fields.reduce((next, field) => clearField(next, field), prev));
@@ -346,6 +392,15 @@ function SettingsFields({ initial, options }: { initial: AdmissionSettings; opti
   if (current.academic_year && !options.academic_years.some((year) => year.id === current.academic_year?.id)) {
     yearOptions.push({ value: current.academic_year.id, label: current.academic_year.name });
   }
+
+  const incomeOptions = [
+    { value: "", label: "—" },
+    ...options.income_accounts.map((a) => ({ value: a.id, label: a.name })),
+  ];
+  for (const extra of [current.fee_income_account, addedAccount]) {
+    if (extra && !incomeOptions.some((o) => o.value === extra.id)) incomeOptions.push({ value: extra.id, label: extra.name });
+  }
+  const hasFee = Number(draft.application_fee) > 0;
 
   const documentsFull = draft.documents.length >= ADM_LIMITS.documentKinds;
   const emailsFull = draft.notify_emails.length >= ADM_LIMITS.notifyEmails;
@@ -451,6 +506,65 @@ function SettingsFields({ initial, options }: { initial: AdmissionSettings; opti
               </p>
             )}
           </Field>
+        </FormSection>
+
+        <FormSection heading="Application fee" columns={2}>
+          <p className="text-[13px] text-muted-foreground md:col-span-2">
+            Charged on applications sent from the website; families pay it online from their status page.
+            Applications the office enters are not charged.
+            {!current.online_payments_ready && (
+              <>
+                {" "}
+                Online payments aren&apos;t set up yet, so families can&apos;t pay it until they are (
+                <Link href="/fees/config/online" className="text-primary hover:underline">
+                  Fees → Online payments
+                </Link>
+                ).
+              </>
+            )}
+          </p>
+          <Field label="Application fee" help="Blank or 0: no fee.">
+            <ErpInput
+              inputMode="decimal"
+              className="w-40"
+              value={draft.application_fee}
+              disabled={readOnly}
+              aria-invalid={errors.application_fee ? true : undefined}
+              onChange={(e) => set("application_fee", e.target.value, "fee_income_account_id")}
+            />
+            <FieldError message={errors.application_fee} />
+          </Field>
+          <Field label="Income account" htmlFor={`${uid}-fee-account`} required={hasFee}>
+            <SearchableSelect
+              id={`${uid}-fee-account`}
+              value={draft.fee_income_account_id}
+              onChange={(value) => set("fee_income_account_id", value)}
+              options={incomeOptions}
+              placeholder="—"
+              searchPlaceholder="Search accounts…"
+              disabled={readOnly}
+            />
+            <FieldError message={errors.fee_income_account_id} />
+            {!readOnly && !draft.fee_income_account_id && (
+              <button
+                type="button"
+                onClick={() => feeAccount.mutate()}
+                disabled={feeAccount.isPending}
+                className="mt-1 self-start text-xs text-primary hover:underline disabled:opacity-50"
+              >
+                {feeAccount.isPending ? "Setting up…" : "Use 4180 Application fees (added if missing)"}
+              </button>
+            )}
+          </Field>
+          <div className="md:col-span-2">
+            <CheckField
+              label="Review only paid applications"
+              help="An application with its fee unpaid can't be moved to Under review, Offered or Waitlisted until it is paid or waived."
+              checked={draft.fee_before_review}
+              disabled={readOnly || !hasFee}
+              onChange={(on) => set("fee_before_review", on)}
+            />
+          </div>
         </FormSection>
 
         <FormSection heading="Grade levels" columns={1}>

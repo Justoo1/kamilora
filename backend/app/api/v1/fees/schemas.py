@@ -469,6 +469,8 @@ class ReceiptListItem(BaseModel):
     payer_name: str | None
     status: ReceiptStatus
     emailed_at: dt.datetime | None
+    #: Paid online: the gateway payment it came from.
+    online_transaction_id: UUID | None = None
 
 
 class ReceiptOut(ReceiptListItem):
@@ -519,6 +521,8 @@ class StudentFeesOut(BaseModel):
     bills: list[BillListItem]
     receipts: list[ReceiptListItem]
     discounts: list[DiscountOut]
+    #: Money paid online that went to no bill, held to apply or refund.
+    credit_held: float = 0
 
 
 # ── Reports ───────────────────────────────────────────────────────────────────

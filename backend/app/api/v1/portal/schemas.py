@@ -262,6 +262,8 @@ class FeesBrief(BaseModel):
     currency: str
     balance: float
     overdue: float
+    #: The school takes payments online (Phase 10).
+    pay_online: bool = False
 
 
 class ReportBrief(BaseModel):
@@ -359,6 +361,10 @@ class ChildFees(BaseModel):
     overdue: float
     bills: list[FeeBillOut]
     receipts: list[FeeReceiptOut]
+    #: Paid online but not applied to a bill yet (Phase 10).
+    credit_held: float = 0
+    #: The school takes payments online.
+    pay_online: bool = False
 
 
 class TimetableCell(BaseModel):

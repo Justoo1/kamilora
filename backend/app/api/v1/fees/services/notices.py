@@ -155,6 +155,21 @@ def queue_bill_emails(
     return EmailResult(queued=len(with_address), no_address=len(without))
 
 
+def _pay_button(url: str | None, label: str) -> str:
+    """A "Pay online" link (Phase 10), when the school takes payments
+    online and puts links in its emails."""
+    if not url:
+        return ""
+    e = html.escape
+    return (
+        f'<p><a href="{e(url)}" style="display:inline-block;padding:10px 16px;'
+        "background:#0f766e;color:#ffffff;text-decoration:none;border-radius:6px;"
+        f'font-weight:600">{e(label)}</a></p>'
+        '<p style="font-size:12px;color:#64748b">Mobile Money or card. The '
+        "link works without signing in; please don't forward it.</p>"
+    )
+
+
 def bill_email(
     *,
     student: str,
@@ -163,6 +178,7 @@ def bill_email(
     due: str,
     school: str,
     guardians: list[str],
+    pay_url: str | None = None,
 ) -> str:
     e = html.escape
     return f"""
@@ -170,6 +186,7 @@ def bill_email(
       <p>Dear {_greeting(guardians)},</p>
       <p>Please find attached fee bill <strong>{e(number)}</strong> for
       <strong>{e(student)}</strong>: {e(amount)}, due {e(due)}.</p>
+      {_pay_button(pay_url, "Pay this bill online")}
       <p>If you have any questions, please contact {e(school)}.</p>
       <p>{e(school)}</p>
     </div>
@@ -187,6 +204,9 @@ def send_bills(db: Session, bill_ids: list[UUID], company_id: UUID) -> int:
         return 0
     school = school_name(db, company_id)
     company = db.get(Company, company_id)
+    from ..online import pay_link_url, pay_links_on
+
+    links_on = pay_links_on(db, company_id)
     sent = 0
     for bill_id in bill_ids:
         bill = (
@@ -215,6 +235,7 @@ def send_bills(db: Session, bill_ids: list[UUID], company_id: UUID) -> int:
             )
             name = bill.student.full_name
             number = bill_number(bill)
+            pay_url = pay_link_url(bill) if links_on else None
             for address, names in to.values():
                 send_email(
                     to=address,
@@ -226,6 +247,7 @@ def send_bills(db: Session, bill_ids: list[UUID], company_id: UUID) -> int:
                         due=fmt_day(inv.due_date, company),
                         school=school,
                         guardians=names,
+                        pay_url=pay_url,
                     ),
                     attachments=[
                         {
@@ -477,22 +499,40 @@ def bills_to_remind(
 def reminder_email(
     *,
     student: str,
-    rows: list[tuple[str, str, str, str]],
+    rows: list[tuple],
     total: str,
     school: str,
     guardians: list[str],
 ) -> str:
-    """``rows``: (bill number, what for, due date, amount owed)."""
+    """``rows``: (bill number, what for, due date, amount owed, pay link or
+    None)."""
     e = html.escape
+    any_link = any(len(r) > 4 and r[4] for r in rows)
+
+    def pay_cell(row) -> str:
+        if not any_link:
+            return ""
+        url = row[4] if len(row) > 4 else None
+        link = (
+            f'<a href="{e(url)}" style="color:#0f766e;font-weight:600">Pay online</a>'
+            if url
+            else ""
+        )
+        return (
+            f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0">{link}</td>'
+        )
+
     body = "".join(
         "<tr>"
-        f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0">{e(n)}</td>'
-        f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0">{e(w)}</td>'
-        f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0">{e(d)}</td>'
-        f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right">{e(a)}</td>'
-        "</tr>"
-        for n, w, d, a in rows
+        f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0">{e(r[0])}</td>'
+        f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0">{e(r[1])}</td>'
+        f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0">{e(r[2])}</td>'
+        f'<td style="padding:4px 8px;border-bottom:1px solid #e2e8f0;text-align:right">{e(r[3])}</td>'
+        + pay_cell(r)
+        + "</tr>"
+        for r in rows
     )
+    pay_head = '<th style="padding:4px 8px"></th>' if any_link else ""
     return f"""
     <div style="font-family: sans-serif; max-width: 560px;">
       <p>Dear {_greeting(guardians)},</p>
@@ -504,10 +544,12 @@ def reminder_email(
           <th style="text-align:left;padding:4px 8px">For</th>
           <th style="text-align:left;padding:4px 8px">Due</th>
           <th style="text-align:right;padding:4px 8px">Owed</th>
+          {pay_head}
         </tr></thead>
         <tbody>{body}</tbody>
       </table>
       <p><strong>Total overdue: {e(total)}</strong></p>
+      {'<p style="font-size:12px;color:#64748b">Pay online by Mobile Money or card from the links above; they work without signing in, so please don&#39;t forward this email.</p>' if any_link else ""}
       <p>If you have already paid, thank you, and please ignore this reminder.
       For any questions, please contact {e(school)}.</p>
       <p>{e(school)}</p>
@@ -611,6 +653,9 @@ def send_reminder_emails(
     addresses = guardian_addresses(db, list(due))
     school = school_name(db, company_id)
     company = db.get(Company, company_id)
+    from ..online import pay_link_url, pay_links_on
+
+    links_on = pay_links_on(db, company_id)
     sent = 0
     for sid, items in due.items():
         to = addresses.get(sid)
@@ -629,6 +674,7 @@ def send_reminder_emails(
                 ),
                 fmt_day(b.invoice.due_date, company),
                 fmt_money(owed, cur),
+                pay_link_url(b) if links_on else None,
             )
             for b, owed in items
         ]

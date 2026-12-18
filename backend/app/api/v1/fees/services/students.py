@@ -293,7 +293,14 @@ def student_fees(db: Session, student_id: UUID, *, company_id: UUID) -> StudentF
         bills=bill_items,
         receipts=payment_services.decorate(db, receipts, company_id=company_id),
         discounts=list_discounts(db, student.id, company_id=company_id),
+        credit_held=f2(_credit_held(db, student.id, company_id)),
     )
+
+
+def _credit_held(db: Session, student_id: UUID, company_id: UUID):
+    from ..online import credit_held
+
+    return credit_held(db, student_id, company_id=company_id)
 
 
 # ── Optional items ────────────────────────────────────────────────────────────

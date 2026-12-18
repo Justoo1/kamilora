@@ -145,6 +145,7 @@ def receipt_item(row: FeeReceipt, cur: str) -> ReceiptListItem:
         payer_name=row.payer_name,
         status=row.status,
         emailed_at=row.emailed_at,
+        online_transaction_id=row.online_transaction_id,
     )
 
 
@@ -313,11 +314,45 @@ def record_payment(
             f"That is more than {student.full_name} owes {where}: "
             f"{fmt_money(owed, cur)}.",
         )
-    plan = plan_allocation([(b.id, bill_balance(b)) for b in bills], data.amount)
+    return record_receipt(
+        db,
+        student=student,
+        bills=bills,
+        amount=data.amount,
+        journal=journal,
+        on_date=data.date,
+        reference=data.reference,
+        payer_name=data.payer_name,
+        company_id=company_id,
+        actor_id=actor_id,
+    )
+
+
+def record_receipt(
+    db: Session,
+    *,
+    student: SchStudent,
+    bills: list[FeeBill],
+    amount: Decimal,
+    journal: Journal,
+    on_date,
+    reference: str | None,
+    payer_name: str | None,
+    company_id: UUID,
+    actor_id: UUID | None,
+    online_transaction_id: UUID | None = None,
+    how: str | None = None,
+) -> ReceiptOut:
+    """Make the receipt and one accounting payment per bill, in the bills'
+    order, oldest due first. The caller has checked the journal, that
+    ``amount`` is owed on ``bills`` and the date. ``how`` is added to the
+    receipt's history ("Paid online, reference OP…")."""
+    cur = currency(db, company_id)
+    plan = plan_allocation([(b.id, bill_balance(b)) for b in bills], amount)
     by_id = {b.id: b for b in bills}
 
     draw = sequences_services.next_by_code(
-        db, company_id, RECEIPT_SEQUENCE, draw_date=data.date
+        db, company_id, RECEIPT_SEQUENCE, draw_date=on_date
     )
     if draw is None:
         raise conflict(
@@ -328,22 +363,23 @@ def record_payment(
         company_id=company_id,
         number=draw.formatted,
         student_id=student.id,
-        date=data.date,
+        date=on_date,
         journal_id=journal.id,
-        amount=data.amount,
-        reference=data.reference,
-        payer_name=data.payer_name,
+        amount=amount,
+        reference=reference,
+        payer_name=payer_name,
         status=ReceiptStatus.posted,
         created_by_id=actor_id,
+        online_transaction_id=online_transaction_id,
     )
     db.add(receipt)
     safe_commit(db)
     db.refresh(receipt)
 
     made: list[UUID] = []
-    ref_text = " · ".join(p for p in (receipt.number, data.reference) if p)
+    ref_text = " · ".join(p for p in (receipt.number, reference) if p)
     try:
-        for bill_id, amount in plan:
+        for bill_id, part in plan:
             bill = by_id[bill_id]
             payment = accounting.register_payment(
                 db,
@@ -351,8 +387,8 @@ def record_payment(
                     partner_id=bill.invoice.partner_id,
                     journal_id=journal.id,
                     invoice_id=bill.invoice_id,
-                    date=data.date,
-                    amount=amount,
+                    date=on_date,
+                    amount=part,
                     currency=bill.invoice.currency,
                     ref=ref_text[:255],
                 ),
@@ -365,7 +401,7 @@ def record_payment(
                     receipt_id=receipt.id,
                     bill_id=bill.id,
                     payment_id=payment.id,
-                    amount=amount,
+                    amount=part,
                 )
             )
             safe_commit(db)
@@ -381,7 +417,7 @@ def record_payment(
         raise
 
     parts = "; ".join(
-        f"{bill_number(by_id[bid])} {fmt_money(amount, cur)}" for bid, amount in plan
+        f"{bill_number(by_id[bid])} {fmt_money(part, cur)}" for bid, part in plan
     )
     post_note(
         db,
@@ -390,20 +426,22 @@ def record_payment(
         company_id=company_id,
         actor_id=actor_id,
         body=(
-            f"Receipt {receipt.number}: {fmt_money(data.amount, cur)} received in "
+            f"Receipt {receipt.number}: {fmt_money(amount, cur)} received in "
             f"{journal.name}"
-            + (f" from {data.payer_name}" if data.payer_name else "")
+            + (f" from {payer_name}" if payer_name else "")
             + f". Paid on {parts}."
+            + (f" {how}" if how else "")
         ),
     )
-    for bill_id, amount in plan:
+    for bill_id, part in plan:
         post_note(
             db,
             res_model=FeeBill.__chatter_model__,
             res_id=bill_id,
             company_id=company_id,
             actor_id=actor_id,
-            body=f"{fmt_money(amount, cur)} paid (receipt {receipt.number}).",
+            body=f"{fmt_money(part, cur)} paid (receipt {receipt.number})"
+            + (" online." if online_transaction_id else "."),
         )
     from .notices import queue_receipt_emails
 
@@ -449,6 +487,13 @@ def void_receipt(
     receipt.voided_at = datetime.now(UTC)
     receipt.voided_by_id = actor_id
     safe_commit(db)
+    if receipt.online_transaction_id is not None:
+        # Paid online: the gateway still holds the money, so it becomes
+        # credit on the payment it came from, to apply again or refund.
+        from ..online import credit_from_void
+
+        credit_from_void(db, receipt, actor_id=actor_id)
+        receipt = get_receipt_row(db, receipt_id, company_id=company_id)
     cur = currency(db, company_id)
     post_note(
         db,

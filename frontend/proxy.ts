@@ -17,6 +17,9 @@ const PUBLIC_PATHS = [
   "/room-screen",
   // A family accepting a portal invitation: authorised by the emailed token.
   "/portal/welcome",
+  // A bill's "Pay online" link (signed token) and the development sandbox's
+  // payment page. The trailing slash keeps /payroll out.
+  "/pay/",
 ];
 
 // Build the Content-Security-Policy for Next.js HTML pages.

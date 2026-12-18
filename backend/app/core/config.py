@@ -161,15 +161,27 @@ class Config:
     RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
     EMAIL_FROM = os.getenv("EMAIL_FROM", "noreply@example.com")
     FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+    # Online payments (api/v1/online_payments): the "Sandbox" provider, a
+    # pretend gateway whose payment page is inside the app, for walking and
+    # demonstrating the flow without gateway keys. Only ever in development:
+    # APP_ENV is what the compose files set (development, staging,
+    # production).
+    ONLINE_PAYMENTS_SANDBOX: bool = (
+        os.getenv("ONLINE_PAYMENTS_SANDBOX", "false").lower() == "true"
+        and os.getenv("APP_ENV") == "development"
+    )
     # Public websites (api/v1/website). SITE_BASE_DOMAIN is the domain a
     # company's free site address sits under ("sites.example.com" gives
     # stmarys.sites.example.com); blank = companies use their own domains
     # only. SITE_SCHEME is how those addresses are written in links and
-    # checked ("http" for local development). The Turnstile keys switch on
+    # checked ("http" for local development), and SITE_PORT the port written
+    # after the hostname (local development only, where sites answer on the
+    # dev server's port: 3100; blank = none). The Turnstile keys switch on
     # Cloudflare's visitor check on public forms; blank = the built-in checks
     # only.
     SITE_BASE_DOMAIN: str = os.getenv("SITE_BASE_DOMAIN", "").strip().lower().strip(".")
     SITE_SCHEME: str = os.getenv("SITE_SCHEME", "https").strip().lower() or "https"
+    SITE_PORT: str = os.getenv("SITE_PORT", "").strip()
     TURNSTILE_SITE_KEY: str = os.getenv("TURNSTILE_SITE_KEY", "").strip()
     TURNSTILE_SECRET_KEY: str = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
     # Notification emails (chat reminders, calendar invites, alarms, digests…):

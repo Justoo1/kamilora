@@ -44,6 +44,7 @@ import {
   type NextStep,
 } from "@/lib/admissions";
 
+import { ApplicationFee } from "./ApplicationFee";
 import { ApplicationForm } from "./ApplicationForm";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { EnrolDialog, EnrolResultDialog } from "./EnrolDialog";
@@ -189,6 +190,7 @@ function ApplicationView({ application, onDeleted }: { application: Application;
         </p>
 
         <Warnings application={application} />
+        <ApplicationFee application={application} onChanged={applied} />
 
         {!editing && steps.length > 0 && (
           <div
@@ -198,10 +200,20 @@ function ApplicationView({ application, onDeleted }: { application: Application;
           >
             <span className="mr-1 text-[13px] text-muted-foreground">Next step</span>
             {steps.map((s) => (
-              <GhostButton key={s.status} onClick={() => setStep(s)}>
+              <GhostButton
+                key={s.status}
+                onClick={() => setStep(s)}
+                disabled={Boolean(s.blocked)}
+                title={s.blocked ?? undefined}
+              >
                 {s.label}
               </GhostButton>
             ))}
+            {steps.some((s) => s.blocked) && (
+              <span className="text-[13px] text-amber-700 dark:text-amber-400">
+                {steps.find((s) => s.blocked)?.blocked}
+              </span>
+            )}
           </div>
         )}
 

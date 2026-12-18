@@ -345,7 +345,7 @@ export interface AnnouncementBrief {
 export interface ChildOverview {
   child: Child;
   today: { date: string; status: AttendanceStatus; minutes_late: number | null; closure: string | null } | null;
-  fees: { currency: string; balance: number; overdue: number } | null;
+  fees: { currency: string; balance: number; overdue: number; pay_online: boolean } | null;
   latest_report: ReportBrief | null;
   next_closure: DateSpan | null;
   current_term: DateSpan | null;
@@ -403,6 +403,10 @@ export interface ChildFees {
   overdue: number;
   bills: FeeBill[];
   receipts: FeeReceipt[];
+  /** Paid online but not on a bill yet (Phase 10). */
+  credit_held: number;
+  /** The school takes payments online. */
+  pay_online: boolean;
 }
 
 export interface ChildTimetable {

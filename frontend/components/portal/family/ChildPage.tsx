@@ -41,6 +41,7 @@ import { toast } from "@/lib/toast";
 import { useUrlFilters } from "@/lib/use-url-filters";
 import { cn } from "@/lib/utils";
 
+import { PayOnlineDialog } from "./PayOnline";
 import { usePortalMe } from "./PortalShell";
 
 type Tab = "overview" | "attendance" | "reports" | "fees" | "timetable";
@@ -161,6 +162,14 @@ function Overview({ child, me }: { child: Child; me: PortalMe }) {
                 ? "Nothing overdue"
                 : "Nothing owed"}
           </p>
+          {data.fees.pay_online && data.fees.balance > 0 && (
+            <Link
+              href={`/portal/students/${child.id}?tab=fees&pay=1`}
+              className="mt-2 inline-flex h-8 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:opacity-90"
+            >
+              Pay online
+            </Link>
+          )}
         </Card>
       )}
 
@@ -344,7 +353,7 @@ function Reports({ child }: { child: Child }) {
 
 // ── Fees ──────────────────────────────────────────────────────────────────────
 
-function Fees({ child }: { child: Child }) {
+function Fees({ child, payOpen, setPayOpen }: { child: Child; payOpen: boolean; setPayOpen: (open: boolean) => void }) {
   const { formatDate } = useSettings();
   const { data, error, isLoading } = useQuery({
     queryKey: queryKeys.portal.family.fees(child.id),
@@ -363,8 +372,25 @@ function Fees({ child }: { child: Child }) {
             <p className="text-2xl font-semibold text-foreground">{m(data.balance)}</p>
             {data.overdue > 0 && <p className="text-[13px] font-medium text-destructive">{m(data.overdue)} overdue</p>}
           </div>
-          <PdfButton path={statementPdfPath(child.id)} label="Statement" />
+          <div className="flex flex-wrap items-center gap-2">
+            {data.pay_online && data.balance > 0 && (
+              <button
+                type="button"
+                onClick={() => setPayOpen(true)}
+                className="h-8 rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground hover:opacity-90"
+              >
+                Pay online
+              </button>
+            )}
+            <PdfButton path={statementPdfPath(child.id)} label="Statement" />
+          </div>
         </div>
+        {data.credit_held > 0 && (
+          <p className="mt-3 rounded-md bg-muted px-3 py-2 text-[13px] text-muted-foreground">
+            {m(data.credit_held)} you paid online is held by the school, not on a bill yet. The school will apply it to a
+            bill or refund it.
+          </p>
+        )}
         <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
           <div>
             <dt className="text-xs text-muted-foreground">Billed</dt>
@@ -430,6 +456,7 @@ function Fees({ child }: { child: Child }) {
           </ul>
         )}
       </Card>
+      {payOpen && <PayOnlineDialog studentId={child.id} childName={child.first_name} onClose={() => setPayOpen(false)} />}
     </div>
   );
 }
@@ -499,7 +526,7 @@ export function ChildPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { data: me } = usePortalMe();
-  const { filters, setFilters } = useUrlFilters({ tab: "overview" });
+  const { filters, setFilters } = useUrlFilters({ tab: "overview", pay: "" });
 
   if (!me) return null;
   const child = me.children.find((c) => c.id === id);
@@ -558,7 +585,13 @@ export function ChildPage() {
         {tab === "overview" && <Overview child={child} me={me} />}
         {tab === "attendance" && <Attendance child={child} />}
         {tab === "reports" && <Reports child={child} />}
-        {tab === "fees" && <Fees child={child} />}
+        {tab === "fees" && (
+          <Fees
+            child={child}
+            payOpen={filters.pay === "1"}
+            setPayOpen={(open) => setFilters({ pay: open ? "1" : "" })}
+          />
+        )}
         {tab === "timetable" && <Timetable child={child} />}
       </div>
     </div>

@@ -119,6 +119,19 @@ def test_site_cannot_go_live_without_a_published_home_page(client, manager, site
     assert out["is_published"] is False
 
 
+def test_site_links_carry_the_development_scheme_and_port(
+    client, manager, site, monkeypatch
+):
+    """In development a site answers on the dev server's port: every link to
+    it (emails, "Families apply at", a payment page's return) must say so."""
+    from core.config import config
+
+    monkeypatch.setattr(config, "SITE_SCHEME", "http")
+    monkeypatch.setattr(config, "SITE_PORT", "3100")
+    out = get(client, manager["headers"], "/site")["site"]
+    assert out["primary_url"] == f"http://{site['host']}:3100"
+
+
 def test_site_needs_an_address_to_go_live(client, manager):
     h = manager["headers"]
     post(client, h, "/site", {})

@@ -23,6 +23,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -65,6 +66,23 @@ class ApplicationStatus(str, enum.Enum):
     enrolled = "enrolled"
 
 
+class FeeState(str, enum.Enum):
+    """The application fee (Phase 10)."""
+
+    not_required = "not_required"
+    unpaid = "unpaid"
+    paid = "paid"
+    waived = "waived"
+
+
+FEE_STATE_LABELS = {
+    "not_required": "No fee",
+    "unpaid": "Unpaid",
+    "paid": "Paid",
+    "waived": "Waived",
+}
+
+
 class ApplicationSource(str, enum.Enum):
     online = "online"  # sent from the public site
     office = "office"  # entered by staff
@@ -96,9 +114,27 @@ class AdmSettings(BaseModel):
     documents = Column(JSONB, nullable=False, default=list, server_default="[]")
     #: Who is told about a new application (when that email kind is on).
     notify_emails = Column(JSONB, nullable=False, default=list, server_default="[]")
+    #: Charged to each application sent from the website, paid online from
+    #: the family's status page (Phase 10). Blank or 0: no fee.
+    application_fee = Column(Numeric(12, 2), nullable=True)
+    #: Where a paid fee is booked.
+    fee_income_account_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("accounts.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    #: True: an unpaid fee keeps an application from review and decisions.
+    fee_before_review = Column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     __table_args__ = (
         UniqueConstraint("company_id", name="uq_adm_settings_company"),
+        CheckConstraint(
+            "application_fee IS NULL OR (application_fee >= 0 "
+            "AND application_fee <= 9999999999.99)",
+            name="ck_adm_settings_fee",
+        ),
         CheckConstraint(
             "closes_on IS NULL OR opens_on IS NULL OR closes_on >= opens_on",
             name="ck_adm_settings_dates",
@@ -182,6 +218,28 @@ class AdmApplication(Chattered, BaseModel):
     )
     #: The secret half of the family's status link. Never listed to staff.
     access_token = Column(String(64), nullable=False)
+    #: The application fee, as it stood when the application was sent.
+    fee_state = Column(
+        Enum(FeeState, name="adm_fee_state", native_enum=True),
+        nullable=False,
+        default=FeeState.not_required,
+        server_default=FeeState.not_required.value,
+    )
+    fee_amount = Column(Numeric(12, 2), nullable=True)
+    fee_paid_at = Column(DateTime(timezone=True), nullable=True)
+    #: The online payment that paid it.
+    fee_transaction_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("opay_transactions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    #: The entry booking it: Dr clearing / Cr application fees.
+    fee_move_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("account_moves.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    fee_waived_reason = Column(String(DECISION_NOTE_LEN), nullable=True)
     created_by_id = Column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

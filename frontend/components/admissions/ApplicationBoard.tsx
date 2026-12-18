@@ -49,6 +49,7 @@ import {
   type AdmissionsVerb,
   type ApplicationListItem,
   type ApplicationSource,
+  type FeeState,
   type ApplicationStatus,
 } from "@/lib/admissions";
 
@@ -69,6 +70,7 @@ export interface BoardFilters {
   q?: string;
   grade_level_id?: string;
   source?: ApplicationSource;
+  fee_state?: FeeState;
 }
 
 interface CardData {

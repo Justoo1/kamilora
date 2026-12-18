@@ -35,20 +35,22 @@ export default async function ApplicationStatusPage({ params, searchParams }: { 
   const search = await searchParams;
   const reference = one(search.ref);
   const token = one(search.token);
+  const payment = one(search.payment).slice(0, 40);
 
   // One address per site: any other hostname goes to the primary one, link and all.
   if (site.primary_host && site.primary_host !== host) {
     const query = new URLSearchParams();
     if (reference) query.set("ref", reference);
     if (token) query.set("token", token);
+    if (payment) query.set("payment", payment);
     const tail = query.toString();
     redirect(`${await siteOrigin(site.primary_host)}/apply/status${tail ? `?${tail}` : ""}`);
   }
 
   if (!reference || !token) return <StatusNotFound />;
-  const { status: code, data: status } = await readApplicationStatus(host, reference, token);
+  const { status: code, data: status } = await readApplicationStatus(host, reference, token, payment || undefined);
   // A wrong reference and a wrong secret get the same answer (the backend's 404
   // is the same for both); anything else is the backend not answering.
   if (!status) return <StatusNotFound unavailable={code !== 404 && code !== 422} />;
-  return <StatusView status={status} />;
+  return <StatusView status={status} token={token} />;
 }

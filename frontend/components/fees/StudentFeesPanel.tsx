@@ -56,6 +56,7 @@ export function StudentFeesPanel({ studentId }: { studentId: string }) {
         paid={data.paid}
         balance={data.balance}
         overdue={data.overdue}
+        creditHeld={data.credit_held}
       />
       <div className="space-y-2">
         <h3 className="text-sm font-semibold text-foreground">Bills</h3>

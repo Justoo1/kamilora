@@ -39,13 +39,21 @@ from api.v1.auth.dependencies import (
     check_permission_now,
     require_permission,
 )
+from api.v1.online_payments.schemas import StartOut
 from api.v1.website.services.public import site_for_host
 from api.v1.website.sources import register_block_source
 from core.dependencies import CurrentCompany, DbSession
 from core.middlewares import limiter
 from core.utils import get_client_ip
 
-from .models import DOC_KEY_LEN, DOC_LABEL_LEN, ApplicationSource, ApplicationStatus
+from . import online as fee_services
+from .models import (
+    DOC_KEY_LEN,
+    DOC_LABEL_LEN,
+    ApplicationSource,
+    ApplicationStatus,
+    FeeState,
+)
 from .schemas import (
     ApplicationCreate,
     ApplicationListItem,
@@ -61,11 +69,14 @@ from .schemas import (
     PublicApplication,
     PublicApplyResult,
     PublicInfo,
+    PublicPayIn,
     PublicStatus,
+    Ref,
     SettingsIn,
     SettingsOut,
     StatusChange,
     StatusCount,
+    WaiveFeeIn,
 )
 from .services import applications as services
 from .services import enrol as enrol_services
@@ -172,9 +183,20 @@ def public_status(
     db: DbSession,
     ref: str = Query(max_length=64),
     token: str = Query(max_length=128),
+    payment: str | None = Query(None, max_length=40),
 ):
+    """``payment``: the online payment the family is coming back from; it is
+    checked with the gateway."""
     site = site_for_host(db, _host(request))
-    return public_services.status(db, site, ref, token)
+    return public_services.status(db, site, ref, token, payment)
+
+
+@router.post("/public/pay", response_model=StartOut)
+@limiter.limit("10/minute;50/day")
+def public_pay(request: Request, response: Response, db: DbSession, data: PublicPayIn):
+    """Start paying the application fee: answers the gateway's page."""
+    site = site_for_host(db, _host(request))
+    return fee_services.start_public(db, site, data)
 
 
 # ══ The office ════════════════════════════════════════════════════════════════
@@ -190,6 +212,13 @@ def get_settings(db: DbSession, company_id: CurrentCompany):
 @router.put("/settings", response_model=SettingsOut, dependencies=[can_configure])
 def save_settings(db: DbSession, company_id: CurrentCompany, data: SettingsIn):
     return services.save_settings(db, data, company_id=company_id)
+
+
+@router.post("/settings/fee-account", response_model=Ref, dependencies=[can_configure])
+def setup_fee_account(db: DbSession, company_id: CurrentCompany):
+    """The application fees income account (4180), added if the chart has
+    none; the form fills it in and saves it with the rest."""
+    return services.setup_fee_account(db, company_id=company_id)
 
 
 @router.get("/options", response_model=Options, dependencies=[can_read])
@@ -219,6 +248,7 @@ def list_applications(
     status: ApplicationStatus | None = Query(None),
     grade_level_id: UUID | None = Query(None),
     source: ApplicationSource | None = Query(None),
+    fee_state: FeeState | None = Query(None),
     sort: str | None = Query(None),
 ):
     query = services.applications_query(
@@ -228,6 +258,7 @@ def list_applications(
         status=status,
         grade_level_id=grade_level_id,
         source=source,
+        fee_state=fee_state,
         sort=sort,
     )
     return paginate_query(
@@ -285,6 +316,24 @@ def bulk_status(
         actor_id=current_user.get_uuid(),
         has=_has(db, current_user, request),
     )
+
+
+@router.post(
+    "/applications/{application_id}/waive-fee",
+    response_model=ApplicationOut,
+    dependencies=[Depends(require_permission(APP, ["decide"]))],
+)
+def waive_fee(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    application_id: UUID,
+    data: WaiveFeeIn,
+):
+    row = services.get_application(db, application_id, company_id)
+    fee_services.waive_fee(db, row, data, actor_id=current_user.get_uuid())
+    db.refresh(row)
+    return services.application_out(db, row)
 
 
 @router.get(

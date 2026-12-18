@@ -952,3 +952,10 @@ def send_reminders(
     return notice_services.queue_manual_reminders(
         db, data.student_ids, company_id=company_id, actor_id=current_user.get_uuid()
     )
+
+
+# ── Online payments (Phase 10) ────────────────────────────────────────────────
+
+from .online_controllers import router as online_router  # noqa: E402
+
+router.include_router(online_router)

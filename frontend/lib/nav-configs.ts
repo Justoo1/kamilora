@@ -1,5 +1,6 @@
 import {
   Upload,
+  Smartphone,
   Users,
   ShieldAlert,
   BarChart4,
@@ -1906,6 +1907,7 @@ export const FEES_NAV: AppSidebarConfig = {
     { type: "link", label: "Students",  icon: Users,           href: "/fees/students" },
     { type: "link", label: "Bills",     icon: FileText,        href: "/fees/bills" },
     { type: "link", label: "Receipts",  icon: Receipt,         href: "/fees/receipts" },
+    { type: "link", label: "Online payments", icon: Smartphone, href: "/fees/online-payments" },
     { type: "link", label: "Bill a term", icon: Banknote,      href: "/fees/billing", requiredPermissions: ["bill"] },
     {
       type: "group",
@@ -1914,6 +1916,7 @@ export const FEES_NAV: AppSidebarConfig = {
       children: [
         { type: "leaf", label: "Outstanding fees", href: "/fees/reports/outstanding" },
         { type: "leaf", label: "Collections",      href: "/fees/reports/collections" },
+        { type: "leaf", label: "Online payouts",   href: "/fees/reports/payouts" },
       ],
     },
     {
@@ -1925,6 +1928,7 @@ export const FEES_NAV: AppSidebarConfig = {
         { type: "leaf", label: "Settings",        href: "/fees/config/settings" },
         { type: "leaf", label: "Fee items",       href: "/fees/config/items" },
         { type: "leaf", label: "Fee structures",  href: "/fees/config/structures" },
+        { type: "leaf", label: "Online payments", href: "/fees/config/online" },
       ],
     },
   ],

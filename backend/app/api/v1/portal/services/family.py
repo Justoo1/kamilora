@@ -223,7 +223,10 @@ def overview(db: Session, user: User, mine: MyStudent) -> ChildOverview:
     if found.fees and mine.sees_fees:
         data = child_fees(db, company_id, mine)
         fees = FeesBrief(
-            currency=data.currency, balance=data.balance, overdue=data.overdue
+            currency=data.currency,
+            balance=data.balance,
+            overdue=data.overdue,
+            pay_online=data.pay_online,
         )
 
     latest = None
@@ -402,7 +405,15 @@ def child_fees(db: Session, company_id: UUID, mine: MyStudent) -> ChildFees:
         overdue=data.overdue,
         bills=bills,
         receipts=receipts,
+        credit_held=data.credit_held,
+        pay_online=_pay_online(db, company_id),
     )
+
+
+def _pay_online(db: Session, company_id: UUID) -> bool:
+    from api.v1.fees.online import online_available
+
+    return online_available(db, company_id)
 
 
 def fees_page(db: Session, user: User, mine: MyStudent) -> ChildFees:

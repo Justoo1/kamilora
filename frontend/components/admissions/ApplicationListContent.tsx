@@ -51,6 +51,8 @@ import {
   ADMISSIONS_APP,
   ADM_LIMITS,
   APPLICATION_STATUSES,
+  FEE_STATE_LABELS,
+  FEE_STATES,
   SOURCE_LABELS,
   STATUS_LABELS,
   bulkChangeStatus,
@@ -59,6 +61,7 @@ import {
   fetchOptions,
   fetchStatusCounts,
   type ApplicationSource,
+  type FeeState,
   type ApplicationStatus,
   type BulkFailure,
   type BulkResult,
@@ -86,6 +89,7 @@ const FILTER_DEFAULTS = {
   status: "",
   grade_level_id: "",
   source: "",
+  fee_state: "",
   view: "list" as View,
   page: 1,
   sort: "",
@@ -257,8 +261,9 @@ function ApplicationListInner() {
     : undefined;
   const source = SOURCES.includes(filters.source as ApplicationSource) ? (filters.source as ApplicationSource) : undefined;
   const gradeLevelId = UUID.test(filters.grade_level_id) ? filters.grade_level_id : undefined;
+  const feeState = FEE_STATES.includes(filters.fee_state as FeeState) ? (filters.fee_state as FeeState) : undefined;
 
-  const shared = { q: filters.q.trim() || undefined, grade_level_id: gradeLevelId, source };
+  const shared = { q: filters.q.trim() || undefined, grade_level_id: gradeLevelId, source, fee_state: feeState };
   const params = {
     ...shared,
     status,
@@ -267,7 +272,7 @@ function ApplicationListInner() {
     size: PAGE_SIZE,
   };
   const sortState = { sort: filters.sort, dir: filters.dir };
-  const sharedFiltered = Boolean(shared.q || gradeLevelId || source);
+  const sharedFiltered = Boolean(shared.q || gradeLevelId || source || feeState);
   const filtered = sharedFiltered || Boolean(status);
 
   const { data, isFetching, error } = useQuery({
@@ -337,7 +342,7 @@ function ApplicationListInner() {
       return next;
     });
 
-  const colCount = selectable ? 8 : 7;
+  const colCount = selectable ? 9 : 8;
 
   return (
     <>
@@ -382,6 +387,18 @@ function ApplicationListInner() {
             {SOURCES.map((s) => (
               <option key={s} value={s}>
                 {SOURCE_LABELS[s]}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect
+            aria-label="Application fee"
+            value={feeState ?? ""}
+            onChange={(e) => changeFilters({ fee_state: e.target.value })}
+          >
+            <option value="">Any fee state</option>
+            {FEE_STATES.map((f) => (
+              <option key={f} value={f}>
+                {f === "not_required" ? "No fee asked" : `Fee ${FEE_STATE_LABELS[f].toLowerCase()}`}
               </option>
             ))}
           </FilterSelect>
@@ -510,6 +527,7 @@ function ApplicationListInner() {
                     <SortableTh field="grade_level" state={sortState} onSort={onSort}>Applying for</SortableTh>
                     <SortableTh field="guardian_name" state={sortState} onSort={onSort}>Guardian</SortableTh>
                     <SortableTh field="status" state={sortState} onSort={onSort}>Status</SortableTh>
+                    <SortableTh field="fee_state" state={sortState} onSort={onSort}>Fee</SortableTh>
                     <SortableTh field="created_at" state={sortState} onSort={onSort}>Received</SortableTh>
                   </>
                 }
@@ -570,6 +588,15 @@ function ApplicationListInner() {
                       </Td>
                       <Td>
                         <StatusBadge status={row.status} />
+                      </Td>
+                      <Td className="whitespace-nowrap">
+                        {row.fee_state === "not_required" ? (
+                          <span className="text-muted-foreground">—</span>
+                        ) : (
+                          <span className={row.fee_state === "unpaid" ? "text-amber-700 dark:text-amber-400" : undefined}>
+                            {FEE_STATE_LABELS[row.fee_state]}
+                          </span>
+                        )}
                       </Td>
                       <Td className="whitespace-nowrap text-muted-foreground">{formatDate(row.created_at)}</Td>
                     </Tr>

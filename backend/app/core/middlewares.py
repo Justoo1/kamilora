@@ -238,6 +238,12 @@ _CSRF_EXEMPT_PREFIXES = (
     # Accepting a portal invitation: authorised by the emailed token, before
     # there is any session (api/v1/portal).
     "/portal/public/",
+    # A gateway's webhook (signed with the school's secret key), the
+    # development sandbox's payment page, and the fee pay link (authorised by
+    # its signed token) carry no browser session (api/v1/online_payments,
+    # api/v1/fees).
+    "/online_payments/public/",
+    "/fees/public/",
 )
 
 

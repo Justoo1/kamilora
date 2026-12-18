@@ -442,6 +442,8 @@ export interface StudentFees {
   paid: number;
   balance: number;
   overdue: number;
+  /** Paid online but not on a bill yet (Phase 10): to apply or refund. */
+  credit_held: number;
   bills: BillListItem[];
   receipts: ReceiptListItem[];
   discounts: Discount[];
@@ -716,6 +718,8 @@ export interface ReceiptListItem {
   payer_name: string | null;
   status: ReceiptStatus;
   emailed_at: string | null;
+  /** Set when the receipt was made by a payment taken online. */
+  online_transaction_id: string | null;
 }
 
 export interface Receipt extends ReceiptListItem {

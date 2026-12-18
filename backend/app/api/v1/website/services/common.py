@@ -73,7 +73,8 @@ def primary_domain(db: Session, company_id: UUID) -> WebDomain | None:
 
 
 def host_url(hostname: str) -> str:
-    return f"{config.SITE_SCHEME}://{hostname}"
+    port = f":{config.SITE_PORT}" if config.SITE_PORT else ""
+    return f"{config.SITE_SCHEME}://{hostname}{port}"
 
 
 def site_url(db: Session, company_id: UUID, path: str = "/") -> str | None:

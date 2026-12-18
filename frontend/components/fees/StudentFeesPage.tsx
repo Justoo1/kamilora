@@ -184,6 +184,8 @@ function StudentFeesView({ fees }: { fees: StudentFees }) {
           paid={fees.paid}
           balance={fees.balance}
           overdue={fees.overdue}
+          creditHeld={fees.credit_held}
+          creditHref={`/fees/online-payments?student_id=${fees.student.id}&attention=true`}
         />
 
         <Section

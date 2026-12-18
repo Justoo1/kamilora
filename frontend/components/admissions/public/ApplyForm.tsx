@@ -106,6 +106,14 @@ function FieldShell({
   );
 }
 
+/** The application fee, told before sending (the status page takes it). */
+function feeNotice(amount: number, currency: string, online: boolean): string {
+  const shown = `${currency} ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return online
+    ? `This school asks for an application fee of ${shown}. Once you have sent the application, you can pay it online from the page that shows where the application stands.`
+    : `This school asks for an application fee of ${shown}. The school will tell you how to pay it.`;
+}
+
 /** When applications are not being taken: why, and the way back. */
 function ApplyClosed({ info, today }: { info: PublicInfo; today: string }) {
   const opensLater = Boolean(info.opens_on) && (info.opens_on as string) > today;
@@ -129,7 +137,7 @@ function ApplyClosed({ info, today }: { info: PublicInfo; today: string }) {
   );
 }
 
-function ApplyDone({ result }: { result: PublicApplyResult }) {
+function ApplyDone({ result, fee }: { result: PublicApplyResult; fee: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.focus();
@@ -148,7 +156,7 @@ function ApplyDone({ result }: { result: PublicApplyResult }) {
       </p>
       <p style={{ marginTop: "1rem" }}>
         <a className="ws-link" href={result.status_path}>
-          See where the application stands
+          {fee ? "See where the application stands and pay the application fee" : "See where the application stands"}
         </a>
       </p>
     </div>
@@ -224,7 +232,7 @@ export function ApplyForm({ info, today }: { info: PublicInfo; /** Today on the 
   }, [unsent]);
 
   if (!info.open) return <ApplyClosed info={info} today={today} />;
-  if (done) return <ApplyDone result={done} />;
+  if (done) return <ApplyDone result={done} fee={info.application_fee != null && Boolean(info.fee_payable_online)} />;
 
   const clearError = (field: string) => {
     if (!errors[field]) return;
@@ -692,6 +700,13 @@ export function ApplyForm({ info, today }: { info: PublicInfo; /** Today on the 
               <section className="ws-apply-summary" aria-label="Documents">
                 {summaryHead("documents", "Documents", "Edit the documents")}
                 <dl>{info.documents.map((kind) => line(kind.label, files[kind.key]?.name ?? "Not attached"))}</dl>
+              </section>
+            )}
+
+            {info.application_fee != null && info.currency && (
+              <section className="ws-apply-summary" aria-label="Application fee">
+                <h3 className="ws-h3">Application fee</h3>
+                <p>{feeNotice(info.application_fee, info.currency, Boolean(info.fee_payable_online))}</p>
               </section>
             )}
 

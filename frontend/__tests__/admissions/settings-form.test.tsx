@@ -72,6 +72,10 @@ const settings = {
   accepting: false,
   not_accepting_reason: "Applications open on 10 January 2027.",
   apply_url: "https://hilltop.example/apply",
+  application_fee: null,
+  fee_income_account: null,
+  fee_before_review: false,
+  online_payments_ready: false,
 };
 
 const options = {
@@ -84,6 +88,7 @@ const options = {
     { id: "year-27", name: "2027/28" },
   ],
   current_year_id: "year-26",
+  income_accounts: [{ id: "acc-4180", name: "4180 Application fees" }],
 };
 
 /** The body an untouched form would send. */
@@ -101,6 +106,9 @@ const untouched = {
     { key: "last_report", label: "Last school report", required: false },
   ],
   notify_emails: ["admissions@hilltop.example"],
+  application_fee: null,
+  fee_income_account_id: null,
+  fee_before_review: false,
 };
 
 const saveButton = () => screen.getByRole("button", { name: "Save" });
@@ -402,4 +410,61 @@ it("refuses someone with no access to admissions", async () => {
   render(<SettingsForm />);
   await waitFor(() => expect(screen.queryByLabelText("Intake")).not.toBeInTheDocument());
   expect(get).not.toHaveBeenCalledWith("/admissions/settings");
+});
+
+describe("the application fee", () => {
+  it("says what is wrong with the amount, all without changing what was typed", async () => {
+    await open();
+    for (const [typed, message] of [
+      ["15o", "Application fee must be an amount, such as 150.00."],
+      ["-20", "Application fee can't be negative."],
+      ["12.345", "Application fee can have at most 2 decimal places."],
+      ["99999999999", "Application fee can be at most 9,999,999,999.99."],
+    ]) {
+      type("Application fee", typed);
+      expect(screen.getByLabelText("Application fee")).toHaveValue(typed);
+      save();
+      expect(await screen.findByText(message)).toBeInTheDocument();
+    }
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("names a wrong fee and the missing income account at once", async () => {
+    await open();
+    type("Application fee", "50.555");
+    save();
+    expect(await screen.findByText("Application fee can have at most 2 decimal places.")).toBeInTheDocument();
+    expect(screen.getByText("Income account is required when there is an application fee.")).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("asks for the income account, then sends the fee with it", async () => {
+    put.mockResolvedValue({
+      ...settings,
+      application_fee: 150,
+      fee_income_account: { id: "acc-4180", name: "4180 Application fees" },
+      fee_before_review: true,
+    });
+    await open();
+    expect(screen.getByLabelText("Review only paid applications")).toBeDisabled();
+    expect(screen.getByText(/Online payments aren.t set up/)).toBeInTheDocument();
+
+    type("Application fee", "150");
+    save();
+    expect(await screen.findByText("Income account is required when there is an application fee.")).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText(/Income account/));
+    fireEvent.mouseDown(await screen.findByText("4180 Application fees", { selector: "li > span" }));
+    fireEvent.click(screen.getByLabelText("Review only paid applications"));
+    save();
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put).toHaveBeenCalledWith("/admissions/settings", {
+      ...untouched,
+      application_fee: "150",
+      fee_income_account_id: "acc-4180",
+      fee_before_review: true,
+    });
+  });
 });

@@ -163,7 +163,16 @@ function ReceiptInner() {
           </Info>
           <Info label="Paid into">{receipt.journal.name}</Info>
           <Info label="Paid by">{receipt.payer_name ?? "—"}</Info>
-          <Info label="Reference">{receipt.reference ?? "—"}</Info>
+          <Info label="Reference">
+            {receipt.online_transaction_id ? (
+              <Link href={`/fees/online-payments/${receipt.online_transaction_id}`} className="text-primary hover:underline">
+                {receipt.reference ?? "Online payment"}
+              </Link>
+            ) : (
+              receipt.reference ?? "—"
+            )}
+            {receipt.online_transaction_id && <span className="block text-xs text-muted-foreground">Paid online</span>}
+          </Info>
           <Info label="Student still owes">{formatMoney(receipt.student_balance, receipt.currency)}</Info>
           <Info label="Emailed">{receipt.emailed_at ? formatDateTime(receipt.emailed_at) : "Not yet"}</Info>
         </div>

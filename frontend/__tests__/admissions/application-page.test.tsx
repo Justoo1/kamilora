@@ -40,6 +40,7 @@ jest.mock("@/context/settings-context", () => {
   return {
     useSettings: () => ({
       settings: s,
+      defaultCurrency: "GHS",
       formatDate: (iso: string) => fmt.formatDate(iso, s),
       formatDateTime: (iso: string) => fmt.formatDateTime(iso, s),
     }),
@@ -81,6 +82,7 @@ const step = (status: NextStep["status"], label: string, verb: NextStep["verb"],
   label,
   verb,
   needs_note,
+  blocked: null,
 });
 
 const SUBMITTED_STEPS = [
@@ -155,6 +157,13 @@ const base: Application = {
   next_steps: SUBMITTED_STEPS,
   editable: true,
   can_enrol: false,
+  fee_state: "not_required",
+  fee_amount: null,
+  fee_paid_at: null,
+  fee_waived_reason: null,
+  fee_transaction_id: null,
+  fee_reference: null,
+  can_waive_fee: false,
 };
 
 const offered: Application = { ...base, status: "offered", next_steps: OFFERED_STEPS, can_enrol: true };
@@ -810,5 +819,91 @@ describe("deleting", () => {
     mockPermissions = ["read", "update"];
     await open();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+});
+
+// ── The application fee (Phase 10) ───────────────────────────────────────────
+
+describe("the application fee", () => {
+  const BLOCKED = "The application fee hasn't been paid. Wait for it, or waive it.";
+  const unpaid: Application = {
+    ...base,
+    fee_state: "unpaid",
+    fee_amount: 150,
+    can_waive_fee: true,
+    next_steps: SUBMITTED_STEPS.map((s) =>
+      ["under_review", "offered", "waitlisted"].includes(s.status) ? { ...s, blocked: BLOCKED } : s,
+    ),
+  };
+
+  it("says nothing about a fee when none is asked", async () => {
+    await open();
+    expect(screen.queryByRole("region", { name: "Application fee" })).not.toBeInTheDocument();
+  });
+
+  it("shows an unpaid fee, and keeps the review steps off with the reason", async () => {
+    await open(unpaid);
+    const panel = screen.getByRole("region", { name: "Application fee" });
+    expect(panel).toHaveTextContent("Application fee GHS 150.00: Unpaid. The family can pay it from their status page.");
+    expect(button("Start review")).toBeDisabled();
+    expect(button("Start review")).toHaveAttribute("title", BLOCKED);
+    expect(button("Offer a place")).toBeDisabled();
+    expect(button("Decline")).toBeEnabled();
+    expect(button("Family withdrew")).toBeEnabled();
+    expect(screen.getByText(BLOCKED)).toBeInTheDocument();
+  });
+
+  it("waives the fee with a reason, which is required", async () => {
+    const waived: Application = {
+      ...unpaid,
+      fee_state: "waived",
+      fee_waived_reason: "Sibling already at the school",
+      can_waive_fee: false,
+      next_steps: SUBMITTED_STEPS,
+    };
+    post.mockImplementation(stores(waived));
+    await open(unpaid);
+    fireEvent.click(button("Waive fee"));
+    expect(inDialog().getByText(/Kofi Owusu's family won't be asked to pay the GHS 150.00 fee\./)).toBeInTheDocument();
+    fireEvent.click(inDialog().getByRole("button", { name: "Waive fee" }));
+    expect(await inDialog().findByText("Reason is required.")).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+
+    fireEvent.change(inDialog().getByRole("textbox"), { target: { value: "  Sibling already at the school " } });
+    expect(inDialog().queryByText("Reason is required.")).not.toBeInTheDocument();
+    fireEvent.click(inDialog().getByRole("button", { name: "Waive fee" }));
+
+    await waitFor(() => expect(toasts).toContain("Fee waived"));
+    expect(post).toHaveBeenCalledWith("/admissions/applications/app-1/waive-fee", {
+      reason: "Sibling already at the school",
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Application fee" })).toHaveTextContent(
+      "Application fee GHS 150.00: Waived: Sibling already at the school",
+    );
+    expect(button("Start review")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Waive fee" })).not.toBeInTheDocument();
+  });
+
+  it("offers waiving only to someone who may decide", async () => {
+    mockPermissions = ["read", "update"];
+    await open(unpaid);
+    expect(screen.getByRole("region", { name: "Application fee" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Waive fee" })).not.toBeInTheDocument();
+  });
+
+  it("shows a paid fee with its online payment's reference", async () => {
+    await open({
+      ...base,
+      fee_state: "paid",
+      fee_amount: 150,
+      fee_paid_at: "2026-05-02T09:30:00Z",
+      fee_reference: "OP-2026-00012",
+      fee_transaction_id: "txn-1",
+    });
+    const panel = screen.getByRole("region", { name: "Application fee" });
+    expect(panel).toHaveTextContent(/Application fee GHS 150\.00: Paid on .+ \(online payment OP-2026-00012\)/);
+    // No Fees access here, so the reference is not a link.
+    expect(within(panel).queryByRole("link")).not.toBeInTheDocument();
   });
 });

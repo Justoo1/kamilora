@@ -75,6 +75,8 @@ function application(overrides: Partial<ApplicationListItem>): ApplicationListIt
     contact_email: "efua@example.com",
     contact_phone: "0240000001",
     document_count: 2,
+    fee_state: "not_required",
+    fee_amount: null,
     created_at: "2026-03-01T09:00:00Z",
     status_changed_at: null,
     ...overrides,

@@ -40,6 +40,7 @@ from ..models import (
     AdmSettings,
     ApplicationSource,
     ApplicationStatus,
+    FeeState,
 )
 from ..schemas import (
     MAX_AGE_YEARS,
@@ -139,6 +140,7 @@ APPLICATION_SORT_COLUMNS = {
     "date_of_birth": AdmApplication.date_of_birth,
     "grade_level": SchGradeLevel.sequence,
     "status": AdmApplication.status,
+    "fee_state": AdmApplication.fee_state,
     "guardian_name": func.lower(func.coalesce(AdmApplication.guardian_name, "")),
     "created_at": AdmApplication.created_at,
     "status_changed_at": AdmApplication.status_changed_at,
@@ -278,7 +280,80 @@ def settings_out(db: Session, company_id: UUID) -> SettingsOut:
         accepting=yes,
         not_accepting_reason=why,
         apply_url=apply_url(db, company_id),
+        application_fee=float(settings.application_fee)
+        if settings and settings.application_fee
+        else None,
+        fee_income_account=_account_ref(db, settings.fee_income_account_id)
+        if settings
+        else None,
+        fee_before_review=bool(settings and settings.fee_before_review),
+        online_payments_ready=_online_ready(db, company_id),
     )
+
+
+def _account_ref(db: Session, account_id: UUID | None) -> Ref | None:
+    from api.v1.accounting.models import Account
+
+    account = db.get(Account, account_id) if account_id else None
+    return (
+        Ref(id=account.id, name=f"{account.code} {account.name}") if account else None
+    )
+
+
+def _online_ready(db: Session, company_id: UUID) -> bool:
+    from ..online import online_ready
+
+    return online_ready(db, company_id)
+
+
+def _income_accounts(db: Session, company_id: UUID) -> list[Ref]:
+    from api.v1.accounting.models import Account, AccountType
+
+    rows = (
+        db.query(Account)
+        .filter(
+            Account.company_id == company_id,
+            Account.type == AccountType.income,
+            Account.is_active.is_(True),
+        )
+        .order_by(Account.code)
+        .all()
+    )
+    return [Ref(id=a.id, name=f"{a.code} {a.name}") for a in rows]
+
+
+#: "Set up" adds this income account when the chart has none with the code.
+FEE_ACCOUNT = ("4180", "Application fees")
+
+
+def setup_fee_account(db: Session, *, company_id: UUID) -> Ref:
+    """The application fees income account: the chart's 4180, added if
+    missing. The settings form fills it in; it is saved with the form."""
+    from api.v1.accounting.models import Account, AccountType, CashFlowSection
+
+    code, name = FEE_ACCOUNT
+    account = (
+        db.query(Account)
+        .filter(Account.company_id == company_id, Account.code == code)
+        .first()
+    )
+    if account is None:
+        account = Account(
+            company_id=company_id,
+            code=code,
+            name=name,
+            type=AccountType.income,
+            is_reconcilable=False,
+            cash_flow_section=CashFlowSection.operating,
+        )
+        db.add(account)
+        safe_commit(db)
+    elif account.type != AccountType.income:
+        raise conflict(
+            f"Account {code} is {account.name}, not an income account. Pick an "
+            "income account by hand."
+        )
+    return Ref(id=account.id, name=f"{account.code} {account.name}")
 
 
 _SETTING_LABELS = {
@@ -323,6 +398,15 @@ def save_settings(db: Session, data: SettingsIn, *, company_id: UUID) -> Setting
     settings.declaration = data.declaration
     settings.documents = [kind.model_dump() for kind in data.documents]
     settings.notify_emails = data.notify_emails
+    known_accounts = {a.id for a in _income_accounts(db, company_id)}
+    if (
+        data.fee_income_account_id is not None
+        and data.fee_income_account_id not in known_accounts
+    ):
+        raise field_error("fee_income_account_id", "Pick an active income account.")
+    settings.application_fee = data.application_fee or None
+    settings.fee_income_account_id = data.fee_income_account_id
+    settings.fee_before_review = data.fee_before_review
     safe_commit(db)
     return settings_out(db, company_id)
 
@@ -341,6 +425,7 @@ def options(db: Session, company_id: UUID) -> Options:
         ],
         academic_years=[Ref(id=y.id, name=y.name) for y in years],
         current_year_id=current,
+        income_accounts=_income_accounts(db, company_id),
     )
 
 
@@ -395,6 +480,7 @@ def applications_query(
     status: ApplicationStatus | None = None,
     grade_level_id: UUID | None = None,
     source: ApplicationSource | None = None,
+    fee_state: FeeState | None = None,
     sort: str | None = None,
 ):
     query = (
@@ -408,6 +494,8 @@ def applications_query(
         query = query.filter(AdmApplication.grade_level_id == grade_level_id)
     if source is not None:
         query = query.filter(AdmApplication.source == source)
+    if fee_state is not None:
+        query = query.filter(AdmApplication.fee_state == fee_state)
     search = ilike_any(
         q,
         AdmApplication.reference,
@@ -446,6 +534,8 @@ def _item(row: AdmApplication, document_count: int) -> dict:
         "document_count": document_count,
         "created_at": row.created_at,
         "status_changed_at": row.status_changed_at,
+        "fee_state": row.fee_state,
+        "fee_amount": float(row.fee_amount) if row.fee_amount is not None else None,
     }
 
 
@@ -597,10 +687,33 @@ def application_out(db: Session, row: AdmApplication) -> ApplicationOut:
         documents=[document_out(doc) for doc in row.documents],
         missing_documents=[] if enrolled else missing,
         possible_duplicates=duplicates(db, row),
-        next_steps=next_steps(row),
+        next_steps=_steps(db, row),
         editable=not enrolled,
         can_enrol=row.status == S.offered,
+        fee_paid_at=row.fee_paid_at,
+        fee_waived_reason=row.fee_waived_reason,
+        fee_transaction_id=row.fee_transaction_id,
+        fee_reference=_fee_reference(db, row),
+        can_waive_fee=row.fee_state == FeeState.unpaid,
     )
+
+
+def _steps(db: Session, row: AdmApplication) -> list[NextStep]:
+    from ..online import review_blocked
+
+    steps = next_steps(row)
+    blocked = review_blocked(db, row)
+    if blocked:
+        for step in steps:
+            if step.status in (S.under_review, S.offered, S.waitlisted):
+                step.blocked = blocked
+    return steps
+
+
+def _fee_reference(db: Session, row: AdmApplication) -> str | None:
+    from ..online import fee_reference
+
+    return fee_reference(db, row)
 
 
 # ── Writing ───────────────────────────────────────────────────────────────────
@@ -675,6 +788,9 @@ def new_application(
     check_birth_date(db, company_id, data.date_of_birth)
     level = load_level(db, company_id, data.grade_level_id, among=among)
     settings = find_settings(db, company_id)
+    from ..online import fee_for_new
+
+    fee_state, fee_amount = fee_for_new(settings, source)
     row = AdmApplication(
         company_id=company_id,
         reference=draw_reference(db, company_id),
@@ -699,6 +815,8 @@ def new_application(
         access_token=secrets.token_urlsafe(32),
         created_by_id=actor_id,
         status_changed_at=now(),
+        fee_state=fee_state,
+        fee_amount=fee_amount,
     )
     _copy_contact(row)
     db.add(row)
@@ -860,6 +978,12 @@ def _move(
     verb, _label, needs_note = step
     if not has(verb):
         return "You don't have permission to do this."
+    if to in (S.under_review, S.offered, S.waitlisted):
+        from ..online import review_blocked
+
+        blocked = review_blocked(db, row)
+        if blocked:
+            return blocked
     if needs_note and not note_text:
         return "A reason is required."
     row.status = to

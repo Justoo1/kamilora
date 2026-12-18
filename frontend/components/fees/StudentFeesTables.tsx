@@ -26,12 +26,17 @@ export function FeeFigures({
   paid,
   balance,
   overdue,
+  creditHeld = 0,
+  creditHref,
 }: {
   currency: string;
   billed: number;
   paid: number;
   balance: number;
   overdue: number;
+  /** Paid online, not on a bill yet. */
+  creditHeld?: number;
+  creditHref?: string;
 }) {
   const boxes: [string, number, string?][] = [
     ["Billed", billed],
@@ -49,6 +54,16 @@ export function FeeFigures({
           </dd>
         </div>
       ))}
+      {creditHeld > 0 && (
+        <div className="col-span-2 rounded-lg border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:col-span-4 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          {formatMoney(creditHeld, currency)} paid online is held as credit, not on a bill yet.{" "}
+          {creditHref && (
+            <Link href={creditHref} className="font-medium underline">
+              Apply or refund it
+            </Link>
+          )}
+        </div>
+      )}
     </dl>
   );
 }

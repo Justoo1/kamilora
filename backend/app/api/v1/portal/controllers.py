@@ -34,6 +34,8 @@ from api.v1.auth.dependencies import (
     require_permission,
 )
 from api.v1.auth.schemas import AccessTokenResponse
+from api.v1.fees import online as fee_online
+from api.v1.online_payments.schemas import PayerStatus, StartOut
 from api.v1.users.models import PortalKind, User
 from core.dependencies import CurrentCompany, DbSession
 from core.middlewares import limiter
@@ -68,7 +70,7 @@ from .schemas import (
     WelcomeInfo,
     WithdrawIn,
 )
-from .scope import fees_or_404, student_or_404
+from .scope import fees_or_404, my_students, student_or_404
 from .services import accounts as account_services
 from .services import announcements as announcement_services
 from .services import family
@@ -280,6 +282,47 @@ async def child_receipt_pdf(
     pdf = await asyncio.to_thread(render_pdf, "fees/receipt.html", ctx)
     name = _slug(f"receipt-{ctx['receipt'].number}")
     return pdf_response(pdf, f"{name}.pdf", inline=inline)
+
+
+# ── Paying fees online (Phase 10) ────────────────────────────────────────────
+
+
+def _fees_payer(db, current_user, student_id: UUID):
+    user = _me(db, current_user)
+    mine = fees_or_404(db, user, student_id)
+    if not family.sections(db, user.company_id).fees:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Fees not found.")
+    return user, mine
+
+
+@router.get(
+    "/my/students/{student_id}/fees/pay-options", response_model=fee_online.PayOptions
+)
+def child_pay_options(db: DbSession, current_user: CurrentUser, student_id: UUID):
+    user, mine = _fees_payer(db, current_user, student_id)
+    return fee_online.pay_options(db, mine.student, company_id=user.company_id)
+
+
+@router.post("/my/students/{student_id}/fees/pay", response_model=StartOut)
+def child_pay(
+    db: DbSession,
+    current_user: CurrentUser,
+    student_id: UUID,
+    data: fee_online.PayIn,
+):
+    """Start paying the child's bills online: answers the gateway's page to
+    send the payer to."""
+    user, mine = _fees_payer(db, current_user, student_id)
+    return fee_online.start_from_portal(db, mine.student, data, user=user)
+
+
+@router.get("/my/payments/{reference}", response_model=PayerStatus)
+def my_payment(db: DbSession, current_user: CurrentUser, reference: str):
+    """A payment of one of my children's fees, checked with the gateway if
+    still pending (the page the gateway sends the payer back to)."""
+    user = _me(db, current_user)
+    ids = {m.student.id for m in my_students(db, user) if m.sees_fees}
+    return fee_online.portal_payment(db, reference, ids)
 
 
 @router.get("/my/students/{student_id}/timetable", response_model=ChildTimetable)

@@ -10,6 +10,12 @@
 #   bill       bill a term (the billing run)
 #   discount   give, change and remove a student's discounts and scholarships
 #   void       cancel a bill, void a receipt (both with a reason)
+#   refund     refund credit held from an online payment through the gateway
+#   settle     record (and undo) a gateway payout in the books
+#
+# Online payments (Phase 10) use the same verbs: ``read`` to see them and the
+# payouts, ``create`` to check, retry a booking and apply credit to bills,
+# ``delete`` for failed and abandoned attempts, ``configure`` for the gateway.
 #
 #   Fees Viewer   e.g. the head teacher, who looks things up
 #   Fees User     the bursar's clerk: takes payments, raises extra bills
@@ -31,6 +37,8 @@ APP_PERMISSIONS = {
             "bill",
             "discount",
             "void",
+            "refund",
+            "settle",
         ],
     },
 }
