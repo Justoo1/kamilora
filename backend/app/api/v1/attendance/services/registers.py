@@ -22,10 +22,11 @@ from api.v1.users.models import User
 from core.db import safe_commit, safe_flush
 from core.search import ilike_any
 from core.sorting import apply_sort
-from core.validators import company_zone, field_error
+from core.validators import field_error
 
-from ..models import AttendanceStatus, AttLine, AttRegister
+from ..models import AttendanceMode, AttendanceStatus, AttLine, AttRegister
 from ..schemas import (
+    BulkDeleteFailure,
     BulkDeleteResult,
     Ref,
     RegisterListItem,
@@ -36,19 +37,29 @@ from ..schemas import (
     StatusCounts,
 )
 from .common import (
-    STATUS_LABELS,
+    check_lines,
     counts_of,
     counts_text,
     day_problem,
     fmt_day,
+    mark_text,
+    offline_stamp,
+    offline_text,
+    refuse,
     roster,
     today,
     user_name,
     user_ref,
 )
 from .notices import notices_enabled, send_absence_notices
+from .settings import mode_of
 
 RES_MODEL = AttRegister.__chatter_model__
+
+BY_LESSON = (
+    "This school takes attendance by lesson: the day's register comes from "
+    "each student's first lesson of the day."
+)
 CLASS_MODEL = SchClass.__chatter_model__
 
 
@@ -79,17 +90,6 @@ def get_register(db: Session, register_id: UUID, *, company_id: UUID) -> AttRegi
 # ── The sheet ─────────────────────────────────────────────────────────────────
 
 
-def _mark(status_: AttendanceStatus, minutes: int | None, reason: str | None) -> str:
-    """ "Absent (Sick)", "Late (15 min, Bus)", "Present"."""
-    extras = []
-    if minutes is not None:
-        extras.append(f"{minutes} min")
-    if reason:
-        extras.append(reason)
-    label = STATUS_LABELS[status_]
-    return f"{label} ({', '.join(extras)})" if extras else label
-
-
 def build_sheet(db: Session, cls: SchClass, day: date, *, company_id: UUID) -> Sheet:
     register = find_register(db, cls.id, day, company_id=company_id)
     term, why_not = day_problem(
@@ -102,6 +102,9 @@ def build_sheet(db: Session, cls: SchClass, day: date, *, company_id: UUID) -> S
     students = roster(db, cls.id, day)
     if why_not is None and not students:
         why_not = f"{cls.name} has no students on {fmt_day(day)}."
+    mode = mode_of(db, company_id)
+    if why_not is None and mode == AttendanceMode.lesson:
+        why_not = BY_LESSON
 
     saved = {line.student_id: line for line in register.lines} if register else {}
     lines: list[SheetLine] = []
@@ -165,6 +168,8 @@ def build_sheet(db: Session, cls: SchClass, day: date, *, company_id: UUID) -> S
         counts=counted,
         lines=lines,
         absence_notices_enabled=notices_enabled(db, company_id),
+        mode=mode,
+        from_lessons=bool(register and register.from_lessons),
     )
 
 
@@ -188,54 +193,12 @@ def _check_lines(
 ) -> tuple[list[SchStudent], dict[str, str]]:
     """Every problem with the lines at once: ``{field: message}``."""
     students = roster(db, cls.id, day)
-    by_id = {s.id: s for s in students}
-    errors: dict[str, str] = {}
-    seen: set[UUID] = set()
-    strangers = [ln.student_id for ln in lines if ln.student_id not in by_id]
-    names = (
-        {
-            s.id: s.full_name
-            for s in db.query(SchStudent).filter(
-                SchStudent.company_id == cls.company_id, SchStudent.id.in_(strangers)
-            )
-        }
-        if strangers
-        else {}
-    )
-
-    for i, line in enumerate(lines):
-        if line.student_id in seen:
-            errors[f"lines.{i}.student_id"] = "This student is listed twice."
-            continue
-        seen.add(line.student_id)
-        if line.student_id not in by_id:
-            name = names.get(line.student_id)
-            errors[f"lines.{i}.student_id"] = (
-                f"{name} is not in {cls.name} on {fmt_day(day)}."
-                if name
-                else "Student not found."
-            )
-            continue
-        if line.minutes_late is not None and line.status != AttendanceStatus.late:
-            errors[f"lines.{i}.minutes_late"] = (
-                "Minutes late can only be given when the student is marked Late."
-            )
-    missing = [s for s in students if s.id not in seen]
-    if missing:
-        listed = ", ".join(s.full_name for s in missing)
-        errors["lines"] = (
-            f"Missing from the register: {listed}."
-            if len(missing) > 1
-            else f"{listed} is missing from the register."
-        )
-    return students, errors
-
-
-def _refuse(errors: dict[str, str]) -> HTTPException:
-    messages = list(dict.fromkeys(errors.values()))
-    return HTTPException(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        detail={"message": " ".join(messages), "fields": errors},
+    return students, check_lines(
+        db,
+        students,
+        lines,
+        company_id=cls.company_id,
+        not_on=lambda name: f"{name} is not in {cls.name} on {fmt_day(day)}.",
     )
 
 
@@ -249,6 +212,11 @@ def save_sheet(
     actor_id: UUID | None,
 ) -> Sheet:
     cls = load_class(db, class_id, company_id=company_id)
+    if mode_of(db, company_id) == AttendanceMode.lesson:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"message": BY_LESSON, "code": "by_lesson"},
+        )
     term, why_not = day_problem(
         db,
         company_id=company_id,
@@ -269,10 +237,10 @@ def save_sheet(
     if not students:
         errors.setdefault("lines", f"{cls.name} has no students on {fmt_day(day)}.")
     if errors:
-        raise _refuse(errors)
+        raise refuse(errors)
 
     names = {s.id: s.full_name for s in students}
-    offline_at = _offline_stamp(db, data.recorded_at, company_id=company_id)
+    offline_at = offline_stamp(db, data.recorded_at, company_id=company_id)
     was_absent = {
         ln.student_id
         for ln in (register.lines if register else [])
@@ -414,25 +382,6 @@ def _fit_to_roster(
     return dropped
 
 
-def _offline_stamp(
-    db: Session, recorded_at: datetime | None, *, company_id: UUID
-) -> datetime | None:
-    """When an offline register was taken, never later than now (a device
-    clock can be wrong), in the company's time zone."""
-    if recorded_at is None:
-        return None
-    if recorded_at.tzinfo is None:
-        recorded_at = recorded_at.replace(tzinfo=UTC)
-    return min(recorded_at, datetime.now(UTC)).astimezone(company_zone(db, company_id))
-
-
-def _offline_text(offline_at: datetime) -> str:
-    return (
-        f"taken with no connection on {fmt_day(offline_at.date())} at "
-        f"{offline_at:%H:%M} and sent when the device was back online"
-    )
-
-
 def _create(
     db, cls, day, term, data: SheetSave, *, company_id, actor_id, offline_at=None
 ) -> None:
@@ -460,7 +409,7 @@ def _create(
     body = f"Register taken: {counts_text(counts_of(ln.status for ln in data.lines))}."
     if offline_at is not None:
         body = (
-            f"Register {_offline_text(offline_at)}: "
+            f"Register {offline_text(offline_at)}: "
             f"{counts_text(counts_of(ln.status for ln in data.lines))}."
         )
     if data.notes:
@@ -504,11 +453,11 @@ def _update(
                     reason=line.reason,
                 )
             )
-            changes.append(f"{name}: added as {_mark(*new_mark)}")
+            changes.append(f"{name}: added as {mark_text(*new_mark)}")
             continue
         old_mark = (current.status, current.minutes_late, current.reason)
         if old_mark != new_mark:
-            changes.append(f"{name}: {_mark(*old_mark)} → {_mark(*new_mark)}")
+            changes.append(f"{name}: {mark_text(*old_mark)} → {mark_text(*new_mark)}")
             current.status, current.minutes_late, current.reason = new_mark
 
     for student_id, current in existing.items():
@@ -524,6 +473,10 @@ def _update(
         register.notes = data.notes
     if term is not None and register.term_id != term.id:
         register.term_id = term.id
+    if register.from_lessons:
+        # Saved by hand from now on (the mode is no longer "by lesson").
+        register.from_lessons = False
+        changes.append("Now taken by hand, no longer worked out from the lessons.")
 
     if not changes:
         safe_commit(db)
@@ -533,7 +486,7 @@ def _update(
     register.updated_at = datetime.now(UTC)
     safe_flush(db)
     heading = (
-        f"Register changed ({_offline_text(offline_at)}):"
+        f"Register changed ({offline_text(offline_at)}):"
         if offline_at is not None
         else "Register changed:"
     )
@@ -669,6 +622,7 @@ def decorate(db: Session, rows: list[AttRegister]) -> list[RegisterListItem]:
                 total=c.total,
                 taken_by=user_ref(r.taken_by),
                 taken_at=r.taken_at,
+                from_lessons=r.from_lessons,
             )
         )
     return items
@@ -677,9 +631,25 @@ def decorate(db: Session, rows: list[AttRegister]) -> list[RegisterListItem]:
 # ── Deletes ───────────────────────────────────────────────────────────────────
 
 
+def _refuse_derived(db: Session, register: AttRegister) -> None:
+    """In the "by lesson" mode a register worked out from the lessons goes
+    when its lesson registers go, never on its own."""
+    if register.from_lessons and (
+        mode_of(db, register.company_id) == AttendanceMode.lesson
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "This register is worked out from the day's lesson registers. "
+                "Delete those instead."
+            ),
+        )
+
+
 def _delete(db: Session, register: AttRegister, *, actor_id: UUID | None) -> None:
     """Delete the register and say so on its class's audit trail (the
     register's own thread goes with it). ``post_note`` commits both."""
+    _refuse_derived(db, register)
     counted = counts_of(line.status for line in register.lines)
     class_id, company_id, day = register.class_id, register.company_id, register.date
     db.delete(register)
@@ -710,6 +680,20 @@ def bulk_delete_registers(
         .order_by(AttRegister.date, AttRegister.id)
         .all()
     )
+    deleted = 0
+    failed: list[BulkDeleteFailure] = []
     for register in rows:
-        _delete(db, register, actor_id=actor_id)
-    return BulkDeleteResult(deleted=len(rows), failed=[])
+        try:
+            _delete(db, register, actor_id=actor_id)
+            deleted += 1
+        except HTTPException as exc:
+            failed.append(
+                BulkDeleteFailure(
+                    id=register.id,
+                    label=register.title,
+                    reason=exc.detail
+                    if isinstance(exc.detail, str)
+                    else str(exc.detail),
+                )
+            )
+    return BulkDeleteResult(deleted=deleted, failed=failed)

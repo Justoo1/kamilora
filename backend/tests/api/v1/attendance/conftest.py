@@ -33,7 +33,11 @@ def fixed_attendance_today(monkeypatch):
     monkeypatch.setattr(common, "company_today", lambda db, company_id: TODAY)
 
 
-def make_att_user(db, company, group: str | None):
+def make_att_user(db, company, group: str | None, teacher_of: str | None = None):
+    """A user in ``group``; with ``teacher_of`` ("Efua Sarpong") also an HR
+    employee of that name on their sign-in and a School teacher record."""
+    from api.v1.hr.models import Employee, EmploymentType
+    from api.v1.school.models import SchTeacher
     from api.v1.security_groups.models import SecurityGroup, UserGroup
     from api.v1.security_groups.services import sync_companion_groups
     from api.v1.users.models import User
@@ -50,8 +54,25 @@ def make_att_user(db, company, group: str | None):
         db.add(UserGroup(user_id=user.id, group_id=row.id, company_id=company.id))
         db.flush()
         sync_companion_groups(db, db.get(User, user.id))
+    out = {"headers": bearer_for_email(email), "id": str(user.id), "teacher_id": None}
+    if teacher_of is not None:
+        first, _, last = teacher_of.partition(" ")
+        emp = Employee(
+            company_id=company.id,
+            first_name=first,
+            last_name=last or "Teacher",
+            employment_type=EmploymentType.full_time,
+            employee_number=f"E{uuid.uuid4().hex[:6]}",
+            user_id=user.id,
+        )
+        db.add(emp)
+        db.flush()
+        row = SchTeacher(company_id=company.id, employee_id=emp.id)
+        db.add(row)
+        db.flush()
+        out["teacher_id"] = str(row.id)
     db.commit()
-    return {"headers": bearer_for_email(email), "id": str(user.id)}
+    return out
 
 
 @pytest.fixture

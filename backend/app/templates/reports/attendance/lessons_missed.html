@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block extra_style %}
+{% if report.landscape %}@page { size: A4 landscape; }{% endif %}
+.stat-row { display: flex; gap: 8pt; margin-bottom: 14pt; }
+.stat-box { flex: 1; text-align: center; padding: 8pt 6pt; border-radius: 4pt; background: #f1f5f9; }
+.stat-box .stat-num { font-size: 15pt; font-weight: bold; display: block; color: #0f172a; }
+.stat-box .stat-label { font-size: 7.5pt; text-transform: uppercase; color: #475569; }
+.num { text-align: right; white-space: nowrap; }
+.left-note { color: #64748b; font-size: 7.5pt; }
+.empty { color: #64748b; padding: 8pt 0; }
+.subject-head { font-size: 7.5pt; }
+{% endblock %}
+
+{% block content %}
+<div class="stat-row">
+  <div class="stat-box"><span class="stat-num">{{ missed.registers_taken }}</span><span class="stat-label">Lesson registers</span></div>
+  <div class="stat-box"><span class="stat-num">{{ missed.counts.absent }}</span><span class="stat-label">Lessons missed</span></div>
+  <div class="stat-box"><span class="stat-num">{{ missed.counts.late }}</span><span class="stat-label">Late</span></div>
+  <div class="stat-box"><span class="stat-num">{{ missed.counts.excused }}</span><span class="stat-label">Excused</span></div>
+  <div class="stat-box"><span class="stat-num">{{ overall_rate }}</span><span class="stat-label">Attendance rate</span></div>
+</div>
+
+{% if students and subjects %}
+<table class="report-table">
+  <thead>
+    <tr>
+      <th style="width:10%">Number</th>
+      <th>Student</th>
+      {% for subject in subjects %}
+      <th class="num subject-head">{{ subject.name }}{% if subject.elective %}*{% endif %}</th>
+      {% endfor %}
+      <th class="num">Missed</th>
+      <th class="num">Marked</th>
+      <th class="num">Rate</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in students %}
+    <tr>
+      <td>{{ s.number }}</td>
+      <td>{{ s.name }}{% if s.left %} <span class="left-note">(no longer in the class)</span>{% endif %}</td>
+      {% for cell in s.cells %}
+      <td class="num">{{ cell }}</td>
+      {% endfor %}
+      <td class="num">{{ s.absent }}</td>
+      <td class="num">{{ s.marked }}</td>
+      <td class="num">{{ s.rate }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% elif not subjects %}
+<p class="empty">{{ missed.class_name }} has no lessons on the timetable or lesson registers in this term.</p>
+{% else %}
+<p class="empty">No students were in {{ missed.class_name }} during this term.</p>
+{% endif %}
+<p class="left-note">Each subject: lessons missed (absent) / lessons the student was marked on. * Elective: only the students who take it are marked. Rate = (present + late) ÷ lessons marked.</p>
+{% endblock %}

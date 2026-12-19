@@ -1,9 +1,11 @@
 "use client";
 
 /**
- * Take or correct one class's register on the device.
+ * Take or correct one class's register on the device, for the day or for one
+ * lesson.
  *
- * The roster is the class on that day as the device knows it (`rosterOn`).
+ * The roster is the class on that day as the device knows it (`rosterOn`),
+ * or a lesson's (`lessonRoster`: an elective lists only who takes it).
  * The marks start from the register already saved on this device and not
  * sent, else the downloaded register, else everyone Present. A student on
  * the roster with no mark yet starts Present ("Not on the saved register
@@ -17,13 +19,13 @@
 import { useEffect, useState } from "react";
 
 import { GhostButton, PrimaryButton } from "@/components/erp";
-import { saveRegister } from "@/lib/offline/outbox";
+import { saveRegister, type RegisterInput } from "@/lib/offline/outbox";
 import { rosterOn } from "@/lib/offline/roster";
 import type {
   AttendanceBundle,
   OfflineClass,
   OfflineLine,
-  OfflineRegister,
+  OfflineStudent,
   RegisterChange,
   SchoolBundle,
 } from "@/lib/offline/types";
@@ -53,11 +55,9 @@ interface Start {
 
 function startFrom(
   school: SchoolBundle,
-  classId: string,
-  date: string,
+  roster: OfflineStudent[],
   source: { lines: OfflineLine[]; notes: string | null } | null,
 ): Start {
-  const roster = rosterOn(school, classId, date);
   const marks = new Map((source?.lines ?? []).map((l) => [l.student_id, l]));
   const onRoster = new Set(roster.map((s) => s.id));
   const students = new Map(school.students.map((s) => [s.id, s]));
@@ -91,23 +91,35 @@ export function RegisterEditor({
   queued,
   problem,
   onDirtyChange,
+  students,
+  keep = saveRegister,
+  notAllowed = null,
+  emptyText,
 }: {
   school: SchoolBundle;
   attendance: AttendanceBundle;
   cls: OfflineClass;
   date: string;
-  saved: OfflineRegister | null;
-  queued: { state: string; change: RegisterChange } | null;
+  saved: { lines: OfflineLine[]; notes: string | null; updated_at: string | null } | null;
+  queued: { state: string; change: Pick<RegisterChange, "lines" | "notes" | "baseExists"> } | null;
   /** Why no register can be taken that day on this device. */
   problem: string | null;
   onDirtyChange: (dirty: boolean) => void;
+  /** Who is on the register; the class on that day when not given. */
+  students?: OfflineStudent[];
+  /** Keeps the register on the device (a day's when not given). */
+  keep?: (input: RegisterInput) => Promise<unknown>;
+  /** Why this person may not take this register even with the access to
+   *  take registers (a lesson they don't teach). */
+  notAllowed?: string | null;
+  emptyText?: string;
 }) {
   const exists = queued ? queued.change.baseExists : saved !== null;
-  const mayWrite = exists ? attendance.can_update : attendance.can_create;
+  const mayWrite = (exists ? attendance.can_update : attendance.can_create) && !notAllowed;
   const editable = mayWrite && !problem;
 
   const [start] = useState(() =>
-    startFrom(school, cls.id, date, queued ? queued.change : saved),
+    startFrom(school, students ?? rosterOn(school, cls.id, date), queued ? queued.change : saved),
   );
   const [baseline, setBaseline] = useState({ rows: start.rows, notes: start.notes });
   const [rows, setRows] = useState(start.rows);
@@ -170,7 +182,7 @@ export function RegisterEditor({
     if (Object.keys(rowErrors).length > 0 || nErr) return;
     setSaving(true);
     try {
-      await saveRegister({
+      await keep({
         classId: cls.id,
         className: cls.name,
         date,
@@ -193,6 +205,7 @@ export function RegisterEditor({
 
   const whyDisabled =
     problem ??
+    notAllowed ??
     (!mayWrite
       ? exists
         ? "You can view this register but not change it."
@@ -238,7 +251,12 @@ export function RegisterEditor({
         </div>
       </div>
 
-      {mayWrite === false && !problem && (
+      {notAllowed && !problem && (
+        <p className="mx-6 mt-4 text-sm text-muted-foreground" data-testid="not-allowed">
+          {notAllowed}
+        </p>
+      )}
+      {mayWrite === false && !notAllowed && !problem && (
         <p className="mx-6 mt-4 text-sm text-muted-foreground">
           {exists
             ? "You can view this register but not change it."
@@ -266,7 +284,7 @@ export function RegisterEditor({
               <span className="text-xs text-muted-foreground">Not on the saved register yet</span>
             ) : null
           }
-          emptyText={`There are no students in ${cls.name} on this day.`}
+          emptyText={emptyText ?? `There are no students in ${cls.name} on this day.`}
         />
       </div>
 

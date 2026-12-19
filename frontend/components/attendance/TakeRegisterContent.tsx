@@ -51,6 +51,7 @@ import {
   type AttendanceStatus,
   type Sheet,
   type SheetLineInput,
+  type SheetSaveInput,
 } from "@/lib/attendance";
 import { todayIsoInZone } from "@/lib/format";
 import { OUTBOX_STATE_LABELS, registerEntryId } from "@/lib/offline/outbox";
@@ -136,13 +137,19 @@ export function splitSheetErrors(
   return { rows, notes, banner };
 }
 
-/** "Saved", plus how many students' guardians this save emailed. */
-export function savedMessage(saved: Sheet): string {
+/** "Saved", plus how many students' guardians this save emailed. A lesson
+ *  register's save may send skipped-lesson notices and (by lesson) the day's
+ *  absence notices, so it says "Guardians emailed". */
+export function savedMessage(
+  saved: Pick<Sheet, "notices_students">,
+  kind: "day" | "lesson" = "day",
+): string {
   const students = saved.notices_students ?? 0;
   if (students === 0) return "Saved";
-  return `Saved. Absence notice emailed to the guardians of ${students} ${
-    students === 1 ? "student" : "students"
-  }.`;
+  const who = `${students} ${students === 1 ? "student" : "students"}`;
+  return kind === "lesson"
+    ? `Saved. Guardians of ${who} emailed.`
+    : `Saved. Absence notice emailed to the guardians of ${who}.`;
 }
 
 // ── The page ──────────────────────────────────────────────────────────────────
@@ -278,6 +285,23 @@ function TakeRegisterInner() {
           </Link>
         </div>
       )}
+      {sheet?.mode === "lesson" && (
+        <div
+          role="status"
+          data-testid="by-lesson"
+          className="mx-6 mt-4 shrink-0 rounded-lg border border-blue-500/30 bg-blue-500/5 px-4 py-3 text-sm text-foreground"
+        >
+          {/* Why it is read-only is said below (the sheet's why_not); this
+              says where the marks are taken instead. */}
+          Marks are taken and corrected on each lesson&apos;s register.{" "}
+          <Link
+            href={`/attendance/lessons${sheet.date === today ? "" : `?date=${sheet.date}`}`}
+            className="font-medium text-primary underline-offset-2 hover:underline"
+          >
+            Go to the day&apos;s lessons
+          </Link>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!filters.class_id ? (
           <EmptyState
@@ -314,22 +338,63 @@ function TakeRegisterInner() {
 
 // ── The register itself ───────────────────────────────────────────────────────
 
-export function SheetEditor({
+/** What the editor needs of a register: a day's or a lesson's. */
+export type EditableSheet = Pick<
+  Sheet,
+  | "id"
+  | "exists"
+  | "class_name"
+  | "academic_year"
+  | "date"
+  | "weekday"
+  | "term"
+  | "can_take"
+  | "why_not"
+  | "notes"
+  | "taken_by"
+  | "taken_at"
+  | "updated_at"
+  | "lines"
+  | "notices_students"
+>;
+
+export function SheetEditor<S extends EditableSheet>({
   sheet,
   onDirtyChange,
   onSaved,
+  save: saveFn,
+  resModel = REGISTER_RES_MODEL,
+  writeBlock,
+  noticeHint,
+  kind = "day",
 }: {
-  sheet: Sheet;
+  sheet: S;
   onDirtyChange: (dirty: boolean) => void;
-  onSaved: (saved: Sheet) => void;
+  onSaved: (saved: S) => void;
+  /** Send the register (default: the day register's `saveSheet`). */
+  save?: (body: SheetSaveInput) => Promise<S>;
+  /** Its audit trail's Chatter model. */
+  resModel?: string;
+  /** Why the signed-in user may not change this register beyond their
+   *  rights (a lesson they don't teach); undefined = no such reason. */
+  writeBlock?: string;
+  /** The line under the header about guardian emails, when it applies. */
+  noticeHint?: string | null;
+  kind?: "day" | "lesson";
 }) {
   const { formatDate, formatDateTime, settings } = useSettings();
   const perms = useAppPermissions("attendance");
-  const mayWrite = sheet.exists ? perms.canUpdate : perms.canCreate;
+  const mayWrite = (sheet.exists ? perms.canUpdate : perms.canCreate) && !writeBlock;
   const editable = mayWrite && sheet.can_take;
   // Guardians are emailed only for today's register (company time zone).
-  const noticesApply =
-    Boolean(sheet.absence_notices_enabled) && sheet.date === todayIsoInZone(settings.timezone);
+  const daySheet = sheet as unknown as Sheet;
+  const hint =
+    noticeHint !== undefined
+      ? noticeHint
+      : Boolean(daySheet.absence_notices_enabled) &&
+          sheet.date === todayIsoInZone(settings.timezone)
+        ? "Guardians of students marked absent are emailed when you save."
+        : null;
 
   const original = useMemo(() => sheet.lines.filter((l) => l.in_class).map(rowFrom), [sheet]);
   const stale = useMemo(() => sheet.lines.filter((l) => !l.in_class), [sheet]);
@@ -372,13 +437,17 @@ export function SheetEditor({
   };
 
   const mutation = useMutation({
-    mutationFn: (lines: SheetLineInput[]) =>
-      saveSheet(sheet.class_id, sheet.date, { notes: notes.trim() || null, lines }),
+    mutationFn: (lines: SheetLineInput[]) => {
+      const body = { notes: notes.trim() || null, lines };
+      return saveFn
+        ? saveFn(body)
+        : (saveSheet(daySheet.class_id, sheet.date, body) as unknown as Promise<S>);
+    },
     onSuccess: (saved) => {
       setRowErrors({});
       setNotesError(undefined);
       setBanner([]);
-      toast(savedMessage(saved));
+      toast(savedMessage(saved, kind));
       onSaved(saved);
     },
     onError: (err, lines) => {
@@ -425,7 +494,9 @@ export function SheetEditor({
 
   const whyDisabled = !sheet.can_take
     ? (sheet.why_not ?? "A register can't be taken for this class on this day.")
-    : !mayWrite
+    : writeBlock
+      ? writeBlock
+      : !mayWrite
       ? sheet.exists
         ? "You can view this register but not change it."
         : "You can view registers but not take them."
@@ -496,14 +567,16 @@ export function SheetEditor({
       )}
       {sheet.can_take && !mayWrite && (
         <p className="mx-6 mt-4 text-sm text-muted-foreground">
-          {sheet.exists
-            ? "You can view this register but not change it."
-            : "This register hasn't been taken yet, and you can view registers but not take them."}
+          {writeBlock
+            ? writeBlock
+            : sheet.exists
+              ? "You can view this register but not change it."
+              : "This register hasn't been taken yet, and you can view registers but not take them."}
         </p>
       )}
-      {editable && noticesApply && (
+      {editable && hint && (
         <p className="mx-6 mt-4 text-sm text-muted-foreground" data-testid="absence-notice-hint">
-          Guardians of students marked absent are emailed when you save.
+          {hint}
         </p>
       )}
       {banner.length > 0 && (
@@ -685,7 +758,7 @@ export function SheetEditor({
 
       {sheet.id && (
         <div className="border-t border-border px-6 py-5">
-          <Chatter resModel={REGISTER_RES_MODEL} resId={sheet.id} />
+          <Chatter resModel={resModel} resId={sheet.id} />
         </div>
       )}
     </div>

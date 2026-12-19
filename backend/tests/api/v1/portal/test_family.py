@@ -121,6 +121,85 @@ def test_attendance_and_today(client, db, school, world, kwame):
     assert today["status"] == "absent" and today["date"] == TODAY.isoformat()
 
 
+def test_lessons_missed_this_term(client, db, school, world, kwame, admin):
+    """Shown once the term has lesson registers: per subject, and the lessons
+    the child was not marked present at, with their dates."""
+    from datetime import UTC, datetime, time
+
+    from api.v1.attendance.models import (
+        AttendanceStatus,
+        AttLessonLine,
+        AttLessonRegister,
+    )
+    from api.v1.school.models import SchPeriod
+
+    kofi = _kid(world, "Kofi")
+    page = pget(client, kwame, f"/my/students/{kofi}/attendance")
+    assert page["lessons_in_use"] is False and page["missed_lessons"] == []
+
+    h = admin["headers"]
+    r = client.post(
+        "/school/subjects", headers=h, json={"name": "English", "code": "ENG"}
+    )
+    assert r.status_code == 201, r.text
+    r = client.put(
+        f"/school/classes/{world['class_id']}/subjects",
+        headers=h,
+        json=[{"subject_id": r.json()["id"]}],
+    )
+    cs_id = r.json()["subjects"][0]["id"]
+    period = SchPeriod(
+        company_id=school.id,
+        name="Period 2",
+        sequence=2,
+        start_time=time(8, 40),
+        end_time=time(9, 20),
+    )
+    db.add(period)
+    db.flush()
+    for day, status_ in (
+        (TODAY.replace(day=8), AttendanceStatus.present),
+        (TODAY, AttendanceStatus.absent),
+    ):
+        reg = AttLessonRegister(
+            company_id=school.id,
+            class_id=world["class_id"],
+            term_id=world["term"],
+            period_id=period.id,
+            class_subject_id=cs_id,
+            date=day,
+            taken_at=datetime.now(UTC),
+        )
+        db.add(reg)
+        db.flush()
+        db.add(
+            AttLessonLine(
+                company_id=school.id,
+                register_id=reg.id,
+                student_id=kofi,
+                status=status_,
+                reason="Clinic" if status_ == AttendanceStatus.absent else None,
+            )
+        )
+    db.commit()
+    page = pget(client, kwame, f"/my/students/{kofi}/attendance")
+    assert page["lessons_in_use"] is True and page["lessons_term"] == "Term 2"
+    assert page["lesson_subjects"] == [
+        {"subject": "English", "missed": 1, "late": 0, "excused": 0, "marked": 2}
+    ]
+    assert page["missed_lessons"] == [
+        {
+            "date": TODAY.isoformat(),
+            "period": "Period 2",
+            "start_time": "08:40:00",
+            "subject": "English",
+            "status": "absent",
+            "minutes_late": None,
+            "reason": "Clinic",
+        }
+    ]
+
+
 def test_timetable_waits_for_publishing(client, world, kwame):
     kofi = _kid(world, "Kofi")
     tt = pget(client, kwame, f"/my/students/{kofi}/timetable")

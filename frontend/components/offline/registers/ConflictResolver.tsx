@@ -13,13 +13,18 @@ import { useEffect, useState } from "react";
 import { GhostButton, PrimaryButton } from "@/components/erp";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useSettings } from "@/context/settings-context";
-import { ATTENDANCE_STATUS_LABELS, type Sheet, type SheetLine } from "@/lib/attendance";
+import { ATTENDANCE_STATUS_LABELS, type LessonSheet, type Sheet, type SheetLine } from "@/lib/attendance";
 import { discardEntry, resolveRegister } from "@/lib/offline/outbox";
-import type { AttendanceBundle, OfflineLine, RegisterChange, SchoolBundle } from "@/lib/offline/types";
+import type {
+  AttendanceBundle,
+  LessonChange,
+  OfflineLine,
+  RegisterChange,
+  SchoolBundle,
+} from "@/lib/offline/types";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-import { keepRegister } from "@/lib/offline/sync";
 import { sameMark } from "./marks";
 
 type Side = "mine" | "theirs";
@@ -72,7 +77,7 @@ function Choice({
   );
 }
 
-export function ConflictResolver({
+export function ConflictResolver<S extends Sheet | LessonSheet>({
   entryId,
   change,
   server,
@@ -80,17 +85,23 @@ export function ConflictResolver({
   attendance,
   onDirtyChange,
   onDone,
+  keepTheirs: keepServerCopy,
+  notAllowed = null,
 }: {
   entryId: string;
-  change: RegisterChange;
-  server: Sheet;
+  change: RegisterChange | LessonChange;
+  server: S;
   school: SchoolBundle;
   attendance: AttendanceBundle;
   onDirtyChange: (dirty: boolean) => void;
   onDone: () => void;
+  /** Keep the server's copy in the device's download ("Use theirs"). */
+  keepTheirs: (server: S) => Promise<void>;
+  /** Why this person may not correct it (a lesson they don't teach). */
+  notAllowed?: string | null;
 }) {
   const { formatDateTime } = useSettings();
-  const mayWrite = server.exists ? attendance.can_update : attendance.can_create;
+  const mayWrite = (server.exists ? attendance.can_update : attendance.can_create) && !notAllowed;
 
   const theirs = server.lines.filter((l) => l.in_class);
   const mine = new Map(change.lines.map((l) => [l.student_id, l]));
@@ -144,7 +155,7 @@ export function ConflictResolver({
     setTheirsError(null);
     try {
       await discardEntry(entryId);
-      await keepRegister(server);
+      await keepServerCopy(server);
       onDirtyChange(false);
       setConfirmTheirs(false);
       toast("Discarded from this device");
@@ -157,7 +168,9 @@ export function ConflictResolver({
   };
 
   const whyNotSend = !mayWrite
-    ? "You can't correct a saved register, so only theirs can be kept."
+    ? notAllowed
+      ? `${notAllowed} Only theirs can be kept.`
+      : "You can't correct a saved register, so only theirs can be kept."
     : busy
       ? "Saving…"
       : undefined;

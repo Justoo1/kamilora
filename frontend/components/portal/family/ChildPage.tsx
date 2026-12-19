@@ -36,6 +36,7 @@ import {
   statementPdfPath,
   type AttendanceStatus,
   type Child,
+  type ChildAttendance,
   type PortalMe,
 } from "@/lib/portal";
 import { queryKeys } from "@/lib/query-keys";
@@ -320,7 +321,72 @@ function Attendance({ child }: { child: Child }) {
           </ul>
         )}
       </Card>
+
+      {data.lessons_in_use && <LessonsMissed data={data} formatDate={formatDate} />}
     </div>
+  );
+}
+
+/** This term's lessons, when the school takes a register at each lesson: per
+ *  subject how many were missed of those marked, then each lesson not marked
+ *  present (newest first). */
+function LessonsMissed({
+  data,
+  formatDate,
+}: {
+  data: ChildAttendance;
+  formatDate: (iso: string) => string;
+}) {
+  const subjects = data.lesson_subjects ?? [];
+  const missed = data.missed_lessons ?? [];
+  return (
+    <Card title={data.lessons_term ? `Lessons missed this term · ${data.lessons_term}` : "Lessons missed this term"}>
+      {subjects.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No lessons have been marked this term yet.</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-border text-sm" aria-label="Lessons by subject">
+            {subjects.map((s) => (
+              <li key={s.subject} className="flex items-center justify-between gap-3 py-1.5">
+                <span className="min-w-0 truncate" title={s.subject}>
+                  {s.subject}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">
+                  <span className={cn(s.missed > 0 && "font-medium text-destructive")}>{s.missed}</span>
+                  {` of ${s.marked} missed`}
+                  {s.late > 0 ? ` · ${s.late} late` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <h4 className="mb-1 mt-4 text-[13px] font-medium text-muted-foreground">Lessons not attended</h4>
+          {missed.length === 0 ? (
+            <p className="text-sm text-muted-foreground">None this term.</p>
+          ) : (
+            <ul className="divide-y divide-border text-sm" aria-label="Lessons not attended">
+              {missed.map((m) => (
+                <li
+                  key={`${m.date}-${m.start_time}-${m.subject}`}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5"
+                >
+                  <span className="min-w-0">
+                    {formatDate(m.date)}
+                    <span className="text-xs text-muted-foreground">
+                      {` · ${m.subject} · ${m.period} (${m.start_time.slice(0, 5)})`}
+                    </span>
+                  </span>
+                  <span className={cn("font-medium", MARK_TONE[m.status])}>
+                    {ATTENDANCE_LABELS[m.status] ?? m.status}
+                    {m.status === "late" && m.minutes_late ? ` (${m.minutes_late} min)` : ""}
+                  </span>
+                  {m.reason && <span className="w-full text-xs text-muted-foreground">{m.reason}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </Card>
   );
 }
 

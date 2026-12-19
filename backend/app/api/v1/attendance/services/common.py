@@ -1,13 +1,15 @@
 """Helpers every attendance service uses: labels, the roster of a class on a
 day, the "can a register be taken on this day" rule, counts and rates."""
 
-from collections.abc import Iterable
-from datetime import date
+from collections.abc import Callable, Iterable
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
+from starlette.status import HTTP_422_UNPROCESSABLE_ENTITY
 
 from api.v1.school.models import (
     SchAcademicYear,
@@ -19,9 +21,9 @@ from api.v1.school.models import (
 from api.v1.school.services.closures import register_closure_check
 from api.v1.school.services.common import WEEKDAY_LABELS, closure_on, school_days
 from api.v1.users.models import User
-from core.validators import company_today
+from core.validators import company_today, company_zone
 
-from ..models import AttendanceStatus, AttRegister
+from ..models import AttendanceStatus, AttLessonRegister, AttRegister
 from ..schemas import Ref, StatusCounts
 
 STATUS_LABELS = {
@@ -150,42 +152,133 @@ def registers_in_closure(
     db: Session, company_id: UUID, start: date, end: date
 ) -> str | None:
     """School's closure check: a closure may not cover days that already have
-    registers, or those registers would sit on days the school was shut."""
-    taken_days = (
-        db.query(func.count(func.distinct(AttRegister.date)))
-        .filter(
-            AttRegister.company_id == company_id,
-            AttRegister.date >= start,
-            AttRegister.date <= end,
+    registers (a day's or a lesson's), or those registers would sit on days
+    the school was shut."""
+    found: dict[date, set[str]] = {}
+    for model in (AttRegister, AttLessonRegister):
+        rows = (
+            db.query(model.date, SchClass.name)
+            .join(SchClass, SchClass.id == model.class_id)
+            .filter(
+                model.company_id == company_id,
+                model.date >= start,
+                model.date <= end,
+            )
+            .distinct()
+            .all()
         )
-        .scalar()
-    )
-    if not taken_days:
+        for day, name in rows:
+            found.setdefault(day, set()).add(name)
+    if not found:
         return None
-    first = (
-        db.query(AttRegister.date, SchClass.name)
-        .join(SchClass, SchClass.id == AttRegister.class_id)
-        .filter(
-            AttRegister.company_id == company_id,
-            AttRegister.date >= start,
-            AttRegister.date <= end,
-        )
-        .order_by(AttRegister.date, func.lower(SchClass.name))
-        .first()
-    )
-    where = f"{first.name} on {fmt_day(first.date)}"
-    if taken_days == 1:
+    first_day = min(found)
+    where = f"{min(found[first_day], key=str.lower)} on {fmt_day(first_day)}"
+    if len(found) == 1:
         return (
             f"A register was taken on one of these days ({where}). "
             "Delete it first or choose other dates."
         )
     return (
-        f"Registers were taken on {taken_days} of these days (first: {where}). "
+        f"Registers were taken on {len(found)} of these days (first: {where}). "
         "Delete them first or choose other dates."
     )
 
 
 register_closure_check(registers_in_closure)
+
+
+# ── Saving a register (day or lesson) ─────────────────────────────────────────
+
+
+def mark_text(
+    status_: AttendanceStatus, minutes: int | None, reason: str | None
+) -> str:
+    """ "Absent (Sick)", "Late (15 min, Bus)", "Present"."""
+    extras = []
+    if minutes is not None:
+        extras.append(f"{minutes} min")
+    if reason:
+        extras.append(reason)
+    label = STATUS_LABELS[status_]
+    return f"{label} ({', '.join(extras)})" if extras else label
+
+
+def check_lines(
+    db: Session,
+    students: list[SchStudent],
+    lines: list,
+    *,
+    company_id: UUID,
+    not_on: Callable[[str], str],
+) -> dict[str, str]:
+    """Every problem with a register's lines at once, ``{field: message}``:
+    a student listed twice, one who doesn't belong on it (``not_on(name)``
+    says why), minutes late on a mark that isn't Late, and anyone left off."""
+    by_id = {s.id: s for s in students}
+    errors: dict[str, str] = {}
+    seen: set[UUID] = set()
+    strangers = [ln.student_id for ln in lines if ln.student_id not in by_id]
+    names = (
+        {
+            s.id: s.full_name
+            for s in db.query(SchStudent).filter(
+                SchStudent.company_id == company_id, SchStudent.id.in_(strangers)
+            )
+        }
+        if strangers
+        else {}
+    )
+    for i, line in enumerate(lines):
+        if line.student_id in seen:
+            errors[f"lines.{i}.student_id"] = "This student is listed twice."
+            continue
+        seen.add(line.student_id)
+        if line.student_id not in by_id:
+            name = names.get(line.student_id)
+            errors[f"lines.{i}.student_id"] = (
+                not_on(name) if name else "Student not found."
+            )
+            continue
+        if line.minutes_late is not None and line.status != AttendanceStatus.late:
+            errors[f"lines.{i}.minutes_late"] = (
+                "Minutes late can only be given when the student is marked Late."
+            )
+    missing = [s for s in students if s.id not in seen]
+    if missing:
+        listed = ", ".join(s.full_name for s in missing)
+        errors["lines"] = (
+            f"Missing from the register: {listed}."
+            if len(missing) > 1
+            else f"{listed} is missing from the register."
+        )
+    return errors
+
+
+def refuse(errors: dict[str, str]) -> HTTPException:
+    messages = list(dict.fromkeys(errors.values()))
+    return HTTPException(
+        status_code=HTTP_422_UNPROCESSABLE_ENTITY,
+        detail={"message": " ".join(messages), "fields": errors},
+    )
+
+
+def offline_stamp(
+    db: Session, recorded_at: datetime | None, *, company_id: UUID
+) -> datetime | None:
+    """When an offline register was taken, never later than now (a device
+    clock can be wrong), in the company's time zone."""
+    if recorded_at is None:
+        return None
+    if recorded_at.tzinfo is None:
+        recorded_at = recorded_at.replace(tzinfo=UTC)
+    return min(recorded_at, datetime.now(UTC)).astimezone(company_zone(db, company_id))
+
+
+def offline_text(offline_at: datetime) -> str:
+    return (
+        f"taken with no connection on {fmt_day(offline_at.date())} at "
+        f"{offline_at:%H:%M} and sent when the device was back online"
+    )
 
 
 # ── Counts and rates ──────────────────────────────────────────────────────────

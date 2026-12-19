@@ -4,6 +4,8 @@
  * before upload, remove after confirming, the ID card).
  */
 
+import { StrictMode } from "react";
+
 import { fireEvent, render, screen, waitFor } from "@/test-utils";
 import { StudentPhoto, initialsOf } from "@/components/school/StudentPhoto";
 import { StudentPhotoPanel } from "@/components/school/StudentPhotoPanel";
@@ -70,6 +72,33 @@ describe("StudentPhoto", () => {
     render(<StudentPhoto studentId="s1" name="Kofi Mensah" version={null} />);
     expect(screen.getByLabelText("No photo of Kofi Mensah")).toHaveTextContent("KM");
     expect(api.fetchStudentPhoto).not.toHaveBeenCalled();
+  });
+
+  it("keeps a cached photo when drawn again, as after a register is saved", async () => {
+    // React's development checks run a new component's effects twice; the
+    // photo's URL must survive that, and go only once nothing shows it.
+    let made = 0;
+    createUrl.mockImplementation(() => `blob:url-${++made}`);
+    (api.fetchStudentPhoto as jest.Mock).mockResolvedValue(new Blob(["x"], { type: "image/jpeg" }));
+    const { rerender } = render(
+      <StrictMode>
+        <StudentPhoto key="a" studentId="s1" name="Kofi Mensah" version="123" />
+      </StrictMode>,
+    );
+    const first = (await screen.findByRole("img", { name: "Photo of Kofi Mensah" })).getAttribute("src");
+    // Drawn again with the photo already cached.
+    rerender(
+      <StrictMode>
+        <StudentPhoto key="b" studentId="s1" name="Kofi Mensah" version="123" />
+      </StrictMode>,
+    );
+    await new Promise((r) => setTimeout(r, 1200));
+    const shown = screen.getByRole("img", { name: "Photo of Kofi Mensah" }).getAttribute("src");
+    expect(shown).not.toBe(first);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(first);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(shown);
+    expect(api.fetchStudentPhoto).toHaveBeenCalledTimes(1);
+    createUrl.mockImplementation(() => "blob:photo-1");
   });
 
   it("fetches the thumbnail by version and shows it", async () => {

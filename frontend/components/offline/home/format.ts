@@ -9,6 +9,7 @@ export interface HomeReport {
 
 import type { BundleName } from "@/lib/offline/device";
 import type { OutboxSummary } from "@/lib/offline/outbox";
+import { lessonTakeHref } from "@/components/offline/school/common";
 import type { DownloadResult } from "@/lib/offline/sync";
 import type { OfflineScope } from "@/lib/offline/types";
 
@@ -42,12 +43,20 @@ export function formatBytes(bytes: number): string {
 
 export const KIND_LABELS: Record<OutboxSummary["kind"], string> = {
   register: "Register",
+  lesson: "Lesson register",
   scores: "Scores",
 };
 
-/** What a queued change is about: "Primary 3A · 14/01/2026" or
+/** What a queued change is about: "Primary 3A · 14/01/2026",
+ *  "Primary 3A · Mathematics, Period 2 · 14/01/2026" or
  *  "Mathematics · Primary 3A · Term 2". */
 export function entryTitle(entry: OutboxSummary, formatDate: (iso: string) => string): string {
+  if (entry.kind === "lesson") {
+    const lesson = [entry.subject, entry.periodName].filter(Boolean).join(", ");
+    return [entry.className, lesson || null, entry.date ? formatDate(entry.date) : null]
+      .filter(Boolean)
+      .join(" · ");
+  }
   if (entry.kind === "register") {
     return [entry.className, entry.date ? formatDate(entry.date) : null].filter(Boolean).join(" · ");
   }
@@ -56,6 +65,10 @@ export function entryTitle(entry: OutboxSummary, formatDate: (iso: string) => st
 
 /** Where a queued change is opened (and its conflicts settled). */
 export function entryHref(entry: OutboxSummary): string | null {
+  if (entry.kind === "lesson") {
+    if (!entry.classId || !entry.date || !entry.periodId) return null;
+    return lessonTakeHref(entry.classId, entry.periodId, entry.date);
+  }
   if (entry.kind === "register") {
     if (!entry.classId || !entry.date) return null;
     return `/offline/registers/take?class=${encodeURIComponent(entry.classId)}&date=${encodeURIComponent(entry.date)}`;

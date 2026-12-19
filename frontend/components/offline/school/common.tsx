@@ -75,3 +75,6 @@ export const studentHref = (id: string) => `/offline/students/view?id=${encodeUR
 export const classHref = (id: string) => `/offline/classes/view?id=${encodeURIComponent(id)}`;
 export const takeHref = (classId: string, date: string) =>
   `/offline/registers/take?class=${encodeURIComponent(classId)}&date=${date}`;
+/** Take or correct one lesson's register on this device. */
+export const lessonTakeHref = (classId: string, periodId: string, date: string) =>
+  `/offline/registers/lesson?class=${encodeURIComponent(classId)}&period=${encodeURIComponent(periodId)}&date=${date}`;

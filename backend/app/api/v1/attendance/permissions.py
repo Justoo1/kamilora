@@ -6,7 +6,10 @@
 #   create     take a register for a class and day nobody has taken yet
 #   update     correct a register that has been taken
 #   delete     delete a register (noted on the class's audit trail)
-#   configure  reserved for attendance settings
+#   configure  attendance settings (once a day, by lesson, or both)
+#   any_lesson take and correct the register of any lesson; without it, an
+#              Attendance User takes only the lessons they teach (their
+#              sign-in's HR employee is the lesson's teacher)
 #
 #   Attendance Viewer   e.g. a head of year or the office, who looks things up
 #   Attendance User     a teacher: takes and corrects registers
@@ -16,7 +19,14 @@ APP_PERMISSIONS = {
     "attendance": {
         "Attendance Viewer": ["read"],
         "Attendance User": ["read", "create", "update"],
-        "Attendance Manager": ["read", "create", "update", "delete", "configure"],
+        "Attendance Manager": [
+            "read",
+            "create",
+            "update",
+            "delete",
+            "configure",
+            "any_lesson",
+        ],
     },
 }
 

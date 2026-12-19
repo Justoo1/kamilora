@@ -1,6 +1,6 @@
 /**
- * Changes waiting to be sent: one entry per register (class and day) and one
- * per score sheet (class subject and term). A later change to the same
+ * Changes waiting to be sent: one entry per register (class and day), one
+ * per lesson register (class, day and period) and one per score sheet (class subject and term). A later change to the same
  * register replaces its marks; a later change to the same score merges into
  * the sheet's entry. The entry keeps what the device started from (`base`),
  * which is what the server compares against when it is sent.
@@ -10,9 +10,12 @@ import type { ScoreCell } from "@/lib/exams";
 import { seal, unseal, type Sealed } from "./crypto";
 import { idbAll, idbDelete, idbGet, idbPut } from "./db";
 import { notifyOfflineChanged, requireKey, unlockedUserId } from "./session";
-import type { CellChange, OfflineLine, RegisterChange, ScoresChange } from "./types";
+import type { CellChange, LessonChange, OfflineLine, RegisterChange, ScoresChange } from "./types";
 
-export type OutboxKind = "register" | "scores";
+export type OutboxKind = "register" | "lesson" | "scores";
+
+/** What an entry holds, decrypted. */
+export type OutboxChange = RegisterChange | LessonChange | ScoresChange;
 
 /**
  * - pending: waiting to be sent.
@@ -55,13 +58,17 @@ export interface OutboxSummary {
   userId: string;
   classId: string;
   className: string;
-  /** Registers: the day. */
+  /** Registers and lesson registers: the day. */
   date: string | null;
-  /** Score sheets. */
+  /** Score sheets and lesson registers (no term). */
   classSubjectId: string | null;
   termId: string | null;
   subject: string | null;
   termName: string | null;
+  /** Lesson registers: the period (absent on entries of other kinds kept
+   *  before lesson registers). */
+  periodId?: string | null;
+  periodName?: string | null;
   createdAt: string;
   updatedAt: string;
   attempts: number;
@@ -72,6 +79,9 @@ interface OutboxRecord extends OutboxSummary {
 }
 
 export const registerEntryId = (classId: string, date: string) => `register:${classId}:${date}`;
+/** The queue entry of a lesson's register taken on this device. */
+export const lessonEntryId = (classId: string, date: string, periodId: string) =>
+  `lesson:${classId}:${date}:${periodId}`;
 export const scoresEntryId = (classSubjectId: string, termId: string) =>
   `scores:${classSubjectId}:${termId}`;
 export const cellKey = (assessmentId: string, studentId: string) => `${assessmentId}:${studentId}`;
@@ -89,7 +99,7 @@ export async function listOutbox(): Promise<OutboxSummary[]> {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 
-export async function readEntry<T extends RegisterChange | ScoresChange>(
+export async function readEntry<T extends OutboxChange>(
   id: string,
 ): Promise<{ summary: OutboxSummary; change: T } | null> {
   const record = await idbGet<OutboxRecord>("outbox", id);
@@ -99,7 +109,7 @@ export async function readEntry<T extends RegisterChange | ScoresChange>(
 
 async function write(
   summary: OutboxSummary,
-  change: RegisterChange | ScoresChange,
+  change: OutboxChange,
 ): Promise<OutboxSummary> {
   const record: OutboxRecord = { ...summary, payload: await seal(requireKey(), change) };
   await idbPut("outbox", record);
@@ -168,9 +178,62 @@ export async function saveRegister(input: RegisterInput, now = new Date()): Prom
   );
 }
 
+// ── Lesson registers ──────────────────────────────────────────────────────────
+
+export interface LessonInput extends RegisterInput {
+  periodId: string;
+  periodName: string;
+  classSubjectId: string;
+  subject: string;
+}
+
+/** Keep a lesson's register taken or corrected on this device, as
+ *  `saveRegister` does a day's. */
+export async function saveLessonRegister(input: LessonInput, now = new Date()): Promise<OutboxSummary> {
+  const id = lessonEntryId(input.classId, input.date, input.periodId);
+  const existing = await readEntry<LessonChange>(id);
+  const stamp = now.toISOString();
+  const change: LessonChange = {
+    classId: input.classId,
+    className: input.className,
+    date: input.date,
+    periodId: input.periodId,
+    periodName: input.periodName,
+    classSubjectId: input.classSubjectId,
+    subject: input.subject,
+    lines: input.lines,
+    notes: input.notes,
+    baseExists: existing ? existing.change.baseExists : input.baseExists,
+    baseUpdatedAt: existing ? existing.change.baseUpdatedAt : input.baseUpdatedAt,
+    recordedAt: existing ? existing.change.recordedAt : stamp,
+  };
+  return write(
+    {
+      id,
+      kind: "lesson",
+      state: "pending",
+      userId: existing?.summary.userId ?? owner(),
+      classId: input.classId,
+      className: input.className,
+      date: input.date,
+      classSubjectId: input.classSubjectId,
+      termId: null,
+      subject: input.subject,
+      termName: null,
+      periodId: input.periodId,
+      periodName: input.periodName,
+      createdAt: existing?.summary.createdAt ?? stamp,
+      updatedAt: stamp,
+      attempts: 0,
+    },
+    change,
+  );
+}
+
 /**
- * Settle a register the server sent back (changed by someone else, or the
- * class changed): the person's chosen marks, sent against the server's copy.
+ * Settle a register or lesson register the server sent back (changed by
+ * someone else, or the class changed): the person's chosen marks, sent
+ * against the server's copy.
  */
 export async function resolveRegister(
   id: string,
@@ -178,10 +241,10 @@ export async function resolveRegister(
   notes: string | null,
   now = new Date(),
 ): Promise<OutboxSummary> {
-  const entry = await readEntry<RegisterChange>(id);
+  const entry = await readEntry<RegisterChange | LessonChange>(id);
   if (!entry) throw new Error("This change is no longer on the device.");
   const server = entry.change.server;
-  const change: RegisterChange = {
+  const change: RegisterChange | LessonChange = {
     ...entry.change,
     lines,
     notes,
@@ -325,10 +388,10 @@ export async function resolveScores(
 export async function markEntry(
   id: string,
   state: OutboxState,
-  patch: Partial<RegisterChange> | Partial<ScoresChange>,
+  patch: Partial<RegisterChange> | Partial<LessonChange> | Partial<ScoresChange>,
   now = new Date(),
 ): Promise<void> {
-  const entry = await readEntry<RegisterChange | ScoresChange>(id);
+  const entry = await readEntry<OutboxChange>(id);
   if (!entry) return;
   await write(
     {
@@ -337,7 +400,7 @@ export async function markEntry(
       updatedAt: now.toISOString(),
       attempts: entry.summary.attempts + 1,
     },
-    { ...entry.change, ...patch } as RegisterChange | ScoresChange,
+    { ...entry.change, ...patch } as OutboxChange,
   );
 }
 
@@ -345,7 +408,7 @@ export async function markEntry(
 export async function replaceChange(
   id: string,
   state: OutboxState,
-  change: RegisterChange | ScoresChange,
+  change: OutboxChange,
   now = new Date(),
 ): Promise<void> {
   const record = await idbGet<OutboxRecord>("outbox", id);

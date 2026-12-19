@@ -23,6 +23,7 @@ import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
 import { getProductSettings } from "@/lib/products";
 import { getInventorySettings } from "@/lib/inventory";
+import { fetchAttendanceSettings } from "@/lib/attendance";
 
 function isGroup(entry: NavEntry | NavGroupChild): entry is NavGroup {
   return entry.type === "group";
@@ -64,7 +65,7 @@ function groupKey(prefix: string, label: string): string {
 type VisibilityCtx = {
   isAdmin: boolean;
   permsForApp: (appId: string) => Set<string>;
-  flagOn: (flag?: string, app?: "products" | "inventory") => boolean;
+  flagOn: (flag?: string, app?: "products" | "inventory" | "attendance") => boolean;
 };
 
 /**
@@ -244,7 +245,7 @@ export function AppSidebar({
   // flags never calls the inventory endpoint (and vice versa) — which matters
   // because the caller may hold rights to one app and not the other.
   const declaresFlagFrom = useCallback(
-    (app: "products" | "inventory") =>
+    (app: "products" | "inventory" | "attendance") =>
       someLeaf(
         config.nav.filter(isGroup).flatMap((g) => g.children),
         (c) => Boolean(c.featureFlag) && (c.featureFlagApp ?? "products") === app,
@@ -265,10 +266,28 @@ export function AppSidebar({
     staleTime: 60_000,
   });
 
+  // Attendance's one flag, `lessons`: the school takes lesson registers.
+  const { data: attendanceSettings } = useQuery({
+    queryKey: queryKeys.attendance.settings(),
+    queryFn: fetchAttendanceSettings,
+    enabled: declaresFlagFrom("attendance"),
+    staleTime: 60_000,
+  });
+  const attendanceFlags = useMemo(
+    () =>
+      attendanceSettings ? { lessons: attendanceSettings.mode !== "daily" } : undefined,
+    [attendanceSettings],
+  );
+
   const flagOn = useCallback(
-    (flag?: string, app: "products" | "inventory" = "products") => {
+    (flag?: string, app: "products" | "inventory" | "attendance" = "products") => {
       if (!flag) return true;
-      const source = app === "inventory" ? inventoryFlags : productFlags;
+      const source =
+        app === "inventory"
+          ? inventoryFlags
+          : app === "attendance"
+            ? attendanceFlags
+            : productFlags;
       const value = (source as Record<string, unknown> | undefined)?.[flag];
       // Anything that is not an explicit `false` leaves the leaf visible: while
       // the fetch is in flight, and also if it failed. Erring towards showing a
@@ -277,7 +296,7 @@ export function AppSidebar({
       // would silently hide a screen the tenant has data in.
       return value !== false;
     },
-    [productFlags, inventoryFlags],
+    [productFlags, inventoryFlags, attendanceFlags],
   );
 
   // Strip admin-only / permission-gated entries, then apply search filter.

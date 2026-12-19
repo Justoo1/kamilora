@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 
 import { PrimaryButton } from "@/components/erp";
 import { resolveRegister } from "@/lib/offline/outbox";
-import type { AttendanceBundle, RegisterChange, SchoolBundle } from "@/lib/offline/types";
+import type { AttendanceBundle, LessonChange, RegisterChange, SchoolBundle } from "@/lib/offline/types";
 import { toast } from "@/lib/toast";
 
 import { MarkCounts, MarksTable, NotesField } from "./MarksTable";
@@ -27,7 +27,7 @@ import {
   type RowErrors,
 } from "./marks";
 
-function startRows(change: RegisterChange, school: SchoolBundle): MarkRow[] {
+function startRows(change: RegisterChange | LessonChange, school: SchoolBundle): MarkRow[] {
   const mine = new Map(change.lines.map((l) => [l.student_id, l]));
   if (change.server) {
     return change.server.lines
@@ -57,16 +57,19 @@ export function RosterResolver({
   attendance,
   onDirtyChange,
   onDone,
+  notAllowed = null,
 }: {
   entryId: string;
-  change: RegisterChange;
+  change: RegisterChange | LessonChange;
   school: SchoolBundle;
   attendance: AttendanceBundle;
   onDirtyChange: (dirty: boolean) => void;
   onDone: () => void;
+  /** Why this person may not take it (a lesson they don't teach). */
+  notAllowed?: string | null;
 }) {
   const exists = change.server ? change.server.exists : change.baseExists;
-  const mayWrite = exists ? attendance.can_update : attendance.can_create;
+  const mayWrite = (exists ? attendance.can_update : attendance.can_create) && !notAllowed;
   const missing = new Set((change.missing ?? []).map((m) => m.student_id));
   const mine = new Set(change.lines.map((l) => l.student_id));
 
@@ -117,7 +120,9 @@ export function RosterResolver({
     }
   };
 
-  const whyNot = !mayWrite
+  const whyNot = notAllowed
+    ? notAllowed
+    : !mayWrite
     ? exists
       ? "You can view this register but not change it."
       : "You can view registers but not take them."

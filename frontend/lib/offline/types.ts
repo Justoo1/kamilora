@@ -1,6 +1,11 @@
 /** What the three bundle routes send (backend `services/offline.py` of school, attendance and exams). */
 
-import type { AttendanceStatus, Sheet as RegisterSheet } from "@/lib/attendance";
+import type {
+  AttendanceMode,
+  AttendanceStatus,
+  LessonSheet,
+  Sheet as RegisterSheet,
+} from "@/lib/attendance";
 import type { ScoreCell, ScoreStatus, Sheet as ScoreSheet } from "@/lib/exams";
 
 export type OfflineScope = "mine" | "all";
@@ -79,6 +84,20 @@ export interface OfflineLesson {
   subject: string;
   teacher: string | null;
   room: string | null;
+  /** For lesson registers (absent in bundles saved before them): the class
+   *  subject, the lesson's teacher (the slot's, else the class subject's)
+   *  and whether only the students who take it are on its register. */
+  class_subject_id?: string | null;
+  teacher_id?: string | null;
+  /** The name of `teacher_id`'s teacher (`teacher` is the slot's own only). */
+  teacher_name?: string | null;
+  is_elective?: boolean;
+}
+
+/** A student taking an elective class subject. */
+export interface OfflineElective {
+  class_subject_id: string;
+  student_id: string;
 }
 
 export interface SchoolBundle {
@@ -95,6 +114,8 @@ export interface SchoolBundle {
   enrollments: OfflineEnrollment[];
   students: OfflineStudent[];
   timetable: OfflineLesson[];
+  /** Absent in bundles saved before lesson registers: none known. */
+  electives?: OfflineElective[];
 }
 
 export interface OfflineLine {
@@ -115,6 +136,26 @@ export interface OfflineRegister {
   lines: OfflineLine[];
 }
 
+export interface OfflineLessonRegister {
+  id: string;
+  class_id: string;
+  date: string;
+  period_id: string;
+  class_subject_id: string;
+  subject: string;
+  teacher_id: string | null;
+  /** The register's teacher's name (absent in bundles saved before it). */
+  teacher?: string | null;
+  /** Only the students who take the subject are on it (absent in bundles
+   *  saved before it: then worked out from the timetable). */
+  is_elective?: boolean;
+  updated_at: string | null;
+  notes: string | null;
+  taken_by: string | null;
+  taken_at: string | null;
+  lines: OfflineLine[];
+}
+
 export interface AttendanceBundle {
   generated_at: string;
   today: string;
@@ -124,6 +165,15 @@ export interface AttendanceBundle {
   can_update: boolean;
   class_ids: string[];
   registers: OfflineRegister[];
+  /** How the school takes attendance. Bundles saved before lesson
+   *  registers lack these: read them through `attendanceMode` and friends
+   *  in `roster.ts` (daily, no lessons). */
+  mode?: AttendanceMode;
+  /** May take any lesson's register, else only those whose teacher is one
+   *  of `teacher_ids` (the caller's own teacher records). */
+  any_lesson?: boolean;
+  teacher_ids?: string[];
+  lesson_registers?: OfflineLessonRegister[];
 }
 
 export interface ExamsBundle {
@@ -150,6 +200,17 @@ export interface RegisterChange {
   missing?: { student_id: string; full_name: string }[];
   dropped?: string[];
   problem?: string;
+}
+
+/** A lesson's register taken or corrected on the device: the same fields as
+ *  a day register, plus the lesson. */
+export interface LessonChange extends Omit<RegisterChange, "server"> {
+  periodId: string;
+  periodName: string;
+  classSubjectId: string;
+  subject: string;
+  /** Filled in when the server sent it back. */
+  server?: LessonSheet;
 }
 
 export interface CellChange {
@@ -187,7 +248,7 @@ export interface ScoresChange {
 
 export interface SyncLogEntry {
   at: string;
-  kind: "register" | "scores" | "download";
+  kind: "register" | "lesson" | "scores" | "download";
   title: string;
   date?: string;
   text: string;

@@ -26,6 +26,7 @@ from ..models import (
     SchEnrollment,
     SchPeriod,
     SchStudent,
+    SchStudentSubject,
     SchTeacher,
     SchTerm,
     SchTimetableSlot,
@@ -118,6 +119,21 @@ class OfflineLesson(BaseModel):
     subject: str
     teacher: str | None = None
     room: str | None = None
+    #: For lesson registers: the class subject, the lesson's teacher (the
+    #: slot's, else the class subject's) and whether only the students who
+    #: take the subject are on its register.
+    class_subject_id: UUID | None = None
+    teacher_id: UUID | None = None
+    #: The name of `teacher_id`'s teacher (`teacher` is the slot's own only).
+    teacher_name: str | None = None
+    is_elective: bool = False
+
+
+class OfflineElective(BaseModel):
+    """A student taking an elective class subject (``sch_student_subjects``)."""
+
+    class_subject_id: UUID
+    student_id: UUID
 
 
 class SchoolBundle(BaseModel):
@@ -136,6 +152,7 @@ class SchoolBundle(BaseModel):
     enrollments: list[OfflineEnrollment] = Field(default_factory=list)
     students: list[OfflineStudent] = Field(default_factory=list)
     timetable: list[OfflineLesson] = Field(default_factory=list)
+    electives: list[OfflineElective] = Field(default_factory=list)
 
 
 def teacher_ids_of(db: Session, company_id: UUID, user_id: UUID | None) -> set[UUID]:
@@ -150,6 +167,14 @@ def teacher_ids_of(db: Session, company_id: UUID, user_id: UUID | None) -> set[U
     }
 
 
+def _lesson_teacher_name(slot: SchTimetableSlot) -> str | None:
+    """The lesson's teacher's name: the slot's, else its class subject's."""
+    teacher = slot.teacher
+    if teacher is None and slot.class_subject is not None:
+        teacher = slot.class_subject.teacher
+    return (teacher.name or None) if teacher is not None else None
+
+
 def own_class_ids(db: Session, company_id: UUID, teacher_ids: set[UUID]) -> set[UUID]:
     if not teacher_ids:
         return set()
@@ -160,7 +185,15 @@ def own_class_ids(db: Session, company_id: UUID, teacher_ids: set[UUID]) -> set[
         SchClassSubject.company_id == company_id,
         SchClassSubject.teacher_id.in_(teacher_ids),
     )
-    return {cid for (cid,) in as_class_teacher.union(as_subject_teacher)}
+    # A lesson given to another teacher in the timetable makes it theirs too
+    # (they take its lesson register).
+    as_lesson_teacher = db.query(SchTimetableSlot.class_id).filter(
+        SchTimetableSlot.company_id == company_id,
+        SchTimetableSlot.teacher_id.in_(teacher_ids),
+    )
+    return {
+        cid for (cid,) in as_class_teacher.union(as_subject_teacher, as_lesson_teacher)
+    }
 
 
 def offline_classes(
@@ -339,7 +372,28 @@ def school_bundle(
                 ),
                 teacher=(s.teacher.name or None) if s.teacher is not None else None,
                 room=s.room,
+                class_subject_id=s.class_subject_id,
+                teacher_id=(
+                    s.teacher_id
+                    if s.teacher_id is not None
+                    else (s.class_subject.teacher_id if s.class_subject else None)
+                ),
+                teacher_name=_lesson_teacher_name(s),
+                is_elective=bool(
+                    s.class_subject is not None
+                    and s.class_subject.subject is not None
+                    and not s.class_subject.subject.is_core
+                ),
             )
             for s in slots
         ]
+    bundle.electives = [
+        OfflineElective(class_subject_id=cs_id, student_id=sid)
+        for cs_id, sid in db.query(
+            SchStudentSubject.class_subject_id, SchStudentSubject.student_id
+        )
+        .join(SchClassSubject, SchClassSubject.id == SchStudentSubject.class_subject_id)
+        .filter(SchClassSubject.class_id.in_(class_ids))
+        .order_by(SchStudentSubject.class_subject_id, SchStudentSubject.student_id)
+    ]
     return bundle

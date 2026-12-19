@@ -57,6 +57,7 @@ import {
   ShoppingCart,
   XCircle,
   CalendarClock,
+  Clock,
   Truck,
   LifeBuoy,
   Briefcase,
@@ -113,7 +114,7 @@ export type NavLeaf = {
    * flags (`storage_locations`) live on a different row and a different app's
    * endpoint, hence the choice (NAP-155).
    */
-  featureFlagApp?: "products" | "inventory";
+  featureFlagApp?: "products" | "inventory" | "attendance";
 };
 
 /**
@@ -1843,20 +1844,42 @@ export const SCHOOL_NAV: AppSidebarConfig = {
 export const ATTENDANCE_NAV: AppSidebarConfig = {
   appId: "attendance",
   appName: "Attendance",
-  appSubtitle: "Daily registers",
+  appSubtitle: "Registers",
   appIcon: ClipboardCheck,
   cta: { label: "Take register", href: "/attendance/take" },
-  defaultOpen: ["Reports"],
+  defaultOpen: ["Lessons", "Reports"],
   nav: [
     { type: "link", label: "Today",         icon: CalendarDays,   href: "/attendance" },
     { type: "link", label: "Take register", icon: ClipboardCheck, href: "/attendance/take" },
     { type: "link", label: "Registers",     icon: ClipboardList,  href: "/attendance/registers" },
+    // Phase 13: shown when the school takes lesson registers (the mode in
+    // Attendance → Settings isn't "Once a day"; `lessons` flag).
+    {
+      type: "group",
+      label: "Lessons",
+      icon: Clock,
+      children: [
+        { type: "leaf", label: "Today's lessons",  href: "/attendance/lessons",          featureFlag: "lessons", featureFlagApp: "attendance" },
+        { type: "leaf", label: "Lesson registers", href: "/attendance/lesson-registers", featureFlag: "lessons", featureFlagApp: "attendance" },
+      ],
+    },
     {
       type: "group",
       label: "Reports",
       icon: BarChart3,
       children: [
-        { type: "leaf", label: "Class summary", href: "/attendance/reports/class" },
+        { type: "leaf", label: "Class summary",    href: "/attendance/reports/class" },
+        { type: "leaf", label: "Lessons missed",   href: "/attendance/reports/lessons",  featureFlag: "lessons", featureFlagApp: "attendance" },
+        { type: "leaf", label: "Unmarked lessons", href: "/attendance/reports/unmarked", featureFlag: "lessons", featureFlagApp: "attendance" },
+      ],
+    },
+    {
+      type: "group",
+      label: "Configuration",
+      icon: Settings,
+      requiredPermissions: ["configure"],
+      children: [
+        { type: "leaf", label: "Settings", href: "/attendance/config/settings", requiredPermissions: ["configure"] },
       ],
     },
   ],

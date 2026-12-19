@@ -71,6 +71,34 @@
       "data_class": "personal",
       "operations": [
         {
+          "op": "list lesson_registers",
+          "route": "GET /attendance/lesson-registers",
+          "permission": "attendance:read",
+          "search": "q",
+          "filters": [
+            "class_id",
+            "term_id",
+            "academic_year_id",
+            "teacher_id",
+            "date_from",
+            "date_to",
+            "sort"
+          ]
+        },
+        {
+          "op": "list lessons",
+          "route": "GET /attendance/lessons",
+          "permission": "attendance:read",
+          "search": "q",
+          "filters": [
+            "date",
+            "mine",
+            "class_id",
+            "taken",
+            "sort"
+          ]
+        },
+        {
           "op": "list registers",
           "route": "GET /attendance/registers",
           "permission": "attendance:read",

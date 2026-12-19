@@ -407,6 +407,14 @@ function RegisterListInner() {
               <Td className="whitespace-nowrap">{formatDate(r.date)}</Td>
               <Td className="max-w-[14rem] truncate" title={`${r.class_name} · ${r.academic_year}`}>
                 {r.class_name}
+                {r.from_lessons && (
+                  <span
+                    className="ml-1.5 text-xs text-muted-foreground"
+                    title="Worked out from the day's lesson registers"
+                  >
+                    · from lessons
+                  </span>
+                )}
               </Td>
               <Td className="max-w-[12rem] truncate" title={`${r.term_name} · ${r.academic_year}`}>
                 {r.term_name}

@@ -7,14 +7,14 @@ school day) are the service's, so every problem with a register is
 reported at once, row by row.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
 from core.validators import clean_text
 
-from .models import MAX_MINUTES_LATE, AttendanceStatus
+from .models import MAX_MINUTES_LATE, AttendanceMode, AttendanceStatus
 
 
 class Ref(BaseModel):
@@ -113,6 +113,10 @@ class Sheet(BaseModel):
     #: On a save from a device that was offline: students whose marks were
     #: left out because they are no longer in the class on that day.
     dropped: list[str] = Field(default_factory=list)
+    #: How the school takes attendance, and whether this register was worked
+    #: out from the day's lessons (then it is read-only in "by lesson" mode).
+    mode: AttendanceMode = AttendanceMode.daily
+    from_lessons: bool = False
 
 
 # ── Register list ─────────────────────────────────────────────────────────────
@@ -133,6 +137,7 @@ class RegisterListItem(BaseModel):
     total: int
     taken_by: Ref | None = None
     taken_at: datetime
+    from_lessons: bool = False
 
 
 class BulkIds(BaseModel):
@@ -202,6 +207,10 @@ class DayBoard(BaseModel):
     absences: list[DayAbsence]
     #: The school is closed that day (a school closure): no registers.
     closure: ClosureRef | None = None
+    mode: AttendanceMode = AttendanceMode.daily
+    #: Lessons on the timetable that day, and how many have a register.
+    lessons_total: int = 0
+    lessons_taken: int = 0
 
 
 # ── Summaries ─────────────────────────────────────────────────────────────────
@@ -270,3 +279,214 @@ class StudentSummary(BaseModel):
     rate: float | None = None
     #: Days not marked present, newest first.
     days: list[StudentDay]
+    #: Lesson registers are in use: the mode isn't daily, or the student
+    #: has lesson marks this year.
+    lessons_in_use: bool = False
+    #: Lesson marks this year, per subject (subjects by name).
+    lesson_subjects: list["LessonSubjectCounts"] = Field(default_factory=list)
+    #: Lessons not marked present this year, newest first.
+    missed_lessons: list["MissedLesson"] = Field(default_factory=list)
+
+
+# ── Settings ──────────────────────────────────────────────────────────────────
+
+
+class AttSettingsIn(BaseModel):
+    mode: AttendanceMode
+
+
+class AttSettingsOut(BaseModel):
+    id: UUID
+    mode: AttendanceMode
+
+
+# ── Lessons ───────────────────────────────────────────────────────────────────
+
+
+class PeriodRef(BaseModel):
+    id: UUID
+    name: str
+    sequence: int
+    start_time: time
+    end_time: time
+
+
+class LessonSheet(BaseModel):
+    """One class's register for one lesson. Lines are a day sheet's."""
+
+    id: UUID | None = None
+    exists: bool
+    class_id: UUID
+    class_name: str
+    academic_year: Ref
+    date: date
+    weekday: str
+    term: Ref | None = None
+    period: PeriodRef
+    class_subject_id: UUID
+    subject: str
+    #: An elective lists only the students who take it.
+    is_elective: bool = False
+    #: The lesson's teacher: the timetable's, or the register's once the
+    #: lesson has left the timetable.
+    teacher: Ref | None = None
+    room: str | None = None
+    #: Taken or corrected by the signed-in user is allowed (their lesson, or
+    #: ``any_lesson``); ``why_not_mine`` says why not.
+    may_take: bool = False
+    why_not_mine: str | None = None
+    can_take: bool
+    why_not: str | None = None
+    notes: str | None = None
+    taken_by: Ref | None = None
+    taken_at: datetime | None = None
+    updated_at: datetime | None = None
+    counts: StatusCounts
+    lines: list[SheetLine]
+    mode: AttendanceMode
+    #: Whether "Skipped lessons to guardians" emails are switched on.
+    skip_notices_enabled: bool = False
+    #: On a save: emails queued (skipped lessons, and the day's absence
+    #: notices when this lesson set a student's day mark), and for whom.
+    notices_sent: int = 0
+    notices_students: int = 0
+    dropped: list[str] = Field(default_factory=list)
+
+
+class DayLesson(BaseModel):
+    class_id: UUID
+    class_name: str
+    grade_level: str | None = None
+    period: PeriodRef
+    class_subject_id: UUID
+    subject: str
+    teacher: Ref | None = None
+    room: str | None = None
+    #: The signed-in user teaches it.
+    mine: bool = False
+    taken: bool
+    register_id: UUID | None = None
+    counts: StatusCounts
+    taken_by: Ref | None = None
+    taken_at: datetime | None = None
+
+
+class LessonDay(BaseModel):
+    date: date
+    weekday: str
+    mode: AttendanceMode
+    is_school_day: bool
+    why_not: str | None = None
+    #: Whether the signed-in user teaches any class (the "Mine" filter).
+    has_mine: bool = False
+    #: Every lesson that day, and how many have a register (before filters).
+    lessons_total: int = 0
+    lessons_taken: int = 0
+    #: The filtered lessons on this page.
+    items: list[DayLesson]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+class LessonRegisterListItem(BaseModel):
+    id: UUID
+    class_id: UUID
+    class_name: str
+    academic_year: str
+    date: date
+    period: PeriodRef
+    subject: str
+    teacher: Ref | None = None
+    term_id: UUID
+    term_name: str
+    present: int
+    absent: int
+    late: int
+    excused: int
+    total: int
+    taken_by: Ref | None = None
+    taken_at: datetime
+
+
+# ── Lesson reports ────────────────────────────────────────────────────────────
+
+
+class LessonSubjectCounts(BaseModel):
+    class_subject_id: UUID | None = None
+    subject: str
+    counts: StatusCounts
+    rate: float | None = None
+
+
+class MissedLesson(BaseModel):
+    register_id: UUID
+    class_id: UUID
+    period_id: UUID
+    date: date
+    period: str
+    start_time: time
+    subject: str
+    class_name: str
+    status: AttendanceStatus
+    minutes_late: int | None = None
+    reason: str | None = None
+
+
+class LessonsMissedStudent(BaseModel):
+    student_id: UUID
+    student_number: str
+    full_name: str
+    #: One cell per subject of the report, in the report's subject order.
+    subjects: list[StatusCounts]
+    counts: StatusCounts
+    rate: float | None = None
+    in_class: bool
+
+
+class LessonsMissedSubject(BaseModel):
+    class_subject_id: UUID
+    subject: str
+    is_elective: bool = False
+    #: Lesson registers taken for the subject in the term.
+    registers: int
+
+
+class LessonsMissed(BaseModel):
+    class_id: UUID
+    class_name: str
+    academic_year: Ref
+    term: TermRef
+    terms: list[TermRef]
+    registers_taken: int
+    subjects: list[LessonsMissedSubject]
+    students: list[LessonsMissedStudent]
+    counts: StatusCounts
+    rate: float | None = None
+
+
+class UnmarkedLesson(BaseModel):
+    date: date
+    weekday: str
+    class_id: UUID
+    class_name: str
+    period: PeriodRef
+    subject: str
+    teacher: Ref | None = None
+
+
+class UnmarkedLessons(BaseModel):
+    date_from: date
+    date_to: date
+    #: Lessons that should have a register by now, and how many have none.
+    expected: int
+    unmarked_total: int
+    items: list[UnmarkedLesson]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+
+StudentSummary.model_rebuild()

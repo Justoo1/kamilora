@@ -35,11 +35,31 @@ export function initialsOf(name: string): string {
   return (first + last).toUpperCase();
 }
 
+// Revokes waiting to happen, by URL. A URL is revoked a moment after its
+// component lets go of it, not at once: React (in development) runs an
+// effect's cleanup and then the effect again on a mounted component, and a
+// URL revoked in between stays in the memo but no longer loads, so a photo
+// already cached when the component mounts (a register redrawn after a save)
+// fell back to initials.
+const pendingRevokes = new Map<string, ReturnType<typeof setTimeout>>();
+
 function useObjectUrl(blob: Blob | undefined): string | null {
   const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
   useEffect(() => {
+    if (!url) return;
+    const pending = pendingRevokes.get(url);
+    if (pending !== undefined) {
+      clearTimeout(pending);
+      pendingRevokes.delete(url);
+    }
     return () => {
-      if (url) URL.revokeObjectURL(url);
+      pendingRevokes.set(
+        url,
+        setTimeout(() => {
+          pendingRevokes.delete(url);
+          URL.revokeObjectURL(url);
+        }, 1000),
+      );
     };
   }, [url]);
   return url;

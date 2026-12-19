@@ -3,7 +3,9 @@
 /**
  * One student's attendance for an academic year: counts and rate per term,
  * then every day they were not marked present (newest first), each linking
- * to that day's register.
+ * to that day's register. When the school takes registers by lesson, a
+ * "Lessons" section follows: marks per subject and every lesson not marked
+ * present, each linking to that lesson's register.
  *
  * Self-contained so it can sit both on `/attendance/students/[id]` and as an
  * "Attendance" tab on the school's student page. The year is the caller's
@@ -26,7 +28,9 @@ import {
   ATTENDANCE_STATUS_TONE,
   fetchStudentSummary,
   formatRate,
+  lessonHref,
   takeHref,
+  type StudentSummary,
 } from "@/lib/attendance";
 import { queryKeys } from "@/lib/query-keys";
 import { fetchAcademicYears } from "@/lib/school";
@@ -216,8 +220,136 @@ export function StudentAttendancePanel({
               </ListTable>
             </div>
           </div>
+
+          {data?.lessons_in_use && <LessonsSection data={data} formatDate={formatDate} />}
         </>
       )}
     </div>
+  );
+}
+
+/** The year's lesson registers for the student: per subject, then every
+ *  lesson not marked present (newest first). Shown only when the school takes
+ *  registers by lesson (or has some). */
+function LessonsSection({
+  data,
+  formatDate,
+}: {
+  data: StudentSummary;
+  formatDate: (iso: string) => string;
+}) {
+  const subjects = data.lesson_subjects ?? [];
+  const missed = data.missed_lessons ?? [];
+  return (
+    <section className="space-y-5" aria-labelledby={`att-lessons-${data.student_id}`}>
+      <div>
+        <h3 id={`att-lessons-${data.student_id}`} className="mb-2 text-sm font-semibold text-foreground">
+          Lessons
+        </h3>
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <ListTable
+            minWidth="min-w-[640px]"
+            head={
+              <>
+                <Th>Subject</Th>
+                <Th align="right">Missed</Th>
+                <Th align="right">Late</Th>
+                <Th align="right">Excused</Th>
+                <Th align="right">Marked</Th>
+                <Th align="right">Rate</Th>
+              </>
+            }
+          >
+            {subjects.map((s) => (
+              <Tr key={s.class_subject_id ?? s.subject}>
+                <Td className="max-w-[16rem] truncate" title={s.subject}>
+                  {s.subject}
+                </Td>
+                <Td align="right" className="tabular-nums">{s.counts.absent}</Td>
+                <Td align="right" className="tabular-nums">{s.counts.late}</Td>
+                <Td align="right" className="tabular-nums">{s.counts.excused}</Td>
+                <Td align="right" className="tabular-nums">{s.counts.total}</Td>
+                <Td align="right" className="tabular-nums">{formatRate(s.rate)}</Td>
+              </Tr>
+            ))}
+            {subjects.length === 0 && (
+              <Tr>
+                <Td colSpan={6} align="center">
+                  <span className="text-muted-foreground">
+                    {`Not marked on any lesson register in ${data.academic_year.name} yet.`}
+                  </span>
+                </Td>
+              </Tr>
+            )}
+          </ListTable>
+        </div>
+      </div>
+
+      <div>
+        <h3 className="mb-2 text-sm font-semibold text-foreground">
+          Lessons not present ({missed.length})
+        </h3>
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <ListTable
+            minWidth="min-w-[640px]"
+            head={
+              <>
+                <Th>Date</Th>
+                <Th>Period</Th>
+                <Th>Subject</Th>
+                <Th>Status</Th>
+                <Th>Reason</Th>
+              </>
+            }
+          >
+            {missed.map((m) => (
+              <Tr key={m.register_id}>
+                <Td className="whitespace-nowrap">
+                  <Link
+                    href={lessonHref(m.class_id, m.period_id, m.date)}
+                    className="text-primary underline-offset-2 hover:underline"
+                  >
+                    {formatDate(m.date)}
+                  </Link>
+                </Td>
+                <Td className="max-w-[10rem] truncate" title={`${m.period} · ${m.class_name}`}>
+                  {m.period}
+                  <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
+                    {m.start_time.slice(0, 5)}
+                  </span>
+                </Td>
+                <Td className="max-w-[12rem] truncate" title={m.subject}>
+                  {m.subject}
+                </Td>
+                <Td className="whitespace-nowrap">
+                  <StatusPill tone={ATTENDANCE_STATUS_TONE[m.status]}>
+                    {ATTENDANCE_STATUS_LABELS[m.status]}
+                  </StatusPill>
+                  {m.status === "late" && m.minutes_late ? (
+                    <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">
+                      {`${m.minutes_late} min`}
+                    </span>
+                  ) : null}
+                </Td>
+                <Td className="max-w-[20rem] truncate" title={m.reason ?? undefined}>
+                  {m.reason ?? <span className="text-muted-foreground">—</span>}
+                </Td>
+              </Tr>
+            ))}
+            {missed.length === 0 && (
+              <Tr>
+                <Td colSpan={5} align="center">
+                  <span className="text-muted-foreground">
+                    {subjects.length === 0
+                      ? `Not marked on any lesson register in ${data.academic_year.name} yet.`
+                      : `Present at every lesson marked in ${data.academic_year.name}.`}
+                  </span>
+                </Td>
+              </Tr>
+            )}
+          </ListTable>
+        </div>
+      </div>
+    </section>
   );
 }

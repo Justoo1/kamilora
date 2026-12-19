@@ -106,8 +106,13 @@ def test_whole_school_bundle(client, db, manager, viewer, tt, setup):  # noqa: F
             "subject": "English",
             "teacher": "Efua Owusu",
             "room": "Room 12",
+            "class_subject_id": tt["cs"]["p3a"]["ENG"],
+            "teacher_id": tt["teachers"]["efua"],
+            "teacher_name": "Efua Owusu",
+            "is_elective": False,
         }
     ]
+    assert b["electives"] == []
 
 
 def test_my_classes_bundle(client, db, manager, viewer, tt):  # noqa: F811

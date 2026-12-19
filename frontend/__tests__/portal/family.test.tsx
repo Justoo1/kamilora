@@ -233,6 +233,87 @@ it("says plainly when no school day has been marked yet", async () => {
   expect(screen.getByText("None this year.")).toBeInTheDocument();
 });
 
+it("leaves lessons out when the school takes one register a day", async () => {
+  fetchPortalMe.mockResolvedValue(me({}));
+  mockSearchParams.set("tab", "attendance");
+  (api.fetchChildAttendance as jest.Mock).mockResolvedValue({
+    academic_year: "2026/27",
+    terms: [],
+    counts: { present: 3, absent: 0, late: 0, excused: 0 },
+    rate: 100,
+    days: [],
+  });
+  render(<ChildPage />);
+  expect(await screen.findByText("None this year.")).toBeInTheDocument();
+  expect(screen.queryByText(/Lessons missed this term/)).not.toBeInTheDocument();
+});
+
+it("shows the lessons a child missed this term, per subject and by date", async () => {
+  fetchPortalMe.mockResolvedValue(me({}));
+  mockSearchParams.set("tab", "attendance");
+  (api.fetchChildAttendance as jest.Mock).mockResolvedValue({
+    academic_year: "2026/27",
+    terms: [],
+    counts: { present: 3, absent: 0, late: 0, excused: 0 },
+    rate: 100,
+    days: [],
+    lessons_in_use: true,
+    lessons_term: "Term 1",
+    lesson_subjects: [
+      { subject: "Mathematics", missed: 2, late: 1, excused: 0, marked: 14 },
+      { subject: "English", missed: 0, late: 0, excused: 0, marked: 12 },
+    ],
+    missed_lessons: [
+      {
+        date: "2026-12-15",
+        period: "Period 2",
+        start_time: "08:40:00",
+        subject: "Mathematics",
+        status: "absent",
+        minutes_late: null,
+        reason: "Clinic visit",
+      },
+      {
+        date: "2026-12-14",
+        period: "Period 1",
+        start_time: "08:00:00",
+        subject: "Mathematics",
+        status: "late",
+        minutes_late: 5,
+        reason: null,
+      },
+    ],
+  });
+  render(<ChildPage />);
+  expect(await screen.findByText("Lessons missed this term · Term 1")).toBeInTheDocument();
+  const bySubject = screen.getByRole("list", { name: "Lessons by subject" });
+  expect(bySubject).toHaveTextContent("Mathematics2 of 14 missed · 1 late");
+  expect(bySubject).toHaveTextContent("English0 of 12 missed");
+  const notAttended = screen.getByRole("list", { name: "Lessons not attended" });
+  expect(notAttended).toHaveTextContent("d:2026-12-15 · Mathematics · Period 2 (08:40)");
+  expect(notAttended).toHaveTextContent("Absent");
+  expect(notAttended).toHaveTextContent("Clinic visit");
+  expect(notAttended).toHaveTextContent("Late (5 min)");
+});
+
+it("says when no lesson has been marked this term", async () => {
+  fetchPortalMe.mockResolvedValue(me({}));
+  mockSearchParams.set("tab", "attendance");
+  (api.fetchChildAttendance as jest.Mock).mockResolvedValue({
+    academic_year: "2026/27",
+    terms: [],
+    counts: { present: 0, absent: 0, late: 0, excused: 0 },
+    rate: null,
+    days: [],
+    lessons_in_use: true,
+    lessons_term: "Term 1",
+    lesson_subjects: [],
+    missed_lessons: [],
+  });
+  render(<ChildPage />);
+  expect(await screen.findByText("No lessons have been marked this term yet.")).toBeInTheDocument();
+});
+
 it("shows a wrong current password under its own field", async () => {
   const { ApiError } = jest.requireActual("@/lib/api-client");
   fetchPortalMe.mockResolvedValue(me({}));

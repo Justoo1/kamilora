@@ -14,6 +14,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
+  BookOpen,
   CalendarCheck,
   CalendarOff,
   Clock,
@@ -39,6 +40,7 @@ import { todayIsoInZone } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
 import { useAppPermissions } from "@/lib/use-app-permissions";
 import { useUrlFilters } from "@/lib/use-url-filters";
+import { cn } from "@/lib/utils";
 
 import { StatTile } from "./StatTile";
 
@@ -76,6 +78,8 @@ function TodayInner() {
   });
   const loading = isLoading || !data;
   const counts = data?.counts ?? ZERO_COUNTS;
+  // Lesson registers are in use (Attendance settings isn't "Once a day").
+  const lessonsOn = Boolean(data?.mode && data.mode !== "daily");
   const shownDate = data?.date ?? (filters.date || today);
 
   return (
@@ -152,11 +156,17 @@ function TodayInner() {
           )
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-4 sm:grid-cols-2",
+            lessonsOn ? "xl:grid-cols-6" : "xl:grid-cols-5",
+          )}
+        >
           <StatTile
             label="Classes taken"
             icon={ClipboardCheck}
             loading={loading}
+            hint={data?.mode === "lesson" ? "Worked out from the first lessons" : undefined}
             tone={data && data.classes_taken < data.classes_total && data.is_school_day ? "warn" : "good"}
             value={
               <>
@@ -172,6 +182,26 @@ function TodayInner() {
           <StatTile label="Absent" icon={UserX} tone="warn" loading={loading} value={counts.absent.toLocaleString()} />
           <StatTile label="Late" icon={Clock} tone="info" loading={loading} value={counts.late.toLocaleString()} />
           <StatTile label="Excused" icon={FileCheck} loading={loading} value={counts.excused.toLocaleString()} />
+          {lessonsOn && (
+            <StatTile
+              label="Lessons taken"
+              icon={BookOpen}
+              loading={loading}
+              href={`/attendance/lessons${data?.date && data.date !== today ? `?date=${data.date}` : ""}`}
+              tone={
+                data && (data.lessons_taken ?? 0) < (data.lessons_total ?? 0) ? "warn" : "good"
+              }
+              value={
+                <>
+                  {(data?.lessons_taken ?? 0).toLocaleString()}
+                  <span className="text-base font-medium text-muted-foreground">
+                    {" "}
+                    of {(data?.lessons_total ?? 0).toLocaleString()}
+                  </span>
+                </>
+              }
+            />
+          )}
         </div>
 
         <Section title="Classes" aside={<CalendarCheck className="size-4 text-muted-foreground" aria-hidden="true" />}>

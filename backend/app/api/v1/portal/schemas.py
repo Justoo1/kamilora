@@ -326,6 +326,25 @@ class AttendanceDay(BaseModel):
     term_id: UUID | None
 
 
+class LessonSubject(BaseModel):
+    subject: str
+    #: Lessons marked absent, and lessons marked at all, this term.
+    missed: int
+    late: int
+    excused: int
+    marked: int
+
+
+class MissedLessonOut(BaseModel):
+    date: dt.date
+    period: str
+    start_time: dt.time
+    subject: str
+    status: str
+    minutes_late: int | None
+    reason: str | None
+
+
 class ChildAttendance(BaseModel):
     academic_year: str | None
     terms: list[AttendanceTerm]
@@ -333,6 +352,12 @@ class ChildAttendance(BaseModel):
     rate: float | None
     #: Days not marked present, newest first.
     days: list[AttendanceDay]
+    #: Lesson registers are in use; then the term's lessons per subject and
+    #: the lessons not marked present (newest first).
+    lessons_in_use: bool = False
+    lessons_term: str | None = None
+    lesson_subjects: list[LessonSubject] = []
+    missed_lessons: list[MissedLessonOut] = []
 
 
 class FeeBillOut(BaseModel):

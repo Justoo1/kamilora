@@ -10,6 +10,7 @@ from api.v1.company.models import Company
 from core.report_engine import fetch_logo_as_base64
 
 from .services.common import fmt_day, today
+from .services.lesson_reports import lessons_missed
 from .services.summaries import class_summary
 
 
@@ -94,5 +95,60 @@ def class_summary_pdf_ctx(
                 "left": not s.in_class,
             }
             for s in summary.students
+        ],
+    }
+
+
+def _cell(counts) -> str:
+    """ "2 / 14": lessons missed (absent) of lessons marked; "—" when none."""
+    return f"{counts.absent} / {counts.total}" if counts.total else "—"
+
+
+def lessons_missed_pdf_ctx(
+    db: Session,
+    *,
+    company_id: UUID,
+    class_id: UUID,
+    term_id: UUID | None,
+    sort: str | None = None,
+) -> dict:
+    missed = lessons_missed(
+        db, company_id=company_id, class_id=class_id, term_id=term_id, sort=sort
+    )
+    term = missed.term
+    return {
+        "company": _company_ctx(db, company_id),
+        "report": {
+            "title": f"Lessons missed — {missed.class_name}",
+            "subtitle": (
+                f"{missed.academic_year.name}, {term.name} "
+                f"({fmt_day(term.start_date)} – {fmt_day(term.end_date)})"
+            ),
+            "print_date": today(db, company_id),
+            # Wide when the class has many subjects.
+            "landscape": len(missed.subjects) > 5,
+        },
+        "missed": missed,
+        "overall_rate": _rate_text(missed.rate),
+        "subjects": [
+            {
+                "name": s.subject,
+                "elective": s.is_elective,
+                "registers": s.registers,
+            }
+            for s in missed.subjects
+        ],
+        "students": [
+            {
+                "number": s.student_number,
+                "name": s.full_name,
+                "cells": [_cell(c) for c in s.subjects],
+                "absent": s.counts.absent,
+                "late": s.counts.late,
+                "marked": s.counts.total,
+                "rate": _rate_text(s.rate),
+                "left": not s.in_class,
+            }
+            for s in missed.students
         ],
     }

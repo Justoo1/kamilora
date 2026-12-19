@@ -49,6 +49,8 @@ from ..schemas import (
     FeeBillOut,
     FeeReceiptOut,
     FeesBrief,
+    LessonSubject,
+    MissedLessonOut,
     PortalMe,
     ReportBrief,
     Sections,
@@ -273,6 +275,47 @@ def _not_offered(what: str) -> HTTPException:
     )
 
 
+def _term_lessons(db: Session, company_id: UUID, student_id: UUID) -> dict:
+    """This term's lessons for the family: per subject and the ones missed.
+    Shown when the school takes lesson registers (or the term has any)."""
+    from api.v1.attendance.services.lesson_reports import student_lessons
+
+    term = _term_on(db, company_id, company_today(db, company_id))
+    if term is None:
+        return {}
+    in_use, subjects, missed = student_lessons(
+        db, company_id=company_id, student_id=student_id, term=term
+    )
+    if not in_use:
+        return {}
+    return {
+        "lessons_in_use": True,
+        "lessons_term": term.name,
+        "lesson_subjects": [
+            LessonSubject(
+                subject=s.subject,
+                missed=s.counts.absent,
+                late=s.counts.late,
+                excused=s.counts.excused,
+                marked=s.counts.total,
+            )
+            for s in subjects
+        ],
+        "missed_lessons": [
+            MissedLessonOut(
+                date=m.date,
+                period=m.period,
+                start_time=m.start_time,
+                subject=m.subject,
+                status=m.status.value,
+                minutes_late=m.minutes_late,
+                reason=m.reason,
+            )
+            for m in missed
+        ],
+    }
+
+
 def child_attendance(db: Session, user: User, mine: MyStudent) -> ChildAttendance:
     from api.v1.attendance.services.summaries import student_summary
 
@@ -309,7 +352,9 @@ def child_attendance(db: Session, user: User, mine: MyStudent) -> ChildAttendanc
             .filter(AttRegister.id.in_(reg_ids))
             .all()
         }
+    lessons = _term_lessons(db, company_id, mine.student.id)
     return ChildAttendance(
+        **lessons,
         academic_year=summary.academic_year.name,
         terms=terms,
         counts=counts(summary.counts),

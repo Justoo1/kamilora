@@ -126,6 +126,10 @@ export interface Sheet {
    *  many students. */
   notices_sent?: number;
   notices_students?: number;
+  /** How the school takes attendance; in "lesson" mode the register is
+   *  worked out from the day's lessons (`from_lessons`) and read-only. */
+  mode?: AttendanceMode;
+  from_lessons?: boolean;
 }
 
 export interface SheetLineInput {
@@ -163,6 +167,8 @@ export interface RegisterListItem {
   total: number;
   taken_by: Ref | null;
   taken_at: string;
+  /** Worked out from the day's lesson registers. */
+  from_lessons?: boolean;
 }
 
 export interface RegisterListParams {
@@ -224,6 +230,10 @@ export interface DayBoard {
   absences: DayAbsence[];
   /** The school is closed that day (a school closure): no registers. */
   closure: { id: string; name: string; start_date: string; end_date: string } | null;
+  mode?: AttendanceMode;
+  /** Lessons on the timetable that day, and how many have a register. */
+  lessons_total?: number;
+  lessons_taken?: number;
 }
 
 export const fetchDayBoard = (date?: string) =>
@@ -305,6 +315,11 @@ export interface StudentSummary {
   rate: number | null;
   /** Days not marked present, newest first. */
   days: StudentDay[];
+  /** Lesson registers are in use (the mode isn't daily, or there are some). */
+  lessons_in_use?: boolean;
+  lesson_subjects?: LessonSubjectCounts[];
+  /** Lessons not marked present this year, newest first. */
+  missed_lessons?: MissedLesson[];
 }
 
 export const fetchStudentSummary = (p: { student_id: string; academic_year_id?: string }) =>
@@ -313,3 +328,321 @@ export const fetchStudentSummary = (p: { student_id: string; academic_year_id?: 
 /** Where the take page for a class and day is. */
 export const takeHref = (classId: string, date: string) =>
   `/attendance/take${qs({ class_id: classId, date })}`;
+
+// ── Settings: how the school takes the register (Phase 13) ───────────────────
+
+export type AttendanceMode = "daily" | "lesson" | "both";
+
+export const ATTENDANCE_MODES: AttendanceMode[] = ["daily", "lesson", "both"];
+
+/** The words the settings page and the audit trail use (the backend's
+ *  `AttSettings.__chatter_labels__`). */
+export const ATTENDANCE_MODE_LABELS: Record<AttendanceMode, string> = {
+  daily: "Once a day",
+  lesson: "By lesson",
+  both: "Once a day and by lesson",
+};
+
+export const ATTENDANCE_MODE_HELP: Record<AttendanceMode, string> = {
+  daily: "One register per class each school day, as before.",
+  lesson:
+    "A register for every lesson, taken by its teacher. Each student's mark for the day comes from their first lesson of the day, so today's board, summaries, the portal and absence emails carry on as before.",
+  both: "The day's register is taken by hand as now, and every lesson has its own register beside it.",
+};
+
+/** The Chatter model of the settings row (its history). */
+export const SETTINGS_RES_MODEL = "att_settings";
+
+export interface AttendanceSettings {
+  id: string;
+  mode: AttendanceMode;
+}
+
+export const fetchAttendanceSettings = () =>
+  apiClient.get<AttendanceSettings>(`${BASE}/settings`);
+export const saveAttendanceSettings = (body: { mode: AttendanceMode }) =>
+  apiClient.put<AttendanceSettings>(`${BASE}/settings`, body);
+
+// ── Lessons ──────────────────────────────────────────────────────────────────
+
+/** The Chatter model of a lesson register (its audit trail). */
+export const LESSON_REGISTER_RES_MODEL = "att_lesson_registers";
+
+export interface PeriodRef {
+  id: string;
+  name: string;
+  sequence: number;
+  /** "08:40:00" */
+  start_time: string;
+  end_time: string;
+}
+
+/** "08:40–09:20" */
+export function periodTimes(p: Pick<PeriodRef, "start_time" | "end_time">): string {
+  return `${p.start_time.slice(0, 5)}–${p.end_time.slice(0, 5)}`;
+}
+
+export interface LessonSheet {
+  id: string | null;
+  exists: boolean;
+  class_id: string;
+  class_name: string;
+  academic_year: Ref;
+  date: string;
+  weekday: string;
+  term: Ref | null;
+  period: PeriodRef;
+  class_subject_id: string;
+  subject: string;
+  /** An elective lists only the students who take it. */
+  is_elective: boolean;
+  teacher: Ref | null;
+  room: string | null;
+  /** The signed-in user may take or correct it (their lesson, or any lesson
+   *  for a Manager); `why_not_mine` says why not. */
+  may_take: boolean;
+  why_not_mine: string | null;
+  can_take: boolean;
+  why_not: string | null;
+  notes: string | null;
+  taken_by: Ref | null;
+  taken_at: string | null;
+  updated_at: string | null;
+  counts: StatusCounts;
+  lines: SheetLine[];
+  mode: AttendanceMode;
+  /** "Skipped lessons to guardians" emails are switched on. */
+  skip_notices_enabled: boolean;
+  notices_sent?: number;
+  notices_students?: number;
+  dropped?: string[];
+}
+
+export interface LessonSaveInput extends SheetSaveInput {
+  base_exists?: boolean;
+  base_updated_at?: string | null;
+  recorded_at?: string;
+}
+
+export const fetchLessonSheet = (classId: string, periodId: string, date: string) =>
+  apiClient.get<LessonSheet>(
+    `${BASE}/lesson-sheet${qs({ class_id: classId, period_id: periodId, date })}`,
+  );
+/** Take a lesson's register (`create`) or correct it (`update`). */
+export const saveLessonSheet = (
+  classId: string,
+  periodId: string,
+  date: string,
+  body: LessonSaveInput,
+) =>
+  apiClient.put<LessonSheet>(
+    `${BASE}/lesson-sheet${qs({ class_id: classId, period_id: periodId, date })}`,
+    body,
+  );
+
+export interface DayLesson {
+  class_id: string;
+  class_name: string;
+  grade_level: string | null;
+  period: PeriodRef;
+  class_subject_id: string;
+  subject: string;
+  teacher: Ref | null;
+  room: string | null;
+  /** The signed-in user teaches it. */
+  mine: boolean;
+  taken: boolean;
+  register_id: string | null;
+  counts: StatusCounts;
+  taken_by: Ref | null;
+  taken_at: string | null;
+}
+
+export interface LessonDay {
+  date: string;
+  weekday: string;
+  mode: AttendanceMode;
+  is_school_day: boolean;
+  why_not: string | null;
+  /** The signed-in user teaches some class ("Mine" is offered). */
+  has_mine: boolean;
+  /** Every lesson that day and how many are taken, before filters. */
+  lessons_total: number;
+  lessons_taken: number;
+  items: DayLesson[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface LessonDayParams {
+  date?: string;
+  mine?: boolean;
+  class_id?: string;
+  /** true = taken, false = not taken yet. */
+  taken?: boolean;
+  q?: string;
+  /** period (default), class, subject, teacher, taken; "-" = desc. */
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export const fetchDayLessons = (p: LessonDayParams) =>
+  apiClient.get<LessonDay>(`${BASE}/lessons${qs(p)}`);
+
+export interface LessonRegisterListItem {
+  id: string;
+  class_id: string;
+  class_name: string;
+  academic_year: string;
+  date: string;
+  period: PeriodRef;
+  subject: string;
+  teacher: Ref | null;
+  term_id: string;
+  term_name: string;
+  present: number;
+  absent: number;
+  late: number;
+  excused: number;
+  total: number;
+  taken_by: Ref | null;
+  taken_at: string;
+}
+
+export interface LessonRegisterListParams {
+  q?: string;
+  class_id?: string;
+  term_id?: string;
+  academic_year_id?: string;
+  teacher_id?: string;
+  date_from?: string;
+  date_to?: string;
+  /** date, period, class, subject, teacher, term, present, absent, late, excused, total, taken_by, taken_at. */
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export const fetchLessonRegisters = (p: LessonRegisterListParams) =>
+  apiClient.get<Page<LessonRegisterListItem>>(`${BASE}/lesson-registers${qs(p)}`);
+export const deleteLessonRegister = (id: string) =>
+  apiClient.delete<void>(`${BASE}/lesson-registers/${id}`);
+export const bulkDeleteLessonRegisters = (ids: string[]) =>
+  apiClient.post<BulkDeleteResult>(`${BASE}/lesson-registers/bulk-delete`, { ids });
+
+/** Where the take page for a lesson is. */
+export const lessonHref = (classId: string, periodId: string, date: string) =>
+  `/attendance/lessons/take${qs({ class_id: classId, period_id: periodId, date })}`;
+
+// ── Lesson reports ───────────────────────────────────────────────────────────
+
+export interface LessonsMissedSubject {
+  class_subject_id: string;
+  subject: string;
+  is_elective: boolean;
+  /** Lesson registers taken for the subject in the term. */
+  registers: number;
+}
+
+export interface LessonsMissedStudent {
+  student_id: string;
+  student_number: string;
+  full_name: string;
+  /** One cell per subject, in `subjects` order. */
+  subjects: StatusCounts[];
+  counts: StatusCounts;
+  rate: number | null;
+  in_class: boolean;
+}
+
+export interface LessonsMissed {
+  class_id: string;
+  class_name: string;
+  academic_year: Ref;
+  term: TermRef;
+  terms: TermRef[];
+  registers_taken: number;
+  subjects: LessonsMissedSubject[];
+  students: LessonsMissedStudent[];
+  counts: StatusCounts;
+  rate: number | null;
+}
+
+export interface LessonsMissedParams {
+  class_id: string;
+  term_id?: string;
+  /** name (default), rate, absent; "-" = desc. */
+  sort?: string;
+}
+
+export const fetchLessonsMissed = (p: LessonsMissedParams) =>
+  apiClient.get<LessonsMissed>(`${BASE}/reports/lessons-missed${qs(p)}`);
+export const fetchLessonsMissedPdf = (p: LessonsMissedParams, inline = true) =>
+  apiClient.getBlob(`${BASE}/reports/lessons-missed/pdf${qs({ ...p, inline })}`);
+
+export interface UnmarkedLesson {
+  date: string;
+  weekday: string;
+  class_id: string;
+  class_name: string;
+  period: PeriodRef;
+  subject: string;
+  teacher: Ref | null;
+}
+
+export interface UnmarkedLessons {
+  date_from: string;
+  date_to: string;
+  /** Lessons that should have a register by now, and how many have none. */
+  expected: number;
+  unmarked_total: number;
+  items: UnmarkedLesson[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface UnmarkedLessonsParams {
+  date_from?: string;
+  date_to?: string;
+  teacher_id?: string;
+  class_id?: string;
+  q?: string;
+  /** date (default), class, period, subject, teacher; "-" = desc. */
+  sort?: string;
+  page?: number;
+  size?: number;
+}
+
+export const fetchUnmarkedLessons = (p: UnmarkedLessonsParams) =>
+  apiClient.get<UnmarkedLessons>(`${BASE}/reports/unmarked-lessons${qs(p)}`);
+
+/** The longest span the unmarked-lessons report takes at once (the API's). */
+export const MAX_UNMARKED_DAYS = 120;
+
+// ── A student's lessons ──────────────────────────────────────────────────────
+
+export interface LessonSubjectCounts {
+  class_subject_id: string | null;
+  subject: string;
+  counts: StatusCounts;
+  rate: number | null;
+}
+
+export interface MissedLesson {
+  register_id: string;
+  class_id: string;
+  period_id: string;
+  date: string;
+  period: string;
+  start_time: string;
+  subject: string;
+  class_name: string;
+  status: AttendanceStatus;
+  minutes_late: number | null;
+  reason: string | null;
+}

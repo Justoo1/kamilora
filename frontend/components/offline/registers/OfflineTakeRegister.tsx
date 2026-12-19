@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { GhostButton, PageHeader, StatusPill } from "@/components/erp";
@@ -26,7 +27,9 @@ import {
   type OutboxSummary,
 } from "@/lib/offline/outbox";
 import {
+  BY_LESSON,
   WEEKDAY_LABELS,
+  attendanceMode,
   dayProblem,
   registerWindow,
   termOn,
@@ -35,6 +38,7 @@ import {
   windowProblem,
 } from "@/lib/offline/roster";
 import type { AttendanceBundle, OfflineClass, RegisterChange, SchoolBundle } from "@/lib/offline/types";
+import { keepRegister } from "@/lib/offline/sync";
 import { useOfflineBundle, useOutboxEntry } from "@/lib/offline/use-bundle";
 import { toast } from "@/lib/toast";
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
@@ -52,7 +56,7 @@ import { RosterResolver } from "./RosterResolver";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-function Frame({
+export function Frame({
   title,
   date,
   status,
@@ -78,7 +82,7 @@ function Frame({
   );
 }
 
-function DeviceBanner({
+export function DeviceBanner({
   summary,
   problem,
   onDiscard,
@@ -151,9 +155,13 @@ function TakeRegister({
   if (!dirty && shown.stamp !== stamp) setShown({ stamp, version: shown.version + 1 });
 
   const today = todayIn(school.time_zone);
+  const mode = attendanceMode(attendance);
+  // By lesson, the server works the day's register out from the lessons and
+  // refuses one taken by hand.
   const problem =
     dayProblem(school, date, today, formatDate) ??
-    windowProblem(registerWindow(school, attendance, today), date, formatDate);
+    windowProblem(registerWindow(school, attendance, today), date, formatDate) ??
+    (mode === "lesson" ? BY_LESSON : null);
   const term = termOn(school, date);
   const state = queued?.summary.state ?? null;
 
@@ -194,6 +202,7 @@ function TakeRegister({
         entryId={entryId}
         change={queued.change}
         server={queued.change.server}
+        keepTheirs={keepRegister}
         school={school}
         attendance={attendance}
         onDirtyChange={onDirtyChange}
@@ -250,6 +259,14 @@ function TakeRegister({
           <span className="text-muted-foreground">
             Taken by {saved.taken_by ?? "someone"} on {formatDateTime(saved.taken_at)}
           </span>
+        )}
+        {mode !== "daily" && (
+          <Link
+            href={`/offline/registers?date=${date}&class=${encodeURIComponent(cls.id)}`}
+            className="font-medium text-primary underline-offset-2 hover:underline"
+          >
+            This class&apos;s lessons
+          </Link>
         )}
       </div>
       <DeviceBanner

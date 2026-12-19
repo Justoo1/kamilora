@@ -891,6 +891,16 @@ export const queryKeys = {
     },
     classSummary:   (p: object) => ["attendance", "summary", "class", p] as const,
     studentSummary: (p: object) => ["attendance", "summary", "student", p] as const,
+    settings:       () => ["attendance", "settings"] as const,
+    lessons:        (p: object) => ["attendance", "lessons", p] as const,
+    lessonSheet:    (classId: string, periodId: string, date: string) =>
+      ["attendance", "lesson-sheet", classId, periodId, date] as const,
+    lessonRegisters: {
+      all:  () => ["attendance", "lesson-registers"] as const,
+      list: (p: object) => ["attendance", "lesson-registers", "list", p] as const,
+    },
+    lessonsMissed:   (p: object) => ["attendance", "reports", "lessons-missed", p] as const,
+    unmarkedLessons: (p: object) => ["attendance", "reports", "unmarked", p] as const,
   },
   exams: {
     all:              () => ["exams"] as const,

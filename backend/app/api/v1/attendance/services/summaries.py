@@ -27,7 +27,7 @@ from api.v1.school.services.common import (
 )
 from core.validators import field_error
 
-from ..models import AttendanceStatus, AttLine, AttRegister
+from ..models import AttendanceMode, AttendanceStatus, AttLine, AttRegister
 from ..schemas import (
     ClassSummary,
     ClassSummaryStudent,
@@ -52,6 +52,8 @@ from .common import (
     today,
     user_ref,
 )
+from .lessons import lesson_counts
+from .settings import mode_of
 
 
 def _term_ref(term: SchTerm) -> TermRef:
@@ -103,6 +105,12 @@ def day_board(db: Session, *, company_id: UUID, day: date | None) -> DayBoard:
         )
     term, why_not = day_problem(
         db, company_id=company_id, year=year, day=day, today=now
+    )
+    mode = mode_of(db, company_id)
+    lessons_total, lessons_taken = (
+        lesson_counts(db, company_id=company_id, day=day)
+        if mode != AttendanceMode.daily
+        else (0, 0)
     )
 
     classes = (
@@ -188,6 +196,9 @@ def day_board(db: Session, *, company_id: UUID, day: date | None) -> DayBoard:
         classes=rows,
         absences=absences,
         closure=closure,
+        mode=mode,
+        lessons_total=lessons_total,
+        lessons_taken=lessons_taken,
     )
 
 
@@ -411,6 +422,11 @@ def student_summary(
         term_rows.append(
             StudentTermSummary(term=_term_ref(term), counts=counts, rate=rate(counts))
         )
+    from .lesson_reports import student_lessons
+
+    lessons_in_use, lesson_subjects, missed_lessons = student_lessons(
+        db, company_id=company_id, student_id=student.id, year_id=year.id
+    )
     days = [
         StudentDay(
             register_id=register.id,
@@ -433,4 +449,7 @@ def student_summary(
         counts=total,
         rate=rate(total),
         days=days,
+        lessons_in_use=lessons_in_use,
+        lesson_subjects=lesson_subjects,
+        missed_lessons=missed_lessons,
     )

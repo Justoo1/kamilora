@@ -375,6 +375,33 @@ export interface ChildAttendance {
     reason: string | null;
     term_id: string | null;
   }[];
+  /** Lesson registers are in use; then this term's lessons per subject and
+   *  the lessons not marked present (newest first). Absent from an older
+   *  server, so optional. */
+  lessons_in_use?: boolean;
+  lessons_term?: string | null;
+  lesson_subjects?: LessonSubjectBrief[];
+  missed_lessons?: MissedLessonBrief[];
+}
+
+/** One subject's lessons this term: `missed` = marked Absent, of `marked`. */
+export interface LessonSubjectBrief {
+  subject: string;
+  missed: number;
+  late: number;
+  excused: number;
+  marked: number;
+}
+
+export interface MissedLessonBrief {
+  date: string;
+  period: string;
+  /** "08:40:00" */
+  start_time: string;
+  subject: string;
+  status: AttendanceStatus;
+  minutes_late: number | null;
+  reason: string | null;
 }
 
 export interface FeeBill {

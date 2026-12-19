@@ -9,7 +9,7 @@
  */
 
 import { ApiError, apiClient } from "@/lib/api-client";
-import type { Sheet as RegisterSheet } from "@/lib/attendance";
+import type { LessonSheet, Sheet as RegisterSheet } from "@/lib/attendance";
 import type { Sheet as ScoreSheet } from "@/lib/exams";
 import { PAGES_CACHE, readProfile, updateProfile, wipeDownloads, type BundleName } from "./device";
 import {
@@ -25,6 +25,8 @@ import { appendLog, readBundle, saveBundle } from "./store";
 import type {
   AttendanceBundle,
   ExamsBundle,
+  LessonChange,
+  OfflineLessonRegister,
   OfflineScope,
   RegisterChange,
   SchoolBundle,
@@ -38,6 +40,7 @@ export const OFFLINE_PAGES = [
   "/offline",
   "/offline/registers",
   "/offline/registers/take",
+  "/offline/registers/lesson",
   "/offline/scores",
   "/offline/scores/sheet",
   "/offline/students",
@@ -164,9 +167,17 @@ function registerSent(change: RegisterChange, sheet: RegisterSheet, dropped: str
 /** Keep the server's copy of a register in the device's Attendance download:
  *  after a register is sent, and after the person picks "Use theirs". */
 export async function keepRegister(sheet: RegisterSheet): Promise<void> {
-  if (!sheet.exists || !sheet.id) return;
   const bundle = await readBundle("attendance");
   if (!bundle) return;
+  const others = bundle.registers.filter((r) => !(r.class_id === sheet.class_id && r.date === sheet.date));
+  if (!sheet.exists || !sheet.id) {
+    // None on the server (deleted, or never taken): drop the device's copy.
+    if (others.length !== bundle.registers.length) {
+      bundle.registers = others;
+      await saveBundle("attendance", bundle);
+    }
+    return;
+  }
   const register = {
     id: sheet.id,
     class_id: sheet.class_id,
@@ -184,8 +195,58 @@ export async function keepRegister(sheet: RegisterSheet): Promise<void> {
         reason: l.reason,
       })),
   };
-  bundle.registers = [
-    ...bundle.registers.filter((r) => !(r.class_id === sheet.class_id && r.date === sheet.date)),
+  bundle.registers = [...others, register];
+  await saveBundle("attendance", bundle);
+}
+
+function lessonSent(change: LessonChange, sheet: LessonSheet, dropped: string[]): SyncLogEntry {
+  const who = change.subject ? `${change.className} · ${change.subject}` : change.className;
+  return {
+    at: new Date().toISOString(),
+    kind: "lesson",
+    title: `${who}, ${change.periodName}`,
+    date: change.date,
+    text: change.baseExists ? "Lesson register correction sent." : "Lesson register sent.",
+    details: [
+      ...(dropped.length ? [`Left out (no longer on this lesson's register): ${dropped.join(", ")}.`] : []),
+      ...(sheet.notices_sent ? [`Emails sent to ${sheet.notices_sent} guardian address(es).`] : []),
+    ],
+  };
+}
+
+/** Keep the server's copy of a lesson register in the device's Attendance
+ *  download, as `keepRegister` does a day's. */
+export async function keepLessonRegister(sheet: LessonSheet): Promise<void> {
+  if (!sheet.exists || !sheet.id) return;
+  const bundle = await readBundle("attendance");
+  if (!bundle) return;
+  const register: OfflineLessonRegister = {
+    id: sheet.id,
+    class_id: sheet.class_id,
+    date: sheet.date,
+    period_id: sheet.period.id,
+    class_subject_id: sheet.class_subject_id,
+    subject: sheet.subject,
+    teacher_id: sheet.teacher?.id ?? null,
+    teacher: sheet.teacher?.name ?? null,
+    is_elective: sheet.is_elective,
+    updated_at: sheet.updated_at,
+    notes: sheet.notes,
+    taken_by: sheet.taken_by?.name ?? null,
+    taken_at: sheet.taken_at,
+    lines: sheet.lines
+      .filter((l) => l.in_class && l.recorded)
+      .map((l) => ({
+        student_id: l.student_id,
+        status: l.status,
+        minutes_late: l.minutes_late,
+        reason: l.reason,
+      })),
+  };
+  bundle.lesson_registers = [
+    ...(bundle.lesson_registers ?? []).filter(
+      (r) => !(r.class_id === sheet.class_id && r.date === sheet.date && r.period_id === sheet.period.id),
+    ),
     register,
   ];
   await saveBundle("attendance", bundle);
@@ -218,43 +279,87 @@ function classifyCommon(err: unknown): Outcome | null {
   return null;
 }
 
+/** What the server sends back for a register, and when it can't be saved. */
+async function settleRefusal(entry: OutboxSummary, err: unknown): Promise<Outcome> {
+  const common = classifyCommon(err);
+  if (common) return common;
+  if (!(err instanceof ApiError)) throw err;
+  const info = details(err);
+  if (err.status === 409 && err.code === "register_changed") {
+    await markEntry(entry.id, "conflict", { server: info.sheet as RegisterSheet, problem: err.message });
+  } else if (err.status === 409 && err.code === "roster_changed") {
+    await markEntry(entry.id, "roster_changed", {
+      server: info.sheet as RegisterSheet,
+      missing: info.missing as RegisterChange["missing"],
+      dropped: info.dropped as string[],
+      problem: err.message,
+    });
+  } else if (err.status === 403 && err.code === "office_network_only") {
+    await markEntry(entry.id, "waiting_network", { problem: err.message });
+  } else {
+    await markEntry(entry.id, "refused", { problem: err.message });
+  }
+  return err.code === "office_network_only" ? "waiting" : "attention";
+}
+
+function sheetBody(change: RegisterChange | LessonChange) {
+  return {
+    lines: change.lines,
+    notes: change.notes,
+    base_exists: change.baseExists,
+    base_updated_at: change.baseUpdatedAt,
+    recorded_at: change.recordedAt,
+  };
+}
+
 async function sendRegister(entry: OutboxSummary, log: SyncLogEntry[]): Promise<Outcome> {
   const read = await readEntry<RegisterChange>(entry.id);
   if (!read) return "sent";
   const change = read.change;
   const path = `/attendance/sheet?class_id=${encodeURIComponent(change.classId)}&date=${change.date}`;
   try {
-    const sheet = await apiClient.put<RegisterSheet & { dropped?: string[] }>(path, {
-      lines: change.lines,
-      notes: change.notes,
-      base_exists: change.baseExists,
-      base_updated_at: change.baseUpdatedAt,
-      recorded_at: change.recordedAt,
-    });
+    const sheet = await apiClient.put<RegisterSheet & { dropped?: string[] }>(path, sheetBody(change));
     await discardEntry(entry.id);
     await keepRegister(sheet);
     log.push(registerSent(change, sheet, sheet.dropped ?? []));
     return "sent";
   } catch (err) {
-    const common = classifyCommon(err);
-    if (common) return common;
-    if (!(err instanceof ApiError)) throw err;
-    const info = details(err);
-    if (err.status === 409 && err.code === "register_changed") {
-      await markEntry(entry.id, "conflict", { server: info.sheet as RegisterSheet, problem: err.message });
-    } else if (err.status === 409 && err.code === "roster_changed") {
-      await markEntry(entry.id, "roster_changed", {
-        server: info.sheet as RegisterSheet,
-        missing: info.missing as RegisterChange["missing"],
-        dropped: info.dropped as string[],
-        problem: err.message,
-      });
-    } else if (err.status === 403 && err.code === "office_network_only") {
-      await markEntry(entry.id, "waiting_network", { problem: err.message });
-    } else {
-      await markEntry(entry.id, "refused", { problem: err.message });
-    }
-    return err.code === "office_network_only" ? "waiting" : "attention";
+    return settleRefusal(entry, err);
+  }
+}
+
+/** In "by lesson" mode the server works the day's register out from its
+ *  lessons whenever one is saved: fetch it so the device's copy matches.
+ *  Best effort: the lesson is already sent, and the next download catches up. */
+async function refreshDayRegister(classId: string, date: string): Promise<void> {
+  try {
+    const sheet = await apiClient.get<RegisterSheet>(
+      `/attendance/sheet?class_id=${encodeURIComponent(classId)}&date=${date}`,
+    );
+    await keepRegister(sheet);
+  } catch {
+    // Left as downloaded until the next download.
+  }
+}
+
+/** A lesson's register: the same body, answers and conflicts as a day's
+ *  (`PUT /attendance/lesson-sheet`). */
+async function sendLesson(entry: OutboxSummary, log: SyncLogEntry[]): Promise<Outcome> {
+  const read = await readEntry<LessonChange>(entry.id);
+  if (!read) return "sent";
+  const change = read.change;
+  const path =
+    `/attendance/lesson-sheet?class_id=${encodeURIComponent(change.classId)}` +
+    `&period_id=${encodeURIComponent(change.periodId)}&date=${change.date}`;
+  try {
+    const sheet = await apiClient.put<LessonSheet>(path, sheetBody(change));
+    await discardEntry(entry.id);
+    await keepLessonRegister(sheet);
+    if (sheet.mode === "lesson") await refreshDayRegister(change.classId, change.date);
+    log.push(lessonSent(change, sheet, sheet.dropped ?? []));
+    return "sent";
+  } catch (err) {
+    return settleRefusal(entry, err);
   }
 }
 
@@ -337,7 +442,11 @@ export function syncOutbox(signedInUserId: string): Promise<SyncReport> {
         if (entry.state !== "pending" && entry.state !== "waiting_network") continue;
         if (entry.userId !== signedInUserId) continue;
         const outcome =
-          entry.kind === "register" ? await sendRegister(entry, log) : await sendScores(entry, log);
+          entry.kind === "register"
+            ? await sendRegister(entry, log)
+            : entry.kind === "lesson"
+              ? await sendLesson(entry, log)
+              : await sendScores(entry, log);
         if (outcome === "offline" || outcome === "signed_out") {
           report.stopped = outcome;
           break;
