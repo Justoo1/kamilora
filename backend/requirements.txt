@@ -31,6 +31,8 @@ itsdangerous==2.2.0
 Jinja2==3.1.6
 Mako==1.3.10
 nh3==0.3.8
+# School timetable generation (CP-SAT). Brings numpy, pandas and protobuf.
+ortools==9.15.6755
 markdown-it-py==4.0.0
 MarkupSafe==3.0.3
 mdurl==0.1.2

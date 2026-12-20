@@ -5,9 +5,10 @@
  * PUT replaces the grid), so a half-made week never reaches the server.
  *
  * A cell is a subject of the class, its teacher and its room. The teacher
- * starts as the class subject's teacher and the room as the class's room;
- * only a value the user moved away from that default is sent, and "—" sends
- * an explicit none. The server checks the whole grid at once (a teacher or a
+ * starts as the class subject's teacher and the room as the class subject's
+ * room, else the class's; only a value the user moved away from that default
+ * is sent, and "—" sends an explicit none. A pinned lesson stays where it is
+ * when the term's timetable is generated. The server checks the whole grid at once (a teacher or a
  * room already busy elsewhere, a break, a day the school doesn't teach) and
  * keys each message by row, which is mapped back to the cell it came from.
  */
@@ -15,6 +16,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { AlertTriangle, Pin, PinOff } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
@@ -64,8 +66,11 @@ export interface CellDraft {
   class_subject_id: string;
   /** Left out = the class subject's teacher; null = no teacher. */
   teacher_id?: string | null;
-  /** Left out = the class's room; null = no room; else as typed. */
+  /** Left out = the default room (the subject's, else the class's); null =
+   *  no room; else as typed. */
   room?: string | null;
+  /** Kept where it is when the timetable is generated. */
+  pinned?: boolean;
 }
 
 /** Keyed by `cellKey(weekday, periodId)`. */
@@ -78,13 +83,20 @@ function defaultTeacherId(cls: SchoolClass, classSubjectId: string): string | nu
   return cls.subjects.find((s) => s.id === classSubjectId)?.teacher?.id ?? null;
 }
 
+/** A new lesson's room: its subject's room in the class, else the class's. */
+export function defaultRoom(cls: SchoolClass, classSubjectId: string | undefined): string | null {
+  const subjectRoom = cls.subjects.find((s) => s.id === classSubjectId)?.room;
+  return subjectRoom || cls.room || null;
+}
+
 /** Saved lessons as cells; a value equal to its default is stored as "default". */
 export function cellsFromSlots(slots: TimetableSlot[], cls: SchoolClass): Cells {
   const cells: Cells = {};
   for (const s of slots) {
     const cell: CellDraft = { class_subject_id: s.class_subject_id };
     if (s.teacher_id !== defaultTeacherId(cls, s.class_subject_id)) cell.teacher_id = s.teacher_id;
-    if (roomKey(s.room) !== roomKey(cls.room)) cell.room = s.room;
+    if (roomKey(s.room) !== roomKey(defaultRoom(cls, s.class_subject_id))) cell.room = s.room;
+    if (s.pinned) cell.pinned = true;
     cells[cellKey(s.weekday, s.period_id)] = cell;
   }
   return cells;
@@ -110,6 +122,7 @@ export function buildPayload(
         weekday,
         period_id: period.id,
         class_subject_id: cell.class_subject_id,
+        pinned: Boolean(cell.pinned),
       };
       if (cell.teacher_id !== undefined) row.teacher_id = cell.teacher_id;
       if (cell.room !== undefined) row.room = cell.room === null ? null : cell.room.trim() || null;
@@ -280,11 +293,28 @@ export function TimetableGridEditor({
     setCells((prev) => {
       const cell = prev[key];
       if (!cell) return prev;
-      const room = value === (schoolClass.room ?? "") ? undefined : value.trim() === "" ? null : value;
+      const fallback = defaultRoom(schoolClass, cell.class_subject_id) ?? "";
+      const room = value === fallback ? undefined : value.trim() === "" ? null : value;
       return { ...prev, [key]: { ...cell, room } };
     });
     clearCell(key, ["room"]);
   };
+
+  const togglePin = (key: string) =>
+    setCells((prev) => {
+      const cell = prev[key];
+      if (!cell) return prev;
+      return { ...prev, [key]: { ...cell, pinned: !cell.pinned } };
+    });
+
+  // Saved lessons whose teacher can't teach then, by cell.
+  const unavailableAt = useMemo(() => {
+    const out = new Map<string, string | null>();
+    for (const s of saved.slots) {
+      if (s.teacher_unavailable) out.set(cellKey(s.weekday, s.period_id), s.teacher_id);
+    }
+    return out;
+  }, [saved]);
 
   const discard = () =>
     guard(() => {
@@ -327,7 +357,13 @@ export function TimetableGridEditor({
         ? (fallbackTeacher ?? NONE)
         : (cell.teacher_id ?? NONE)
       : NONE;
-    const roomValue = cell ? (cell.room === undefined ? (schoolClass.room ?? "") : (cell.room ?? "")) : "";
+    const roomValue = cell
+      ? cell.room === undefined
+        ? (defaultRoom(schoolClass, cell.class_subject_id) ?? "")
+        : (cell.room ?? "")
+      : "";
+    const teacherOff =
+      Boolean(cell) && unavailableAt.has(key) && unavailableAt.get(key) === (teacherValue || null);
     const hasError = CELL_FIELDS.some((f) => err(f));
     return (
       <div className={cn("space-y-1", hasError && "rounded-md ring-1 ring-destructive/60 ring-offset-2")}>
@@ -372,6 +408,36 @@ export function TimetableGridEditor({
               className="h-8 w-full rounded-md border border-input bg-background px-2 text-xs"
             />
             <ClassFieldError message={err("room")} />
+            <button
+              type="button"
+              onClick={() => togglePin(key)}
+              aria-pressed={Boolean(cell.pinned)}
+              aria-label={`${cell.pinned ? "Unpin" : "Pin"} ${where}`}
+              title={
+                cell.pinned
+                  ? "Pinned: generating the timetable keeps this lesson here. Click to unpin."
+                  : "Pin: generating the timetable keeps this lesson here."
+              }
+              className={cn(
+                "inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs",
+                cell.pinned
+                  ? "bg-primary/10 font-medium text-primary"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {cell.pinned ? (
+                <Pin className="h-3 w-3" aria-hidden />
+              ) : (
+                <PinOff className="h-3 w-3" aria-hidden />
+              )}
+              {cell.pinned ? "Pinned" : "Pin"}
+            </button>
+            {teacherOff && (
+              <p className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />
+                The teacher can&apos;t teach then.
+              </p>
+            )}
           </>
         )}
       </div>
@@ -506,6 +572,8 @@ export function TimetableGridEditor({
                         <span className="block truncate" title={s.subject.name}>{s.subject.name}</span>
                         <span className="block truncate text-xs text-muted-foreground">
                           {s.teacher?.name ?? "No teacher"}
+                          {s.double_periods > 0 &&
+                            ` · ${s.double_periods} double${s.double_periods === 1 ? "" : "s"}`}
                         </span>
                       </span>
                       <span
@@ -537,8 +605,10 @@ export function TimetableGridEditor({
               </ul>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              A teacher left as it is follows the subject&apos;s teacher on the class page; an empty
-              room follows the class&apos;s room ({schoolClass.room || "none"}).
+              A teacher left as it is follows the subject&apos;s teacher on the class page; a room
+              left as it is follows the subject&apos;s room, else the class&apos;s room (
+              {schoolClass.room || "none"}). A pinned lesson stays where it is when the term&apos;s
+              timetable is generated.
             </p>
           </aside>
         </div>

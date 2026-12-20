@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * The subjects a class takes, who teaches each and how many periods a week.
- * Edited as one table and saved together (PUT replaces the whole list), so a
- * half-made change never reaches the server.
+ * The subjects a class takes, who teaches each, how many periods a week, how
+ * many of them are double periods and the room its lessons use (blank: the
+ * class's room). Edited as one table and saved together (PUT replaces the
+ * whole list), so a half-made change never reaches the server.
  */
 
 import { useMemo, useState } from "react";
@@ -19,6 +20,9 @@ import { useAppPermissions } from "@/lib/use-app-permissions";
 import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import {
   CLASS_RES_MODEL,
+  MAX_DOUBLE_PERIODS,
+  MAX_LEN,
+  fetchRoomOptions,
   fetchSubjectOptions,
   fetchTeacherOptions,
   refreshChatter,
@@ -37,7 +41,11 @@ interface Row {
   subject_id: string;
   teacher_id: string;
   periods: string;
+  doubles: string;
+  room: string;
 }
+
+const ROOMS_LIST_ID = "class-subject-rooms";
 
 /** Row keys only need to be unique while the page is open. */
 let rowSeq = 0;
@@ -49,6 +57,8 @@ function rowsFrom(c: SchoolClass): Row[] {
     subject_id: s.subject.id,
     teacher_id: s.teacher?.id ?? NO_TEACHER,
     periods: s.periods_per_week == null ? "" : String(s.periods_per_week),
+    doubles: s.double_periods ? String(s.double_periods) : "",
+    room: s.room ?? "",
   }));
 }
 
@@ -58,6 +68,8 @@ function toInput(rows: Row[]): ClassSubjectInput[] {
     subject_id: r.subject_id,
     teacher_id: r.teacher_id || null,
     periods_per_week: r.periods.trim() === "" ? null : Number(r.periods),
+    double_periods: r.doubles.trim() === "" ? 0 : Number(r.doubles),
+    room: r.room.trim().replace(/\s+/g, " ") || null,
   }));
 }
 
@@ -77,6 +89,12 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
   const { data: teachers = [] } = useQuery({
     queryKey: queryKeys.school.teachers.options(),
     queryFn: fetchTeacherOptions,
+  });
+  const roomParams = { limit: 500 };
+  const { data: knownRooms = [] } = useQuery({
+    queryKey: queryKeys.school.rooms.options(roomParams),
+    queryFn: () => fetchRoomOptions(roomParams),
+    enabled: canEdit,
   });
 
   // Inactive subjects and teachers already on the class stay pickable for the
@@ -112,6 +130,8 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
           subject_id: s.subject.id,
           teacher_id: s.teacher?.id ?? null,
           periods_per_week: s.periods_per_week,
+          double_periods: s.double_periods,
+          room: s.room,
         })),
       ),
     [saved],
@@ -150,7 +170,10 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
   };
 
   const add = () =>
-    setRows((prev) => [...prev, { key: nextKey(), subject_id: "", teacher_id: NO_TEACHER, periods: "" }]);
+    setRows((prev) => [
+      ...prev,
+      { key: nextKey(), subject_id: "", teacher_id: NO_TEACHER, periods: "", doubles: "", room: "" },
+    ]);
 
   const discard = () =>
     guard(() => {
@@ -165,10 +188,20 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
       if (!r.subject_id) next[`${i}.subject_id`] = "Choose a subject, or remove the row.";
       else if (seen.has(r.subject_id)) next[`${i}.subject_id`] = "This subject is listed twice.";
       seen.add(r.subject_id);
-      if (r.periods.trim() !== "") {
-        const n = Number(r.periods);
-        if (!Number.isInteger(n) || n < 0 || n > MAX_PERIODS)
-          next[`${i}.periods_per_week`] = `A whole number from 0 to ${MAX_PERIODS}.`;
+      const periods = r.periods.trim() === "" ? null : Number(r.periods);
+      if (periods !== null && (!Number.isInteger(periods) || periods < 0 || periods > MAX_PERIODS))
+        next[`${i}.periods_per_week`] = `A whole number from 0 to ${MAX_PERIODS}.`;
+      if (r.doubles.trim() !== "") {
+        const d = Number(r.doubles);
+        if (!Number.isInteger(d) || d < 0 || d > MAX_DOUBLE_PERIODS)
+          next[`${i}.double_periods`] = `A whole number from 0 to ${MAX_DOUBLE_PERIODS}.`;
+        else if (d > 0 && periods === null)
+          next[`${i}.double_periods`] = "Set the periods per week first.";
+        else if (periods !== null && Number.isInteger(periods) && d > Math.floor(periods / 2)) {
+          const most = Math.floor(periods / 2);
+          next[`${i}.double_periods`] =
+            `${periods} periods a week make at most ${most} double period${most === 1 ? "" : "s"}.`;
+        }
       }
     });
     setErrors(next);
@@ -221,19 +254,25 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
       )}
 
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full min-w-[860px] text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">Subject</th>
               <th className="px-3 py-2 font-medium">Teacher</th>
-              <th className="w-36 px-3 py-2 font-medium">Periods / week</th>
+              <th className="w-32 px-3 py-2 font-medium">Periods / week</th>
+              <th className="w-28 px-3 py-2 font-medium" title="Pairs of back-to-back periods the timetable generator tries to give">
+                Doubles
+              </th>
+              <th className="w-44 px-3 py-2 font-medium" title="Blank: the class's room">
+                Room
+              </th>
               {canEdit && <th className="w-12 px-3 py-2" aria-label="Remove" />}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? 4 : 3} className="px-3 py-6 text-center text-muted-foreground">
+                <td colSpan={canEdit ? 6 : 5} className="px-3 py-6 text-center text-muted-foreground">
                   {canEdit ? "Add the subjects this class takes." : "No subjects."}
                 </td>
               </tr>
@@ -282,6 +321,33 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
                   />
                   <ClassFieldError message={errors[`${i}.periods_per_week`]} />
                 </td>
+                <td className="px-3 py-2">
+                  <ErpInput
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={MAX_DOUBLE_PERIODS}
+                    step={1}
+                    value={row.doubles}
+                    placeholder="0"
+                    onChange={(e) => update(i, { doubles: e.target.value }, "double_periods")}
+                    disabled={!canEdit}
+                    aria-label="Double periods"
+                  />
+                  <ClassFieldError message={errors[`${i}.double_periods`]} />
+                </td>
+                <td className="px-3 py-2">
+                  <ErpInput
+                    value={row.room}
+                    maxLength={MAX_LEN.room}
+                    list={ROOMS_LIST_ID}
+                    placeholder={saved.room ? `${saved.room} (class)` : "Class's room"}
+                    onChange={(e) => update(i, { room: e.target.value }, "room")}
+                    disabled={!canEdit}
+                    aria-label="Room"
+                  />
+                  <ClassFieldError message={errors[`${i}.room`]} />
+                </td>
                 {canEdit && (
                   <td className="px-3 py-2 text-right">
                     <button
@@ -301,6 +367,11 @@ export function ClassSubjectsPanel({ schoolClass }: { schoolClass: SchoolClass }
         </table>
       </div>
 
+      <datalist id={ROOMS_LIST_ID}>
+        {knownRooms.map((r) => (
+          <option key={r} value={r} />
+        ))}
+      </datalist>
       {canEdit && (
         <div className="mt-3">
           <GhostButton onClick={add}>Add subject</GhostButton>

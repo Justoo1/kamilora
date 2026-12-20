@@ -62,6 +62,8 @@ const cls: SchoolClass = {
       is_core: true,
       teacher: { id: "t-efua", name: "Efua Owusu" },
       periods_per_week: 5,
+      double_periods: 0,
+      room: null,
     },
     {
       id: "cs-mat",
@@ -70,6 +72,8 @@ const cls: SchoolClass = {
       is_core: true,
       teacher: { id: "t-kofi", name: "Kofi Mensah" },
       periods_per_week: 5,
+      double_periods: 0,
+      room: null,
     },
   ],
 };
@@ -108,6 +112,8 @@ function slot(overrides: Partial<TimetableSlot>): TimetableSlot {
     teacher_id: "t-efua",
     teacher_name: "Efua Owusu",
     room: "Room 12",
+    pinned: false,
+    teacher_unavailable: false,
     ...overrides,
   };
 }
@@ -160,7 +166,9 @@ describe("payload: omit vs null", () => {
   it("leaves teacher and room out when a saved lesson keeps its defaults", () => {
     const cells = cellsFromSlots([slot({})], cls);
     const { rows } = buildPayload(cells, [0, 1], [P1, P2]);
-    expect(rows).toEqual([{ weekday: 0, period_id: "p1", class_subject_id: "cs-eng" }]);
+    expect(rows).toEqual([
+      { weekday: 0, period_id: "p1", class_subject_id: "cs-eng", pinned: false },
+    ]);
     expect("teacher_id" in rows[0]).toBe(false);
     expect("room" in rows[0]).toBe(false);
   });
@@ -169,7 +177,14 @@ describe("payload: omit vs null", () => {
     const cells = cellsFromSlots([slot({ teacher_id: null, teacher_name: null, room: "Lab" })], cls);
     const { rows } = buildPayload(cells, [0, 1], [P1, P2]);
     expect(rows).toEqual([
-      { weekday: 0, period_id: "p1", class_subject_id: "cs-eng", teacher_id: null, room: "Lab" },
+      {
+        weekday: 0,
+        period_id: "p1",
+        class_subject_id: "cs-eng",
+        pinned: false,
+        teacher_id: null,
+        room: "Lab",
+      },
     ]);
   });
 
@@ -196,8 +211,8 @@ describe("payload: omit vs null", () => {
     expect(classId).toBe("c1");
     expect(termId).toBe("term1");
     expect(rows).toEqual([
-      { weekday: 0, period_id: "p1", class_subject_id: "cs-eng", teacher_id: null },
-      { weekday: 1, period_id: "p1", class_subject_id: "cs-mat" },
+      { weekday: 0, period_id: "p1", class_subject_id: "cs-eng", pinned: false, teacher_id: null },
+      { weekday: 1, period_id: "p1", class_subject_id: "cs-mat", pinned: false },
     ]);
     expect("room" in rows[0]).toBe(false);
     expect("teacher_id" in rows[1]).toBe(false);
@@ -285,5 +300,67 @@ describe("Calendar out of date", () => {
     fireEvent.change(screen.getByLabelText("Monday Period 1: room"), { target: { value: "Lab" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/Calendar needs publishing again/)).toBeInTheDocument();
+  });
+});
+
+describe("pins and rooms", () => {
+  it("keeps a saved pin and sends a pin the user sets", async () => {
+    saveClassTimetable.mockResolvedValue(timetable([slot({ pinned: true })]));
+    renderEditor([slot({ pinned: true })]);
+
+    const mondayPin = screen.getByRole("button", { name: "Unpin Monday Period 1" });
+    expect(mondayPin).toHaveAttribute("aria-pressed", "true");
+
+    await pick("Tuesday Period 1: subject", "Maths (MAT)");
+    const tuesdayPin = screen.getByRole("button", { name: "Pin Tuesday Period 1" });
+    expect(tuesdayPin).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(tuesdayPin);
+    expect(screen.getByRole("button", { name: "Unpin Tuesday Period 1" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saveClassTimetable).toHaveBeenCalledTimes(1));
+    expect(saveClassTimetable.mock.calls[0][2]).toEqual([
+      { weekday: 0, period_id: "p1", class_subject_id: "cs-eng", pinned: true },
+      { weekday: 1, period_id: "p1", class_subject_id: "cs-mat", pinned: true },
+    ]);
+  });
+
+  it("only a pin change makes the grid dirty and saves it", async () => {
+    saveClassTimetable.mockResolvedValue(timetable([slot({})]));
+    renderEditor();
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Pin Monday Period 1" }));
+    expect(save).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Unpin Monday Period 1" }));
+    expect(save).toBeDisabled();
+  });
+
+  it("uses the subject's own room as a new lesson's default", () => {
+    const withLab = {
+      ...cls,
+      subjects: cls.subjects.map((s) => (s.id === "cs-mat" ? { ...s, room: "Maths Lab" } : s)),
+    };
+    // A saved Maths lesson in its subject's room keeps the default (no room sent).
+    const cells = cellsFromSlots(
+      [slot({ class_subject_id: "cs-mat", subject_name: "Maths", room: "Maths Lab" })],
+      withLab,
+    );
+    const { rows } = buildPayload(cells, [0, 1], [P1, P2]);
+    expect("room" in rows[0]).toBe(false);
+    // The class's room is not the default for that subject.
+    const other = cellsFromSlots(
+      [slot({ class_subject_id: "cs-mat", subject_name: "Maths", room: "Room 12" })],
+      withLab,
+    );
+    expect(buildPayload(other, [0, 1], [P1, P2]).rows[0].room).toBe("Room 12");
+  });
+
+  it("warns when a saved lesson's teacher can't teach then", () => {
+    renderEditor([slot({ teacher_unavailable: true })]);
+    expect(screen.getByText(/The teacher can.t teach then\./)).toBeInTheDocument();
   });
 });

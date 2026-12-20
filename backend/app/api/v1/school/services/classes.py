@@ -87,6 +87,8 @@ def _subject_response(row: SchClassSubject) -> ClassSubjectResponse:
         is_core=row.subject.is_core,
         teacher=_ref(row.teacher),
         periods_per_week=row.periods_per_week,
+        double_periods=row.double_periods,
+        room=row.room,
     )
 
 
@@ -409,6 +411,18 @@ def set_class_subjects(
             raise field_error(f"{i}.subject_id", "Subject not found.")
         if not subject.is_active and row.subject_id not in existing:
             raise field_error(f"{i}.subject_id", f"{subject.name} is inactive.")
+        if row.double_periods:
+            most = (row.periods_per_week or 0) // 2
+            if row.periods_per_week is None:
+                raise field_error(
+                    f"{i}.double_periods", "Set the periods per week first."
+                )
+            if row.double_periods > most:
+                raise field_error(
+                    f"{i}.double_periods",
+                    f"{row.periods_per_week} periods a week make at most {most} "
+                    f"double period{'s' if most != 1 else ''}.",
+                )
         if row.teacher_id is not None:
             teacher = teachers.get(row.teacher_id)
             if teacher is None:
@@ -449,6 +463,8 @@ def set_class_subjects(
                     subject_id=subject.id,
                     teacher_id=row.teacher_id,
                     periods_per_week=row.periods_per_week,
+                    double_periods=row.double_periods,
+                    room=row.room,
                 )
             )
             who = f" ({teacher.name})" if teacher else ""
@@ -473,6 +489,17 @@ def set_class_subjects(
                 f"{row.periods_per_week or '—'}"
             )
             current.periods_per_week = row.periods_per_week
+        if current.double_periods != row.double_periods:
+            changes.append(
+                f"{subject.name} double periods: {current.double_periods} → "
+                f"{row.double_periods}"
+            )
+            current.double_periods = row.double_periods
+        if (current.room or None) != row.room:
+            changes.append(
+                f"{subject.name} room: {current.room or '—'} → {row.room or '—'}"
+            )
+            current.room = row.room
     changes += lesson_changes
     db.flush()
     if changes:

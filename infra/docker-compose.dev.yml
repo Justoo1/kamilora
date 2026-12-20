@@ -210,6 +210,44 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # ---- Celery Worker: timetable generation ----------------------
+  # School's "Generate timetable" runs OR-Tools' CP-SAT solver for up to five
+  # minutes at full CPU and ~250 MB. On the default worker that would hold a
+  # slot the */5 beat tasks need, so it has its own queue (task_routes:
+  # school.generate_timetable -> timetable) and this container. One run at a
+  # time (a company has one run per term anyway); with no task_queues
+  # declared, a down worker means runs wait visibly in RabbitMQ and the page
+  # says "Waiting to start".
+  # --max-tasks-per-child: the solver's native memory goes back to the
+  # system when the child is replaced.
+  celery-worker-timetable:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    volumes:
+      - ../backend:/app
+    env_file:
+      - ../backend/.env
+    environment:
+      PYTHONPATH: /app/app
+      DATABASE_URL: postgresql+psycopg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      ASYNC_DATABASE_URL: postgresql+asyncpg://kamilora_user:kamilora_pass@postgres:5432/kamilora_db
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      TIMETABLE_SOLVER_THREADS: ${TIMETABLE_SOLVER_THREADS:-2}
+      <<: *kamilora-urls
+    command: >
+      celery -A app.celery_app worker --loglevel=info
+      -Q timetable --concurrency=1 --max-tasks-per-child=20
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   # ---- Ollama (local LLM, OPT-IN) --------------------------------
   # Behind the "local-llm" profile because a resident 7B model needs ~6GB RAM
   # on top of the stack — most dev machines should point OLLAMA_BASE_URL at a

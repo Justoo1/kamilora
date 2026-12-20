@@ -40,13 +40,14 @@ groups:
           description: "The monitoring agent cannot connect to PostgreSQL."
 
       - alert: CeleryQueueHasNoWorker
-        # Every queue a worker should drain: celery (default), environmental, ai.
-        expr: rabbitmq_detailed_queue_consumers{queue=~"celery|environmental|ai"} == 0
+        # Every queue a worker should drain: celery (default), environmental, ai,
+        # timetable (School's timetable generation).
+        expr: rabbitmq_detailed_queue_consumers{queue=~"celery|environmental|ai|timetable"} == 0
         for: 5m
         labels: { severity: critical }
         annotations:
           summary: "{{ $labels.region }}: no worker is consuming the '{{ $labels.queue }}' queue"
-          description: "Background jobs on this queue (emails, reminders, sensor polling or AI answers) are not running."
+          description: "Background jobs on this queue (emails, reminders, sensor polling, AI answers or timetable generation) are not running."
 
   - name: performance
     rules:

@@ -184,6 +184,12 @@ class Config:
     SITE_PORT: str = os.getenv("SITE_PORT", "").strip()
     TURNSTILE_SITE_KEY: str = os.getenv("TURNSTILE_SITE_KEY", "").strip()
     TURNSTILE_SECRET_KEY: str = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+    # School timetable generation (school/services/timetable_solver.py): the
+    # solver's threads. It runs on its own worker (queue `timetable`); two
+    # threads do as well as eight on a school-sized timetable.
+    TIMETABLE_SOLVER_THREADS: int = max(
+        int(os.getenv("TIMETABLE_SOLVER_THREADS", "2")), 1
+    )
     # Notification emails (chat reminders, calendar invites, alarms, digests…):
     # whether a kind an administrator has not switched on Settings → Technical
     # → Email Configuration is sent. Off: only sign-in emails (activation,

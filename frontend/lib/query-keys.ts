@@ -830,6 +830,7 @@ export const queryKeys = {
       list:      (p: object) => ["school", "teachers", "list", p] as const,
       options:   () => ["school", "teachers", "options"] as const,
       employees: (q: string) => ["school", "teachers", "employees", q] as const,
+      times:     (teacherId: string) => ["school", "teachers", "times", teacherId] as const,
     },
     students: {
       all:     () => ["school", "students"] as const,
@@ -873,6 +874,9 @@ export const queryKeys = {
       all:  () => ["school", "timetable"] as const,
       view: (p: object) => ["school", "timetable", "view", p] as const,
       mine: (termId: string) => ["school", "timetable", "mine", termId] as const,
+      generateCheck: (termId: string, p: object) =>
+        ["school", "timetable", "generate", termId, "check", p] as const,
+      generateRun: (termId: string) => ["school", "timetable", "generate", termId, "run"] as const,
     },
     yearEnd: {
       all:        () => ["school", "year-end"] as const,

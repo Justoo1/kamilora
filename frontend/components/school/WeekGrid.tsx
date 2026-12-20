@@ -7,6 +7,7 @@
  */
 
 import Link from "next/link";
+import { AlertTriangle, Pin } from "lucide-react";
 
 import { WEEKDAY_LABELS, hm, type Period, type TimetableSlot } from "@/lib/school";
 import { cn } from "@/lib/utils";
@@ -120,9 +121,20 @@ export function LessonCard({
   const link = "underline-offset-2 hover:text-primary hover:underline";
   return (
     <div className="min-w-0 rounded-md border border-primary/20 bg-primary/5 px-2 py-1.5 text-xs">
-      <p className="truncate text-[13px] font-medium text-foreground" title={`${slot.subject_name} (${slot.subject_code})`}>
-        {slot.subject_name}{" "}
-        <span className="font-normal text-muted-foreground">{slot.subject_code}</span>
+      <p className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
+        <span className="truncate" title={`${slot.subject_name} (${slot.subject_code})`}>
+          {slot.subject_name}{" "}
+          <span className="font-normal text-muted-foreground">{slot.subject_code}</span>
+        </span>
+        {slot.pinned && (
+          <Pin
+            className="h-3 w-3 shrink-0 text-primary"
+            aria-label="Pinned"
+            role="img"
+          >
+            <title>Pinned: kept where it is when the timetable is generated</title>
+          </Pin>
+        )}
       </p>
       {showClass && (
         <p className="truncate text-muted-foreground" title={slot.class_name}>
@@ -148,6 +160,12 @@ export function LessonCard({
           ) : (
             <span className="italic">No teacher</span>
           )}
+        </p>
+      )}
+      {slot.teacher_unavailable && (
+        <p className="flex items-center gap-1 text-amber-700 dark:text-amber-400">
+          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />
+          <span className="truncate">Teacher can&apos;t teach then</span>
         </p>
       )}
       {showRoom && slot.room && (

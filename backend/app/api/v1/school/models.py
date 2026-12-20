@@ -58,7 +58,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import deferred, relationship
 
 from api.v1.chatter.mixin import Chattered
@@ -533,6 +533,14 @@ class SchClassSubject(BaseModel):
         index=True,
     )
     periods_per_week = Column(Integer, nullable=True)
+    #: How many of the week's periods are asked for as double periods (two
+    #: lessons back to back). The generator tries to give them.
+    double_periods = Column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    #: The room its lessons use (a lab, the ICT room); blank = the class's
+    #: room. Stored normalised, like a lesson's room.
+    room = Column(String(64), nullable=True)
 
     school_class = relationship("SchClass", back_populates="subjects")
     subject = relationship("SchSubject", lazy="joined")
@@ -543,6 +551,10 @@ class SchClassSubject(BaseModel):
         CheckConstraint(
             "periods_per_week IS NULL OR (periods_per_week >= 0 AND periods_per_week <= 60)",
             name="ck_sch_class_subjects_periods",
+        ),
+        CheckConstraint(
+            "double_periods >= 0 AND double_periods <= 30",
+            name="ck_sch_class_subjects_doubles",
         ),
     )
 
@@ -779,6 +791,10 @@ class SchTimetableSlot(BaseModel):
         index=True,
     )
     room = Column(String(64), nullable=True)
+    #: Kept where it is when the term's timetable is generated.
+    pinned = Column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     school_class = relationship("SchClass", lazy="joined")
     term = relationship("SchTerm", lazy="joined")
@@ -820,3 +836,81 @@ class SchTimetableSlot(BaseModel):
             postgresql_where=text("room IS NOT NULL"),
         ),
     )
+
+
+class SchTeacherUnavailable(BaseModel):
+    """A time in the week a teacher can't teach: ``weekday`` (0 = Monday) in
+    ``period``. The timetable generator never places their lessons then; a
+    lesson placed there by hand is allowed and marked."""
+
+    __tablename__ = "sch_teacher_unavailable"
+
+    teacher_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_teachers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    weekday = Column(SmallInteger, nullable=False)
+    period_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_periods.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    period = relationship("SchPeriod", lazy="joined")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "teacher_id", "weekday", "period_id", name="uq_sch_teacher_unavailable"
+        ),
+        CheckConstraint(
+            "weekday >= 0 AND weekday <= 6", name="ck_sch_teacher_unavailable_weekday"
+        ),
+    )
+
+
+class TimetableRunStatus(str, enum.Enum):
+    queued = "queued"
+    running = "running"
+    done = "done"
+    failed = "failed"
+
+
+class SchTimetableRun(BaseModel):
+    """A term's generated timetable, waiting to be accepted or discarded (at
+    most one a term). ``fingerprint`` is a hash of what it was made from (the
+    term's lessons, the chosen classes' subjects, the teachers' times), so a
+    proposal made from a timetable that has since changed can't be accepted.
+    ``proposal`` holds the lessons it places (pinned ones stay as they are)
+    and ``report`` how well the soft rules were met."""
+
+    __tablename__ = "sch_timetable_runs"
+
+    term_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("sch_terms.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    class_ids = Column(ARRAY(UUID(as_uuid=True)), nullable=False)
+    options = Column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    status = Column(
+        Enum(TimetableRunStatus, name="sch_timetable_run_status", native_enum=True),
+        nullable=False,
+        default=TimetableRunStatus.queued,
+    )
+    requested_by_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    fingerprint = Column(String(64), nullable=False)
+    proposal = Column(JSONB, nullable=True)
+    report = Column(JSONB, nullable=True)
+    error = Column(Text, nullable=True)
+
+    term = relationship("SchTerm", lazy="joined")
+
+    __table_args__ = (UniqueConstraint("term_id", name="uq_sch_timetable_runs_term"),)

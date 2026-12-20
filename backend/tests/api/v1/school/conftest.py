@@ -30,7 +30,9 @@ def fixed_today(monkeypatch):
         offline,
         profile,
         students,
+        teachers,
         timetable,
+        timetable_generate,
         year_end,
         years,
     )
@@ -43,7 +45,9 @@ def fixed_today(monkeypatch):
         offline,
         profile,
         students,
+        teachers,
         timetable,
+        timetable_generate,
         year_end,
         years,
     ):

@@ -6,7 +6,7 @@
 . "$(dirname "${BASH_SOURCE[0]}")/../../backup/lib.sh"
 
 # The app: runs only on the region's current leader VM.
-HA_APP_SERVICES="backend frontend celery-beat celery-worker celery-worker-env celery-worker-ai"
+HA_APP_SERVICES="backend frontend celery-beat celery-worker celery-worker-env celery-worker-ai celery-worker-timetable"
 
 ha_init() {
   REGION="$1"

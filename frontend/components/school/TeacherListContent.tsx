@@ -10,7 +10,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, Clock } from "lucide-react";
 
 import { AccessDenied } from "@/components/shared/AccessDenied";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -51,6 +51,7 @@ import {
 } from "@/lib/school";
 
 import { ClassFailureList, ClassFieldError } from "./ClassFailureList";
+import { TeacherTimesDialog } from "./TeacherTimesDialog";
 
 /** `active`: "" = all, "true" = active only, "false" = inactive only. */
 const FILTER_DEFAULTS = {
@@ -189,7 +190,9 @@ function TeacherListInner() {
   const { filters, setFilters } = useUrlFilters(FILTER_DEFAULTS);
   const perms = useAppPermissions("school");
   const canConfigure = perms.has("configure");
+  const canUpdate = perms.canUpdate;
   const queryClient = useQueryClient();
+  const [timesFor, setTimesFor] = useState<Teacher | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [failures, setFailures] = useState<BulkDeleteFailure[]>([]);
@@ -361,7 +364,7 @@ function TeacherListInner() {
               <SortableTh field="is_active" state={sortState} onSort={onSort}>
                 Active
               </SortableTh>
-              <Th className="w-0"><span className="sr-only">Timetable</span></Th>
+              <Th className="w-0"><span className="sr-only">Teaching times and timetable</span></Th>
             </>
           }
         >
@@ -427,14 +430,25 @@ function TeacherListInner() {
                 )}
               </Td>
               <Td>
-                <Link
-                  href={`/school/timetable?view=teacher&teacher_id=${t.id}`}
-                  aria-label={`Timetable of ${t.name}`}
-                  title="Timetable"
-                  className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <CalendarDays className="size-3.5" />
-                </Link>
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => setTimesFor(t)}
+                    aria-label={`Teaching times of ${t.name}`}
+                    title="Teaching times: when they can't teach"
+                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Clock className="size-3.5" />
+                  </button>
+                  <Link
+                    href={`/school/timetable?view=teacher&teacher_id=${t.id}`}
+                    aria-label={`Timetable of ${t.name}`}
+                    title="Timetable"
+                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <CalendarDays className="size-3.5" />
+                  </Link>
+                </div>
               </Td>
             </Tr>
           ))}
@@ -455,6 +469,13 @@ function TeacherListInner() {
       </ListPage>
 
       {addOpen && <AddTeacherDialog onClose={() => setAddOpen(false)} />}
+      {timesFor && (
+        <TeacherTimesDialog
+          teacher={timesFor}
+          canEdit={canUpdate}
+          onClose={() => setTimesFor(null)}
+        />
+      )}
 
       <ConfirmDialog
         open={deactivating !== null}

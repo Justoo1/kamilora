@@ -27,6 +27,7 @@ from .schemas import (
     AcademicYearCreate,
     AcademicYearResponse,
     AcademicYearUpdate,
+    AcceptResult,
     BulkDeleteResult,
     BulkIds,
     ClassCreate,
@@ -48,6 +49,9 @@ from .schemas import (
     EnrollmentEnd,
     EnrollmentMove,
     EnrollmentResult,
+    GenerateCheck,
+    GenerateOptions,
+    GenerateRunId,
     GradeLevelCreate,
     GradeLevelResponse,
     GradeLevelUpdate,
@@ -88,11 +92,14 @@ from .schemas import (
     SubjectUpdate,
     TeacherCreate,
     TeacherResponse,
+    TeacherTimesIn,
+    TeacherTimesResponse,
     TeacherUpdate,
     TimetableCopy,
     TimetableCopyResult,
     TimetablePublishResult,
     TimetableResponse,
+    TimetableRunResponse,
     TimetableSlotIn,
     YearEndClassesPreview,
     YearEndClassesResult,
@@ -117,6 +124,7 @@ from .services import rooms as room_services
 from .services import students as student_services
 from .services import teachers as teacher_services
 from .services import timetable as timetable_services
+from .services import timetable_generate as generate_services
 from .services import year_end as year_end_services
 from .services import years as year_services
 from .services.offline import SchoolBundle, school_bundle
@@ -653,6 +661,32 @@ def update_teacher(
     db: DbSession, company_id: CurrentCompany, teacher_id: UUID, data: TeacherUpdate
 ):
     return teacher_services.update_teacher(db, teacher_id, data, company_id=company_id)
+
+
+@router.get(
+    "/teachers/{teacher_id}/times",
+    response_model=TeacherTimesResponse,
+    dependencies=[can_read],
+)
+def get_teacher_times(db: DbSession, company_id: CurrentCompany, teacher_id: UUID):
+    return teacher_services.teacher_times(db, teacher_id, company_id=company_id)
+
+
+@router.put(
+    "/teachers/{teacher_id}/times",
+    response_model=TeacherTimesResponse,
+    dependencies=[can_update],
+)
+def set_teacher_times(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    teacher_id: UUID,
+    data: TeacherTimesIn,
+):
+    return teacher_services.set_teacher_times(
+        db, teacher_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
 
 
 @router.delete(
@@ -1387,6 +1421,84 @@ def publish_timetable(
     return timetable_services.publish_timetable(
         db, term_id, company_id=company_id, actor_id=current_user.get_uuid()
     )
+
+
+# ── Generating a term's timetable ─────────────────────────────────────────────
+
+
+@router.get(
+    "/terms/{term_id}/timetable/generate/check",
+    response_model=GenerateCheck,
+    dependencies=[can_configure],
+)
+def check_generate(
+    db: DbSession,
+    company_id: CurrentCompany,
+    term_id: UUID,
+    class_ids: list[UUID] | None = Query(None, max_length=500),
+    max_per_day: int = Query(2, ge=1, le=10),
+):
+    return generate_services.check(
+        db, term_id, class_ids=class_ids, max_per_day=max_per_day, company_id=company_id
+    )
+
+
+@router.get(
+    "/terms/{term_id}/timetable/generate/run",
+    response_model=TimetableRunResponse | None,
+    dependencies=[can_configure],
+)
+def get_generate_run(db: DbSession, company_id: CurrentCompany, term_id: UUID):
+    return generate_services.get_run(db, term_id, company_id=company_id)
+
+
+@router.post(
+    "/terms/{term_id}/timetable/generate",
+    response_model=TimetableRunResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[can_configure],
+)
+def start_generate(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    term_id: UUID,
+    data: GenerateOptions,
+):
+    return generate_services.start(
+        db, term_id, data, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.post(
+    "/terms/{term_id}/timetable/generate/accept",
+    response_model=AcceptResult,
+    dependencies=[can_configure],
+)
+def accept_generate(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    term_id: UUID,
+    data: GenerateRunId,
+):
+    return generate_services.accept(
+        db,
+        term_id,
+        data.run_id,
+        company_id=company_id,
+        actor_id=current_user.get_uuid(),
+    )
+
+
+@router.delete(
+    "/terms/{term_id}/timetable/generate/run",
+    status_code=NO_CONTENT,
+    dependencies=[can_configure],
+)
+def discard_generate(db: DbSession, company_id: CurrentCompany, term_id: UUID):
+    generate_services.discard(db, term_id, company_id=company_id)
+    return Response(status_code=NO_CONTENT)
 
 
 # ── Working with no connection ────────────────────────────────────────────────

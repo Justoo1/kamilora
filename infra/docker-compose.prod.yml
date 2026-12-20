@@ -549,6 +549,57 @@ services:
     networks:
       - app_net
 
+  # ---- Celery Worker: timetable generation ----------------------
+  # Own queue, own container: see docker-compose.dev.yml. One solve at a time
+  # (up to five minutes at full CPU, ~250 MB); the default worker does not
+  # consume this queue, so without this service a run waits forever and the
+  # page says "Waiting to start". The run is marked failed after 10 minutes
+  # in the queue.
+  celery-worker-timetable:
+    build:
+      context: ..
+      dockerfile: infra/celery.Dockerfile
+    environment:
+      PYTHONPATH: /app/app
+      APP_ENV: production
+      DEBUG: "false"
+      REGION: ${REGION}
+      API_ROOT_PATH: ${API_ROOT_PATH:-}
+      SECRET_KEY: ${SECRET_KEY}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      DATABASE_URL: ${DATABASE_URL}
+      ASYNC_DATABASE_URL: ${ASYNC_DATABASE_URL}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      FRONTEND_URL: ${FRONTEND_URL}
+      # The solver's search threads. Two find a good timetable well within
+      # the time allowed on one CPU; raise it with the CPU limit below.
+      TIMETABLE_SOLVER_THREADS: ${TIMETABLE_SOLVER_THREADS:-2}
+      SENTRY_DSN: ${SENTRY_DSN:-}  # failed tasks → GlitchTip; empty = off
+    command: >
+      celery -A app.celery_app worker --loglevel=warning
+      -Q timetable --concurrency=1 --max-tasks-per-child=20
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          # A whole CPU: the solve is CPU-bound and the time allowed is wall
+          # time, so less CPU means a worse timetable, not a slower one.
+          memory: 1g
+          cpus: "1"
+      restart_policy:
+        condition: on-failure
+    logging: *logging
+    restart: always
+    networks:
+      - app_net
+
   # ---- Celery Beat (scheduler — single instance) ----------------
   celery-beat:
     build:

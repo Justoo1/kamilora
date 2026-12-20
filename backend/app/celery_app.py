@@ -27,6 +27,7 @@ celery = Celery(
         "app.tasks.online_payments",
         "app.tasks.payroll",
         "app.tasks.portal",
+        "app.tasks.school",
         "app.tasks.website",
         "api.v1.accounting.tasks",
         "api.v1.sop_tracker.tasks",
@@ -91,6 +92,11 @@ celery.conf.task_routes = {
     "ai_assistant.*": {"queue": "ai"},
     # Synapse AI catch-up is an LLM call too (ADR 0001 D12).
     "synapse.catchup": {"queue": "ai"},
+    # School timetable generation: a CP-SAT solve of up to five minutes that
+    # needs ~250 MB on top of the app. Consumed by `celery-worker-timetable`
+    # (-Q timetable, concurrency 1); the default worker's 0.5 CPU and its
+    # children's memory have no room for it.
+    "school.generate_timetable": {"queue": "timetable"},
 }
 
 celery.conf.beat_schedule = {

@@ -330,7 +330,7 @@ ls -1t /opt/kamilora/$R/backups/predeploy/*.dump | head      # pick the one befo
 DUMP=/opt/kamilora/$R/backups/predeploy/<file>.dump
 
 # 1. Stop everything that writes (the site shows an error page from here on).
-REGION=$R $C stop frontend backend celery-beat celery-worker celery-worker-env celery-worker-ai
+REGION=$R $C stop frontend backend celery-beat celery-worker celery-worker-env celery-worker-ai celery-worker-timetable
 
 # 2. Keep the bad state too, for working out what went wrong.
 make prod-backup r=$R label=bad-state

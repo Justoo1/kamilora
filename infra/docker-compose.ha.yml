@@ -158,6 +158,10 @@ services:
     restart: "no"
     deploy:
       restart_policy: !reset {}
+  celery-worker-timetable:
+    restart: "no"
+    deploy:
+      restart_policy: !reset {}
 
 volumes:
   pgdata_ha:

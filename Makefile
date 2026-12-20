@@ -395,7 +395,9 @@ staging-db-entry:
 # infra/docker-compose.ha.yml on top, so nothing can bring the old single
 # postgres container (and its stale volume) back by mistake. In that layout the
 # compose service "postgres" is HAProxy and the database itself is "db".
-HA_ENABLED := $(shell grep -qsE '^HA_ENABLED=true([[:space:]]|\#|$$)' infra/.env.production && echo true)
+# Only where the production env file exists, so a dev machine without grep
+# (Windows) doesn't print an error on every make command.
+HA_ENABLED := $(if $(wildcard infra/.env.production),$(shell grep -qsE '^HA_ENABLED=true([[:space:]]|\#|$$)' infra/.env.production && echo true))
 PROD_FILES := -f infra/docker-compose.prod.yml $(if $(HA_ENABLED),-f infra/docker-compose.ha.yml)
 PROD_DB_SERVICE := $(if $(HA_ENABLED),db,postgres)
 

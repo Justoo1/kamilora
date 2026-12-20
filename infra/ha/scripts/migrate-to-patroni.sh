@@ -24,7 +24,7 @@ OLD="docker compose -f infra/docker-compose.prod.yml --env-file $ENV_FILE"
 HA="docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.ha.yml --env-file $ENV_FILE"
 export REGION
 PG="kamilora-$REGION-postgres"
-APP_SERVICES="frontend backend celery-beat celery-worker celery-worker-env celery-worker-ai"
+APP_SERVICES="frontend backend celery-beat celery-worker celery-worker-env celery-worker-ai celery-worker-timetable"
 env_val() { { grep -E "^$1=" "$ENV_FILE" || true; } | tail -n 1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//; s/^"(.*)"$/\1/'; }
 
 # ── Checks (also the whole of --check) ─────────────────────────────────────

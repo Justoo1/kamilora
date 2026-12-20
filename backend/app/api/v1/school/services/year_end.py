@@ -252,6 +252,8 @@ def copy_classes(
                     subject_id=cs.subject_id,
                     teacher_id=subject_teacher.id if subject_teacher else None,
                     periods_per_week=cs.periods_per_week,
+                    double_periods=cs.double_periods,
+                    room=cs.room,
                 )
             )
         taken[copy.name.lower()] = copy
@@ -400,6 +402,7 @@ def _copy_grid(
             "period_id": slot.period_id,
             "class_subject_id": cs.id,
             "room": slot.room,
+            "pinned": slot.pinned,
         }
         # A lesson taught by the subject's own teacher follows the copy's
         # subject teacher; one given to someone else keeps them if active.
@@ -609,9 +612,7 @@ def promotion_preview(
                 if candidates:
                     item.note = f"Pick the {up.name} class for {cls.name}."
                 elif any(c.grade_level_id == up.id for c in classes):
-                    item.note = (
-                        f"{target.name} has no {up.name} class yet: copy the classes first."
-                    )
+                    item.note = f"{target.name} has no {up.name} class yet: copy the classes first."
                 else:
                     item.note = (
                         f"{target.name} has no {up.name} class: add one in Classes, "

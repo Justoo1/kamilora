@@ -376,6 +376,25 @@ class EmployeeOption(BaseModel):
     is_teacher: bool
 
 
+class TeacherTime(BaseModel):
+    """A time in the week: ``weekday`` (0 = Monday) in ``period_id``."""
+
+    weekday: int = Field(ge=0, le=6)
+    period_id: UUID
+
+
+class TeacherTimesIn(BaseModel):
+    #: The times the teacher can't teach; the whole list, replacing the last.
+    unavailable: list[TeacherTime] = Field(default_factory=list, max_length=7 * 20)
+
+
+class TeacherTimesResponse(BaseModel):
+    teacher: Ref
+    unavailable: list[TeacherTime]
+    #: Their lessons this term already in those times (current term only).
+    lessons_then: list[str] = []
+
+
 # ── Students ──────────────────────────────────────────────────────────────────
 
 _STUDENT_TEXT = ("middle_name", "email", "phone", "address", "city", "previous_school")
@@ -673,6 +692,15 @@ class ClassSubjectIn(BaseModel):
     subject_id: UUID
     teacher_id: UUID | None = None
     periods_per_week: int | None = Field(default=None, ge=0, le=60)
+    #: Of the periods per week, how many pairs are double periods.
+    double_periods: int = Field(default=0, ge=0, le=30)
+    #: The room its lessons use; blank = the class's room.
+    room: str | None = Field(default=None, max_length=64)
+
+    @field_validator("room", mode="before")
+    @classmethod
+    def _room(cls, v):
+        return (normalize_name(v) or None) if isinstance(v, str) else v
 
 
 class ClassSubjectResponse(BaseModel):
@@ -682,6 +710,8 @@ class ClassSubjectResponse(BaseModel):
     is_core: bool
     teacher: Ref | None
     periods_per_week: int | None
+    double_periods: int = 0
+    room: str | None = None
 
 
 class ClassListItem(BaseModel):
@@ -1260,6 +1290,9 @@ class TimetableSlotIn(BaseModel):
     class_subject_id: UUID
     teacher_id: UUID | None = None
     room: str | None = Field(default=None, max_length=64)
+    #: Kept where it is when the timetable is generated. Leave it out to keep
+    #: the lesson's current pin.
+    pinned: bool = False
 
     @field_validator("room", mode="before")
     @classmethod
@@ -1295,6 +1328,9 @@ class TimetableSlotResponse(BaseModel):
     teacher_id: UUID | None
     teacher_name: str | None
     room: str | None
+    pinned: bool = False
+    #: The lesson's teacher marked this time as one they can't teach.
+    teacher_unavailable: bool = False
 
 
 class PeriodsPlaced(BaseModel):
@@ -1307,6 +1343,8 @@ class PeriodsPlaced(BaseModel):
     teacher: Ref | None
     periods_per_week: int | None
     placed: int
+    double_periods: int = 0
+    room: str | None = None
 
 
 class TimetableResponse(BaseModel):
@@ -1415,3 +1453,109 @@ class StudentElectives(BaseModel):
 
 class StudentElectivesIn(BaseModel):
     class_subject_ids: list[UUID] = Field(default_factory=list, max_length=100)
+
+
+# ── Timetable generation ─────────────────────────────────────────────────────
+
+#: How much a soft rule counts when generating: not at all, or a little to a
+#: lot.
+Importance = Literal["off", "low", "normal", "high"]
+TimetableRunState = Literal["queued", "running", "done", "failed"]
+
+
+class GenerateOptions(BaseModel):
+    #: The classes to generate for; every class of the term's year when left
+    #: out.
+    class_ids: list[UUID] | None = Field(default=None, max_length=500)
+    #: Seconds the solver may take.
+    time_limit: int = Field(default=60, ge=30, le=300)
+    #: The most lessons of one subject in one class in a day.
+    max_per_day: int = Field(default=2, ge=1, le=10)
+    doubles: Importance = "normal"
+    spread: Importance = "normal"
+    #: Each class's lessons spread evenly over its days.
+    even_days: Importance = "normal"
+    teacher_gaps: Importance = "normal"
+    class_gaps: Importance = "normal"
+    #: Replace the term's proposal waiting to be accepted.
+    replace: bool = False
+
+
+class GenerateProblem(BaseModel):
+    message: str
+    #: Refuses "Generate" (a warning doesn't).
+    blocking: bool = True
+    class_id: UUID | None = None
+    teacher_id: UUID | None = None
+
+
+class GenerateClass(BaseModel):
+    id: UUID
+    name: str
+    #: Lessons its subjects ask for in a week (periods per week).
+    lessons: int
+    #: Of them, lessons already pinned.
+    pinned: int
+    #: Periods in its week (school days × teaching periods).
+    periods: int
+    #: Lessons it has in the term now.
+    placed: int
+
+
+class GenerateCheck(BaseModel):
+    term: TimetableTerm
+    #: Every class of the term's year, for the class picker.
+    classes: list[GenerateClass]
+    problems: list[GenerateProblem]
+    warnings: list[GenerateProblem]
+    #: Teaching periods in a day and school days in the week.
+    periods_per_day: int
+    school_days: list[int]
+
+
+class RunReport(BaseModel):
+    lessons_placed: int = 0
+    pinned_kept: int = 0
+    doubles_asked: int = 0
+    doubles_given: int = 0
+    doubles_short: list[str] = []
+    subjects_crowded: list[str] = []
+    #: Classes with a day fuller or emptier than an even week.
+    uneven_days: list[str] = []
+    teacher_gaps: int = 0
+    teacher_gap_days: list[str] = []
+    class_gaps: int = 0
+    class_gap_days: list[str] = []
+    #: The solver proved no better timetable meets the soft rules.
+    best_possible: bool = False
+
+
+class TimetableRunResponse(BaseModel):
+    id: UUID
+    term_id: UUID
+    status: TimetableRunState
+    classes: list[Ref]
+    options: dict
+    requested_by: Ref | None
+    created_at: datetime | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    error: str | None
+    #: The rules that can't all hold together, when nothing fits.
+    conflicts: list[str] = []
+    report: RunReport | None = None
+    #: The proposal: the chosen classes' lessons, pinned ones included.
+    slots: list[TimetableSlotResponse] = []
+    school_days: list[int] = []
+    #: What it was made from has changed since: it can't be accepted.
+    stale: bool = False
+
+
+class GenerateRunId(BaseModel):
+    run_id: UUID
+
+
+class AcceptResult(BaseModel):
+    classes: list[TimetableCopyItem]
+    #: The term's lessons were on teachers' calendars: publish again.
+    needs_publish: bool = False

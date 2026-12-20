@@ -54,6 +54,7 @@ from ..models import (
     SchClassSubject,
     SchPeriod,
     SchTeacher,
+    SchTeacherUnavailable,
     SchTerm,
     SchTimetableSlot,
 )
@@ -132,7 +133,9 @@ def _term_out(term: SchTerm) -> TimetableTerm:
     )
 
 
-def _slot_out(slot: SchTimetableSlot) -> TimetableSlotResponse:
+def _slot_out(
+    slot: SchTimetableSlot, unavailable: set[tuple] | frozenset = frozenset()
+) -> TimetableSlotResponse:
     cs = slot.class_subject
     return TimetableSlotResponse(
         id=slot.id,
@@ -153,7 +156,23 @@ def _slot_out(slot: SchTimetableSlot) -> TimetableSlotResponse:
         teacher_id=slot.teacher_id,
         teacher_name=slot.teacher.name if slot.teacher else None,
         room=slot.room,
+        pinned=slot.pinned,
+        teacher_unavailable=(slot.teacher_id, slot.weekday, slot.period_id)
+        in unavailable,
     )
+
+
+def unavailable_times(db: Session, teacher_ids) -> set[tuple[UUID, int, UUID]]:
+    """(teacher, weekday, period) of each time these teachers can't teach."""
+    ids = {t for t in teacher_ids if t is not None}
+    if not ids:
+        return set()
+    return {
+        (r.teacher_id, r.weekday, r.period_id)
+        for r in db.query(SchTeacherUnavailable).filter(
+            SchTeacherUnavailable.teacher_id.in_(ids)
+        )
+    }
 
 
 def _slots_query(db: Session, *, company_id: UUID, term_id: UUID):
@@ -193,6 +212,8 @@ def _summary(db: Session, cls: SchClass, term_id: UUID) -> list[PeriodsPlaced]:
             teacher=Ref(id=r.teacher.id, name=r.teacher.name) if r.teacher else None,
             periods_per_week=r.periods_per_week,
             placed=placed.get(r.id, 0),
+            double_periods=r.double_periods,
+            room=r.room,
         )
         for r in rows
     ]
@@ -229,11 +250,12 @@ def _view(
 ) -> TimetableResponse:
     published_at = term.timetable_published_at
     changed_at = term.timetable_changed_at
+    off = unavailable_times(db, {s.teacher_id for s in slots})
     return TimetableResponse(
         term=_term_out(term),
         title=title,
         school_days=school_days(db, company_id),
-        slots=[_slot_out(s) for s in slots],
+        slots=[_slot_out(s, off) for s in slots],
         summary=summary or [],
         calendar_published=term_published(db, company_id=company_id, term_id=term.id),
         calendar_needs_publish=bool(
@@ -403,7 +425,17 @@ def _check_grid(
             if wants(row, "teacher_id")
             else (cs.teacher_id if cs is not None else None)
         )
-        room = row.room if wants(row, "room") else normalize_name(cls.room)
+        room = (
+            row.room
+            if wants(row, "room")
+            else normalize_name((cs.room if cs is not None else None) or cls.room)
+            or None
+        )
+        pinned = (
+            row.pinned
+            if wants(row, "pinned")
+            else (current.pinned if current is not None else False)
+        )
         teacher = teachers.get(teacher_id) if teacher_id is not None else None
         if teacher_id is not None and teacher is None:
             grid.error(i, "teacher_id", where, "Teacher not found.")
@@ -431,6 +463,7 @@ def _check_grid(
                 "class_subject": cs,
                 "teacher": teacher,
                 "room": room,
+                "pinned": pinned,
             }
         )
     return grid
@@ -592,6 +625,7 @@ def set_class_timetable(
             r["room"],
         )
         teacher_id = teacher.id if teacher else None
+        pinned = r["pinned"]
         where = _cell(r["weekday"], period)
         order = (r["weekday"], period.sequence)
         subject = cs.subject.name
@@ -607,10 +641,14 @@ def set_class_timetable(
                     class_subject_id=cs.id,
                     teacher_id=teacher_id,
                     room=room,
+                    pinned=pinned,
                 )
             )
             name = teacher.name if teacher else None
-            changes.append((order, f"Added {where}: {_describe(subject, name, room)}"))
+            pin = ", pinned" if pinned else ""
+            changes.append(
+                (order, f"Added {where}: {_describe(subject, name, room)}{pin}")
+            )
             continue
         lines = []
         if slot.class_subject_id != cs.id:
@@ -623,19 +661,30 @@ def set_class_timetable(
             lines.append(
                 f"{where}: {subject} room {slot.room or 'no room'} → {room or 'no room'}"
             )
+        if slot.pinned != pinned:
+            lines.append(f"{where}: {subject} {'pinned' if pinned else 'unpinned'}")
         if lines:
             changes.extend((order, line) for line in lines)
-            touched.append(slot.id)
+            # A pin alone doesn't change the lesson on the calendar.
+            if (slot.class_subject_id, slot.teacher_id, slot.room or None) != (
+                cs.id,
+                teacher_id,
+                room,
+            ):
+                touched.append(slot.id)
             slot.class_subject_id = cs.id
             slot.teacher_id = teacher_id
             slot.room = room
+            slot.pinned = pinned
     safe_flush(db)
     # A removed or changed lesson leaves the calendar now; publishing again
     # puts the new grid on it.
     drop_slot_events(db, company_id=company_id, slot_ids=touched)
 
     if changes:
-        term.timetable_changed_at = datetime.now(UTC)
+        # Pins alone change nothing on the calendar.
+        if touched or any(k not in existing for k in wanted):
+            term.timetable_changed_at = datetime.now(UTC)
         changes.sort(key=lambda c: c[0])
         post_note(
             db,
@@ -697,6 +746,7 @@ def place_rows(
                 class_subject_id=r["class_subject"].id,
                 teacher_id=r["teacher"].id if r["teacher"] else None,
                 room=r["room"],
+                pinned=r["pinned"],
             )
         )
     safe_flush(db)
@@ -790,6 +840,7 @@ def copy_timetable(
                 class_subject_id=s.class_subject_id,
                 teacher_id=s.teacher_id,
                 room=s.room,
+                pinned=s.pinned,
             )
             for s in source_slots
         ]

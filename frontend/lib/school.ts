@@ -546,7 +546,14 @@ export interface ClassSubject {
   is_core: boolean;
   teacher: Ref | null;
   periods_per_week: number | null;
+  /** Of the periods per week, how many pairs are double periods. */
+  double_periods: number;
+  /** The room its lessons use; null = the class's room. */
+  room: string | null;
 }
+
+/** The most double periods a class subject can ask for (the API's limit). */
+export const MAX_DOUBLE_PERIODS = 30;
 
 export interface ClassListItem {
   id: string;
@@ -579,6 +586,8 @@ export interface ClassSubjectInput {
   subject_id: string;
   teacher_id: string | null;
   periods_per_week: number | null;
+  double_periods: number;
+  room: string | null;
 }
 
 export interface ClassListParams {
@@ -956,6 +965,10 @@ export interface TimetableSlot {
   teacher_id: string | null;
   teacher_name: string | null;
   room: string | null;
+  /** Kept where it is when the term's timetable is generated. */
+  pinned: boolean;
+  /** The lesson's teacher can't teach at this time (allowed, but marked). */
+  teacher_unavailable: boolean;
 }
 
 export interface PeriodsPlaced {
@@ -965,6 +978,8 @@ export interface PeriodsPlaced {
   teacher: Ref | null;
   periods_per_week: number | null;
   placed: number;
+  double_periods: number;
+  room: string | null;
 }
 
 export interface Timetable {
@@ -1071,6 +1086,8 @@ export interface TimetableSlotInput {
   class_subject_id: string;
   teacher_id?: string | null;
   room?: string | null;
+  /** Leave out to keep the lesson's current pin. */
+  pinned?: boolean;
 }
 
 export const saveClassTimetable = (classId: string, termId: string, rows: TimetableSlotInput[]) =>
@@ -1114,6 +1131,161 @@ export interface TimetablePublishResult {
 
 export const publishTimetable = (termId: string) =>
   apiClient.post<TimetablePublishResult>(`${BASE}/terms/${termId}/timetable/publish`, {});
+
+// ── Teaching times ────────────────────────────────────────────────────────────
+
+/** A time in the week: `weekday` (0 = Monday) in `period_id`. */
+export interface TeacherTime {
+  weekday: number;
+  period_id: string;
+}
+
+export interface TeacherTimes {
+  teacher: Ref;
+  /** The times the teacher can't teach. */
+  unavailable: TeacherTime[];
+  /** Their lessons in the current term already at those times. */
+  lessons_then: string[];
+}
+
+export const fetchTeacherTimes = (teacherId: string) =>
+  apiClient.get<TeacherTimes>(`${BASE}/teachers/${teacherId}/times`);
+export const saveTeacherTimes = (teacherId: string, unavailable: TeacherTime[]) =>
+  apiClient.put<TeacherTimes>(`${BASE}/teachers/${teacherId}/times`, { unavailable });
+
+// ── Generating a term's timetable ─────────────────────────────────────────────
+
+export type Importance = "off" | "low" | "normal" | "high";
+export const IMPORTANCE_LABELS: Record<Importance, string> = {
+  off: "Off",
+  low: "Low",
+  normal: "Normal",
+  high: "High",
+};
+
+export type SoftRule = "doubles" | "spread" | "even_days" | "teacher_gaps" | "class_gaps";
+export const SOFT_RULE_LABELS: Record<SoftRule, string> = {
+  doubles: "Double periods where asked",
+  spread: "A subject spread over the week",
+  even_days: "A class's lessons spread evenly over its days",
+  teacher_gaps: "Few gaps in teachers' days",
+  class_gaps: "Classes' free periods at the start or end of the day",
+};
+export const SOFT_RULES: SoftRule[] = ["doubles", "spread", "even_days", "teacher_gaps", "class_gaps"];
+
+/** Seconds a run may take (the API's limits). */
+export const GENERATE_MIN_SECONDS = 30;
+export const GENERATE_MAX_SECONDS = 300;
+/** The most lessons of one subject a day the daily limit can be set to. */
+export const MAX_PER_DAY_LIMIT = 10;
+
+export interface GenerateOptions extends Record<SoftRule, Importance> {
+  /** Every class of the term's year when null. */
+  class_ids: string[] | null;
+  time_limit: number;
+  max_per_day: number;
+  /** Replace the term's proposal waiting to be accepted. */
+  replace?: boolean;
+}
+
+export interface GenerateProblem {
+  message: string;
+  blocking: boolean;
+  class_id: string | null;
+  teacher_id: string | null;
+}
+
+export interface GenerateClass {
+  id: string;
+  name: string;
+  /** Lessons its subjects ask for in a week. */
+  lessons: number;
+  pinned: number;
+  /** Periods in its week. */
+  periods: number;
+  /** Lessons it has in the term now. */
+  placed: number;
+}
+
+export interface GenerateCheck {
+  term: TimetableTerm;
+  classes: GenerateClass[];
+  problems: GenerateProblem[];
+  warnings: GenerateProblem[];
+  periods_per_day: number;
+  school_days: number[];
+}
+
+export interface RunReport {
+  lessons_placed: number;
+  pinned_kept: number;
+  doubles_asked: number;
+  doubles_given: number;
+  doubles_short: string[];
+  subjects_crowded: string[];
+  /** Classes with a day fuller or emptier than an even week (absent on older runs). */
+  uneven_days?: string[];
+  teacher_gaps: number;
+  teacher_gap_days: string[];
+  class_gaps: number;
+  class_gap_days: string[];
+  best_possible: boolean;
+}
+
+export type TimetableRunState = "queued" | "running" | "done" | "failed";
+export const RUN_STATE_LABELS: Record<TimetableRunState, string> = {
+  queued: "Waiting to start",
+  running: "Generating",
+  done: "Ready to review",
+  failed: "Failed",
+};
+
+export interface TimetableRun {
+  id: string;
+  term_id: string;
+  status: TimetableRunState;
+  classes: Ref[];
+  options: Partial<GenerateOptions>;
+  requested_by: Ref | null;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  /** When nothing fits: the rules that can't all hold together. */
+  conflicts: string[];
+  report: RunReport | null;
+  /** The chosen classes' lessons, pinned ones included. */
+  slots: TimetableSlot[];
+  school_days: number[];
+  /** What it was made from changed since: it can't be accepted. */
+  stale: boolean;
+}
+
+export interface AcceptResult {
+  classes: TimetableCopyItem[];
+  needs_publish: boolean;
+}
+
+const genBase = (termId: string) => `${BASE}/terms/${termId}/timetable/generate`;
+
+export const fetchGenerateCheck = (
+  termId: string,
+  p: { class_ids?: string[] | null; max_per_day?: number },
+) => {
+  const search = new URLSearchParams();
+  for (const id of p.class_ids ?? []) search.append("class_ids", id);
+  if (p.max_per_day != null) search.set("max_per_day", String(p.max_per_day));
+  const query = search.toString();
+  return apiClient.get<GenerateCheck>(`${genBase(termId)}/check${query ? `?${query}` : ""}`);
+};
+export const fetchGenerateRun = (termId: string) =>
+  apiClient.get<TimetableRun | null>(`${genBase(termId)}/run`);
+export const startGenerate = (termId: string, body: GenerateOptions) =>
+  apiClient.post<TimetableRun>(genBase(termId), body);
+export const acceptGenerate = (termId: string, runId: string) =>
+  apiClient.post<AcceptResult>(`${genBase(termId)}/accept`, { run_id: runId });
+export const discardGenerate = (termId: string) =>
+  apiClient.delete<void>(`${genBase(termId)}/run`);
 
 /** Terms of every year as picker options, newest year first, the current one marked. */
 export function termOptions(years: AcademicYear[]): { value: string; label: string }[] {

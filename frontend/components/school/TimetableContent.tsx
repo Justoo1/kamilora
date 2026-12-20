@@ -5,8 +5,9 @@
  * grid. Term, view and pick live in the URL, so a teacher's week is a link.
  *
  * From here a class's grid opens in the editor (update), and a school
- * manager (configure) copies a term's grids from another term and publishes
- * the term's lessons to the teachers' Calendars.
+ * manager (configure) generates the term's timetable, copies a term's grids
+ * from another term and publishes the term's lessons to the teachers'
+ * Calendars.
  */
 
 import { useMemo, useState } from "react";
@@ -188,6 +189,19 @@ function TimetableInner() {
     <div className="flex flex-wrap items-center gap-2">
       {canConfigure && (
         <>
+          {termId ? (
+            <Link
+              href={`/school/timetable/generate?term_id=${termId}`}
+              className="flex h-8 items-center rounded-md border border-border px-3 text-sm hover:bg-muted"
+              title="Fill the term's timetable for every class automatically"
+            >
+              Generate…
+            </Link>
+          ) : (
+            <GhostButton disabled title="Choose a term first">
+              Generate…
+            </GhostButton>
+          )}
           <GhostButton
             onClick={() => setCopyOpen(true)}
             disabled={!year || !termId}

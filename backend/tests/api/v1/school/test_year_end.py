@@ -432,7 +432,9 @@ def test_promotion_note_says_what_to_do(client, manager, ye):
         return {c["name"]: c["note"] for c in r.json()["classes"]}
 
     before = notes()
-    assert before["Primary 1A"].endswith("no Primary 2 class yet: copy the classes first.")
+    assert before["Primary 1A"].endswith(
+        "no Primary 2 class yet: copy the classes first."
+    )
     assert before["Primary 3A"].endswith(
         "no Primary 4 class: add one in Classes, or pick another outcome."
     )
@@ -616,3 +618,29 @@ def test_viewer_cannot_promote_the_school(client, db, school, ye):
         },
     )
     assert r.status_code == 403
+
+
+def test_doubles_and_rooms_follow_the_copy(client, manager, ye):
+    """Phase 14: a class subject's double periods and room go with the copied
+    class."""
+    h = manager["headers"]
+    p2a = ye["classes"]["P2A"]
+    view = client.get(f"{S}/classes/{p2a}", headers=h).json()
+    rows = []
+    for s in view["subjects"]:
+        row = {
+            "subject_id": s["subject"]["id"],
+            "teacher_id": s["teacher"]["id"] if s["teacher"] else None,
+            "periods_per_week": s["periods_per_week"],
+        }
+        if s["subject"]["name"] == "English":
+            row.update(double_periods=2, room="Science Lab")
+        rows.append(row)
+    r = client.put(f"{S}/classes/{p2a}/subjects", headers=h, json=rows)
+    assert r.status_code == 200, r.text
+
+    out = _copy_all(client, h, ye)
+    copy_id = next(c["class_id"] for c in out["created"] if c["name"] == "Primary 2A")
+    copy = client.get(f"{S}/classes/{copy_id}", headers=h).json()
+    english = next(s for s in copy["subjects"] if s["subject"]["name"] == "English")
+    assert (english["double_periods"], english["room"]) == (2, "Science Lab")
