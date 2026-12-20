@@ -28,6 +28,7 @@ celery = Celery(
         "app.tasks.payroll",
         "app.tasks.portal",
         "app.tasks.school",
+        "app.tasks.tenants",
         "app.tasks.website",
         "api.v1.accounting.tasks",
         "api.v1.sop_tracker.tasks",
@@ -200,6 +201,12 @@ celery.conf.beat_schedule = {
         # (run_daily_reminders), like the inventory expiry digest.
         "task": "app.tasks.fees.daily_reminders",
         "schedule": crontab(minute=10),
+    },
+    "tenants-lifecycle": {
+        # Schools' trials, read-only and switched-off states (Phase 15).
+        # Hourly: each school is judged by its own date (its time zone).
+        "task": "app.tasks.tenants.lifecycle",
+        "schedule": crontab(minute=25),
     },
     "online-payments-sweep": {
         # Payments left pending at the gateway, interrupted bookings and

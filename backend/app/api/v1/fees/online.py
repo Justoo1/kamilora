@@ -55,6 +55,7 @@ from api.v1.online_payments.services.confirm import (
     mark_credit,
 )
 from api.v1.school.models import SchStudent
+from api.v1.tenants.accounts import school_shut
 from core.config import config
 from core.security import secret_key
 from core.validators import field_error
@@ -599,6 +600,11 @@ def bill_from_token(db: Session, token: str) -> FeeBill:
     bill = db.get(FeeBill, bill_id)
     if bill is None or bill.company_id != company_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "This bill no longer exists.")
+    if school_shut(db, company_id):
+        # A switched-off school answers nothing in public (Phase 15).
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "This pay link isn't available now."
+        )
     return bill
 
 

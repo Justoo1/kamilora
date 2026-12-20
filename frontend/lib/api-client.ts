@@ -68,6 +68,12 @@ function noteOfficeOnly(code: string | null) {
     if (!window.location.pathname.startsWith("/portal")) window.location.assign("/portal");
     return;
   }
+  // The school became read-only or was switched off, or its support access
+  // ended (backend tenants/guard.py): re-read /users/me (lib/tenants.ts).
+  if (code === "school_off" || code === "school_read_only" || code === "support_ended") {
+    window.dispatchEvent(new CustomEvent("auth:school-state"));
+    return;
+  }
   if (code !== "office_network_only") return;
   window.dispatchEvent(new CustomEvent("auth:office-network-only"));
 }

@@ -14,7 +14,6 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from api.v1.attendance.models import AttLine, AttRegister
-from api.v1.company.models import Company
 from api.v1.exams.models import ExmReportSet, ExmStudentReport, ReportStatus
 from api.v1.exams.report_contexts import ordinal
 from api.v1.exams.schemas import FamilyExamSitting, FamilyExamTimetable
@@ -65,8 +64,9 @@ from .common import school_name, user_name
 
 
 def sections(db: Session, company_id: UUID) -> Sections:
-    company = db.get(Company, company_id)
-    installed = company.installed_apps if company is not None else None
+    from api.v1.company.services import installed_apps_for
+
+    installed = installed_apps_for(db, company_id)
 
     def on(app_id: str) -> bool:
         return app_enabled(app_id, config.ENABLED_APPS, installed)

@@ -17,6 +17,7 @@ import { MessagingMenu } from "@/components/app-launcher/MessagingMenu";
 import { NotificationsBell } from "@/components/app-launcher/NotificationsBell";
 import { ReportIssueButton } from "@/components/app-launcher/ReportIssueButton";
 import { OfflineStatusChip } from "@/components/offline/OfflineStatusChip";
+import { SchoolStateChip } from "@/components/tenants/SchoolStateChip";
 import { PRODUCT_NAME } from "@/lib/product";
 import { fetchPortalMe } from "@/lib/portal";
 import { queryKeys } from "@/lib/query-keys";
@@ -288,6 +289,9 @@ export function Topbar() {
 
           {/* This device's offline status (nothing when it isn't set up) */}
           <OfflineStatusChip />
+
+          {/* The school's trial, read-only state or a support session */}
+          <SchoolStateChip />
 
           {/* Icon actions */}
           <MessagingMenu />

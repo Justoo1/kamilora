@@ -392,6 +392,7 @@ def wopi_save(
         subdir=f"synapse/{row.company_id}/{row.channel_id}",
         filename=f"{uuid4()}.{EDITABLE_MIME_TYPES[row.mime_type]}",
         mime_type=row.mime_type,
+        company_id=row.company_id,
     )
     now = datetime.now(UTC)
     latest = _latest(db, row.id)
@@ -602,6 +603,7 @@ def restore_version(
         subdir=f"synapse/{row.company_id}/{row.channel_id}",
         filename=f"{uuid4()}.{EDITABLE_MIME_TYPES[row.mime_type]}",
         mime_type=row.mime_type,
+        company_id=row.company_id,
     )
     now = datetime.now(UTC)
     if latest is not None and latest.closed_at is None:

@@ -149,6 +149,8 @@ class CompanyAppsResponse(BaseModel):
     offered_apps: list[str] | None
     # Always installed; the page shows them locked on.
     core_apps: list[str]
+    # The school's plan leaves some apps out (Phase 15): the page says so.
+    plan_limits_apps: bool = False
 
 
 class CompanyAppsUpdate(BaseModel):

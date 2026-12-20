@@ -127,6 +127,7 @@ def _move_one(db: Session, row: Attachment) -> None:
         subdir=f"{STORAGE_SUBDIR}/{row.company_id}/{document.id}",
         filename=f"{uuid.uuid4()}.{ext}",
         mime_type=row.mime_type,
+        company_id=row.company_id,
     )
     try:
         version = DlDocumentVersion(

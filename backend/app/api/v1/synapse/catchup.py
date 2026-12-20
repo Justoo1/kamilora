@@ -70,7 +70,9 @@ def ai_available(installed_apps: list[str] | None = None) -> bool:
 
 
 def _installed_apps(db: Session, company_id: UUID) -> list[str] | None:
-    return db.query(Company.installed_apps).filter(Company.id == company_id).scalar()
+    from api.v1.company.services import installed_apps_for
+
+    return installed_apps_for(db, company_id)
 
 
 def catchup_enabled_for(db: Session, *, company_id: UUID, user_id: UUID) -> bool:

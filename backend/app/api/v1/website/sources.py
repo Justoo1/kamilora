@@ -24,7 +24,6 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from api.v1.company.models import Company
 from core.apps import app_enabled
 from core.config import config
 from core.loggers import logger
@@ -60,7 +59,9 @@ def register_block_source(
 
 
 def _installed(db: Session, company_id: UUID) -> list[str] | None:
-    return db.query(Company.installed_apps).filter(Company.id == company_id).scalar()
+    from api.v1.company.services import installed_apps_for
+
+    return installed_apps_for(db, company_id)
 
 
 def available_sources(db: Session, company_id: UUID) -> list[BlockSource]:

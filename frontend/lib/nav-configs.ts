@@ -712,6 +712,13 @@ export const SETTINGS_NAV: AppSidebarConfig = {
     },
     {
       type: "link",
+      label: "Subscription",
+      icon: CreditCard,
+      href: "/settings/subscription",
+      adminOnly: true,
+    },
+    {
+      type: "link",
       label: "Sequence Numbers",
       icon: Hash,
       href: "/settings/sequences",
@@ -1994,6 +2001,20 @@ export const WEBSITE_NAV: AppSidebarConfig = {
   ],
 };
 
+// ── Operator console (Phase 15: the people who run the server) ──────────────
+
+export const OPERATOR_NAV: AppSidebarConfig = {
+  appId: "operator",
+  appName: "Operator",
+  appSubtitle: "Schools on this server",
+  appIcon: Building2,
+  nav: [
+    { type: "link", label: "Schools",  icon: Building2, href: "/operator/schools" },
+    { type: "link", label: "Plans",    icon: Package,   href: "/operator/plans" },
+    { type: "link", label: "Settings", icon: Settings,  href: "/operator/settings" },
+  ],
+};
+
 export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   hr:           HR_NAV,
   "study-radar": SR_NAV,
@@ -2030,4 +2051,5 @@ export const NAV_CONFIGS: Record<string, AppSidebarConfig> = {
   exams:        EXAMS_NAV,
   fees:         FEES_NAV,
   website:      WEBSITE_NAV,
+  operator:     OPERATOR_NAV,
 };

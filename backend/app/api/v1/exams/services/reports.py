@@ -18,7 +18,6 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from api.v1.company.models import Company
 from api.v1.school.models import (
     EnrollmentStatus,
     SchAcademicYear,
@@ -177,9 +176,9 @@ def promotion_text(db: Session, cls: SchClass, student_id: UUID) -> str | None:
 
 
 def attendance_installed(db: Session, company_id: UUID) -> bool:
-    installed = (
-        db.query(Company.installed_apps).filter(Company.id == company_id).scalar()
-    )
+    from api.v1.company.services import installed_apps_for
+
+    installed = installed_apps_for(db, company_id)
     return app_enabled("attendance", config.ENABLED_APPS, installed)
 
 

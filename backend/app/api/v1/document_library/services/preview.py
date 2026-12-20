@@ -144,6 +144,7 @@ def preview_pdf(db: Session, version: DlDocumentVersion, original: bytes) -> byt
         subdir=f"{STORAGE_SUBDIR}/{version.company_id}/{version.document_id}/previews",
         filename=f"{uuid.uuid4()}.pdf",
         mime_type="application/pdf",
+        company_id=version.company_id,
     )
     try:
         db.add(

@@ -28,7 +28,12 @@ _log = logging.getLogger(__name__)
 # Always sent; never on the settings page.
 AUTH = "auth"
 COMPOSED = "composed"
-ALWAYS_SENT = frozenset({AUTH, COMPOSED})
+# From the people who run the server to a school (its trial, its bill, its
+# account being switched off): Phase 15.
+PLATFORM = "platform"
+ALWAYS_SENT = frozenset({AUTH, COMPOSED, PLATFORM})
+# Still sent when the school's account is switched off or closed.
+SENT_WHEN_OFF = frozenset({AUTH, PLATFORM})
 
 
 @dataclass(frozen=True)
@@ -266,17 +271,23 @@ def email_enabled(
     """Whether an email of ``category`` may go to someone in ``company_id``.
 
     No category is a message queued before kinds existed (or by a caller the
-    guard test has yet to catch): it is sent, as it would have been."""
-    if category is None or category in ALWAYS_SENT:
-        return True
-    if category not in KINDS_BY_KEY:
+    guard test has yet to catch): it is sent, as it would have been. A school
+    whose account is switched off or closed (Phase 15) gets only sign-in and
+    platform emails."""
+    known = category is None or category in ALWAYS_SENT or category in KINDS_BY_KEY
+    if not known:
         _log.warning("email: unknown kind %r, following the default", category)
-        return default_enabled()
     if company_id is None:
-        return default_enabled()
+        return category is None or category in ALWAYS_SENT or default_enabled()
     company_uuid = company_id if isinstance(company_id, UUID) else UUID(str(company_id))
 
     def look_up(session: Session) -> bool:
+        if category not in SENT_WHEN_OFF and _school_shut(session, company_uuid):
+            return False
+        if category is None or category in ALWAYS_SENT:
+            return True
+        if category not in KINDS_BY_KEY:
+            return default_enabled()
         stored = stored_settings(session, company_uuid)
         return stored.get(category, default_enabled())
 
@@ -289,3 +300,9 @@ def email_enabled(
         return look_up(session)
     finally:
         session.close()
+
+
+def _school_shut(db: Session, company_id: UUID) -> bool:
+    from api.v1.tenants.accounts import school_shut
+
+    return school_shut(db, company_id)

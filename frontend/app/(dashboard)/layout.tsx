@@ -14,6 +14,8 @@ import { OfficeNetworkOnly } from "@/components/shared/OfficeNetworkOnly";
 import { Toaster } from "@/components/shared/Toaster";
 import { loginPathForCurrentPage } from "@/lib/login-redirect";
 import { isRouteOpenOffNetwork } from "@/lib/remote-access";
+import { isRouteOpenWhenOff } from "@/lib/tenants";
+import { SchoolSwitchedOff } from "@/components/tenants/SchoolSwitchedOff";
 import { OfflineShell } from "@/components/offline/OfflineShell";
 import { OfflineSync } from "@/components/offline/OfflineSync";
 
@@ -51,8 +53,19 @@ function DashboardGuard({ children }: { children: React.ReactNode }) {
 
   // Outside the office network only the user's apps available from home
   // answer (lib/remote-access.ts); the widgets of the others stay off.
-  const { off_network: offNetwork, remote_apps: remoteApps } = state.user;
+  const { off_network: offNetwork, remote_apps: remoteApps, school } = state.user;
   const homeApps = remoteApps ?? [];
+  // A switched-off or closed school (lib/tenants.ts) keeps only Settings →
+  // Subscription: the server refuses everything else.
+  const schoolShut = school?.state === "off" || school?.state === "closed";
+  if (schoolShut && !isRouteOpenWhenOff(pathname)) {
+    return (
+      <>
+        <Toaster />
+        <SchoolSwitchedOff isAdmin={state.user.is_admin} closed={school?.state === "closed"} />
+      </>
+    );
+  }
 
   return (
     <>

@@ -20,6 +20,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from starlette import status
 
+from api.v1.tenants.accounts import school_shut
 from core.config import config
 
 from .. import sources, spam
@@ -97,7 +98,7 @@ def site_for_host(
 ) -> WebSite:
     """The switched-on site that answers on ``host``, or 404."""
     domain = find_domain(db, host)
-    if domain is None:
+    if domain is None or school_shut(db, domain.company_id):
         raise not_found()
     site = db.query(WebSite).filter(WebSite.company_id == domain.company_id).first()
     if site is None or not site.is_published:

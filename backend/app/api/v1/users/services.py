@@ -193,6 +193,11 @@ def create_new_user(user: UserCreate, db: Session, *, company_id: UUID | None = 
             ),
         )
 
+    if company_id is not None:
+        from api.v1.tenants.limits import check_staff
+
+        check_staff(db, company_id, adding=1)
+
     # Generate a cryptographically random 16-char temporary password
     alphabet = string.ascii_letters + string.digits + "!@#$%^&*"
     temp_password = "".join(secrets.choice(alphabet) for _ in range(16))
@@ -571,6 +576,11 @@ def update_user(
             "Apps available from home need an allowed IP list first.",
         )
     if data.active is not None:
+        if data.active and not user.active and user.email_verified and user.company_id:
+            # Switching a staff account back on counts against the plan.
+            from api.v1.tenants.limits import check_staff
+
+            check_staff(db, user.company_id, adding=1)
         if user.active and not data.active:
             revoke_trusted_devices(db, user.id, reason="deactivated")
         user.active = data.active

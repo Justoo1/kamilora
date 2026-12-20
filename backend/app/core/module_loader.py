@@ -51,11 +51,18 @@ def auto_register_modules(app):
                 # so routes that name no app are covered too.
                 from api.v1.auth.remote_access import network_guard
 
+                # The school's state (Phase 15): read-only, switched off, or
+                # a support session (api/v1/tenants/guard.py).
+                from api.v1.tenants.guard import tenant_guard
+
                 app.include_router(
                     controller_module.router,
                     prefix=f"/{module_name}",
                     tags=[module_name],
-                    dependencies=[Depends(network_guard(module_name))],
+                    dependencies=[
+                        Depends(network_guard(module_name)),
+                        Depends(tenant_guard(module_name)),
+                    ],
                 )
                 logger.info(f"✓ Registered: {module_name}")
 

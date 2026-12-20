@@ -15,7 +15,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, tuple_
 from sqlalchemy.orm import Session, joinedload
 
-from api.v1.company.services import get_company
+from api.v1.company.services import get_company, installed_apps_for
 from api.v1.user_profiles.models import UserProfile
 from api.v1.users.models import User
 from core.cache import get_online_user_ids, publish_to_user
@@ -1498,14 +1498,13 @@ def get_admin_settings(db: Session, company_id: UUID) -> AdminSettingsResponse:
     from .catchup import ai_available
 
     company = get_company(db, company_id)
+    installed = installed_apps_for(db, company_id)
     return AdminSettingsResponse(
         message_retention_days=company.synapse_message_retention_days,
         reply_reminder_minutes=company.synapse_reply_reminder_minutes,
         ai_catchup_enabled=bool(company.synapse_ai_catchup_enabled),
-        ai_available=ai_available(company.installed_apps),
-        ai_provider=(
-            config.AI_PROVIDER if ai_available(company.installed_apps) else None
-        ),
+        ai_available=ai_available(installed),
+        ai_provider=(config.AI_PROVIDER if ai_available(installed) else None),
     )
 
 
@@ -1525,7 +1524,9 @@ def update_admin_settings(
         # Can't be switched on where the AI module isn't enabled for the region
         # (the page hides it; this stops it being turned on behind the page's
         # back). Switching it off is always allowed.
-        if changes["ai_catchup_enabled"] and not ai_available(company.installed_apps):
+        if changes["ai_catchup_enabled"] and not ai_available(
+            installed_apps_for(db, company_id)
+        ):
             raise field_error(
                 "ai_catchup_enabled",
                 "AI isn't enabled for this region, so AI catch-up can't be turned on.",

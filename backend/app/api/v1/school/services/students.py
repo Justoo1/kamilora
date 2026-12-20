@@ -434,6 +434,9 @@ def create_student(
         admission_date=data.admission_date,
         left_on=None,
     )
+    from ..limits import check_students
+
+    check_students(db, company_id, adding=1)
     target_class = None
     if data.class_id is not None:
         from .enrollments import check_can_enroll, load_class
@@ -513,6 +516,10 @@ def update_student(
         old_status != StudentStatus.active and new_status == StudentStatus.active
     )
 
+    if returning:
+        from ..limits import check_students
+
+        check_students(db, company_id, adding=1)
     if leaving and fields.get("left_on") is None:
         fields["left_on"] = company_today(db, company_id)
     if returning:

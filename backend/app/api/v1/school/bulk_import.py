@@ -399,6 +399,9 @@ async def import_file(
         db.query(Company.default_currency).filter(Company.id == company_id).scalar()
         or "USD"
     )
+    from .limits import check_students
+
+    check_students(db, company_id, adding=len(to_create))
     guardians: dict = {}
     typed = frozenset(
         item["data"].student_number.upper()

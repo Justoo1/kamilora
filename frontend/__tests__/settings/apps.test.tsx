@@ -63,6 +63,22 @@ describe("Settings → Apps", () => {
     expect(screen.getAllByText("Not offered on this server").length).toBeGreaterThan(0);
   });
 
+  it("names the plan when it is what leaves an app out", async () => {
+    mockGet.mockResolvedValue({
+      installed_apps: null,
+      offered_apps: ["dashboard", "settings", "hr"],
+      core_apps: CORE,
+      plan_limits_apps: true,
+    });
+    render(<AppsSettingsPage />);
+    expect(await screen.findByRole("switch", { name: "Accounting installed" })).toBeDisabled();
+    expect(screen.getAllByText("Not in your plan").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Settings → Subscription" })).toHaveAttribute(
+      "href",
+      "/settings/subscription",
+    );
+  });
+
   it("saves the chosen apps, says Saved and refreshes the launcher", async () => {
     render(<AppsSettingsPage />);
     fireEvent.click(await screen.findByRole("switch", { name: "Accounting installed" }));

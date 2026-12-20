@@ -39,6 +39,9 @@ export type CompanyApps = {
   offered_apps: string[] | null;
   /** Always installed (Dashboard, Settings). */
   core_apps: string[];
+  /** The school's plan names its apps (Phase 15): `offered_apps` is what the
+   *  server and the plan both allow. */
+  plan_limits_apps?: boolean;
 };
 
 export async function getCompanyApps(): Promise<CompanyApps> {

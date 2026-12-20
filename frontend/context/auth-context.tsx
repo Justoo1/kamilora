@@ -14,6 +14,7 @@ import { authStore } from "@/store/auth-store";
 import { getDeviceId } from "@/lib/device-id";
 import { loginPathForCurrentPage } from "@/lib/login-redirect";
 import { OFFICE_ONLY_EVENT } from "@/lib/remote-access";
+import { SCHOOL_STATE_EVENT, type SchoolStatus } from "@/lib/tenants";
 import {
   broadcastLogout,
   onAuthBroadcast,
@@ -87,6 +88,11 @@ export type SessionUser = {
   /** A family's sign-in to the school portal (backend api/v1/portal): it
    *  opens /portal only. Null/absent for staff. */
   portal_kind?: "guardian" | "student" | null;
+  /** Runs the server: the operator console (backend api/v1/tenants). */
+  is_operator?: boolean;
+  /** The school's state: trial, read-only, switched off; a support session
+   *  (lib/tenants.ts). Null for an account with no company. */
+  school?: SchoolStatus | null;
 };
 
 /** The countdown before a session limit signs the user out. */
@@ -1022,7 +1028,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void refreshUser();
     }
     window.addEventListener(OFFICE_ONLY_EVENT, onOfficeOnly);
-    return () => window.removeEventListener(OFFICE_ONLY_EVENT, onOfficeOnly);
+    // The same for the school's state (lib/tenants.ts): it became read-only
+    // or was switched off since /users/me was read.
+    window.addEventListener(SCHOOL_STATE_EVENT, onOfficeOnly);
+    return () => {
+      window.removeEventListener(OFFICE_ONLY_EVENT, onOfficeOnly);
+      window.removeEventListener(SCHOOL_STATE_EVENT, onOfficeOnly);
+    };
   }, [refreshUser]);
 
   // ── Context value ─────────────────────────────────────────────────────────

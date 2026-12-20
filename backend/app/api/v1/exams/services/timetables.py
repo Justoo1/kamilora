@@ -39,7 +39,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from api.v1.calendar.models import AttendeeStatus, CalendarAttendee, CalendarEvent
-from api.v1.company.models import Company
 from api.v1.school.models import (
     SchClass,
     SchClassSubject,
@@ -153,8 +152,9 @@ def portal_on(db: Session, company_id: UUID) -> bool:
     """The portal app is on for the company and has said how to announce."""
     if not _ANNOUNCERS:
         return False
-    company = db.get(Company, company_id)
-    installed = company.installed_apps if company is not None else None
+    from api.v1.company.services import installed_apps_for
+
+    installed = installed_apps_for(db, company_id)
     return app_enabled("portal", config.ENABLED_APPS, installed)
 
 

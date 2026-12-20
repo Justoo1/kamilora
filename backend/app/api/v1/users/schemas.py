@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr, Field, computed_field, field_validator
 
 from api.v1.auth.remote_access import clean_remote_apps
 from api.v1.security_groups.schemas import SecurityGroupResponse
+from api.v1.tenants.schemas import SchoolStatus
 from api.v1.user_profiles.schemas import UserProfileResponse
 from core.apps import effective_enabled_apps
 from core.config import config as app_config
@@ -146,6 +147,10 @@ class MeResponse(UserResponse):
     # This request came from outside the user's IP list: only `remote_apps`
     # answer (auth/remote_access.py), so the launcher locks the rest.
     off_network: bool = False
+    # Phase 15: an operator of the server (the operator console), and the
+    # school's state (trial, read-only, switched off; a support session).
+    is_operator: bool = False
+    school: SchoolStatus | None = None
 
 
 class RemoteAppOption(BaseModel):

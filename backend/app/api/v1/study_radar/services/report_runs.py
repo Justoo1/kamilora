@@ -236,6 +236,7 @@ def execute(db: Session, run_id: UUID, *, company_id: UUID) -> ReportRun:
             subdir=STORAGE_SUBDIR,
             filename=filename,
             mime_type=MIME_TYPES[output_format],
+            company_id=run.company_id,
         )
 
         run.status = ReportStatus.succeeded

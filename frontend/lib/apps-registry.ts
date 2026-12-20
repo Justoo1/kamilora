@@ -507,6 +507,22 @@ export const ALL_APPS: AppModule[] = [
   },
 ];
 
+/**
+ * The operator console (Phase 15, backend api/v1/tenants): shown in the
+ * launcher to operators only (`/users/me` `is_operator`), never by group or
+ * by being a school's administrator, so it is not in ALL_APPS.
+ */
+export const OPERATOR_APP: AppModule = {
+  id: "operator",
+  name: "Operator",
+  description: "Schools, plans and sign-up on this server",
+  icon: Building2,
+  href: "/operator/schools",
+  tags: ["operator", "schools", "plans", "tenants", "subscriptions"],
+  category: "core",
+  roles: [],
+};
+
 export const CATEGORIES: Record<
   AppCategory,
   { label: string; color: string; dot: string }

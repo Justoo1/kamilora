@@ -1,0 +1,547 @@
+"use client";
+
+/**
+ * Operator console → a school: its use against its plan's limits, its plan,
+ * its state (with a reason, a hold and its release), the date it is covered
+ * until, and its history. Every change asks for a reason and is written to
+ * the history; the lines marked "Shown to the school" appear on the school's
+ * Settings → Subscription.
+ */
+
+import { use, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarPlus, Pause, Play, PlayCircle, Repeat, ToggleLeft } from "lucide-react";
+
+import {
+  CheckField,
+  ErpInput,
+  ErpSelect,
+  ErpTextarea,
+  Field,
+  GhostButton,
+  PageHeader,
+  PrimaryButton,
+  StatusPill,
+} from "@/components/erp";
+import { Modal } from "@/components/shared/Modal";
+import { RecordNotFound } from "@/components/shared/RecordNotFound";
+import { SearchableSelect } from "@/components/shared/SearchableSelect";
+import { useSettings } from "@/context/settings-context";
+import { clearField, fieldErrorsFrom, formErrorFrom, isNotFound, type FieldErrors } from "@/lib/api-errors";
+import { todayIsoInZone } from "@/lib/format";
+import { queryKeys } from "@/lib/query-keys";
+import {
+  PLAN_LIMITS,
+  SETTABLE_STATES,
+  SIGNUP_LABELS,
+  STATE_LABELS,
+  STATE_TONES,
+  changeSchoolHold,
+  changeSchoolPlan,
+  changeSchoolState,
+  extendSchoolCover,
+  getSchool,
+  listPlans,
+  runSchoolNow,
+  usageText,
+  type AccountState,
+  type SchoolDetail,
+} from "@/lib/tenants";
+import { toast } from "@/lib/toast";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
+
+const CRUMBS = [
+  { label: "Operator", href: "/operator/schools" },
+  { label: "Schools", href: "/operator/schools" },
+];
+
+type Dialog = "plan" | "state" | "hold" | "cover" | null;
+
+function FieldError({ message }: { message?: string }) {
+  return message ? <p className="text-xs text-destructive">{message}</p> : null;
+}
+
+/** The reason box every change asks for. */
+function ReasonField({
+  value,
+  error,
+  onChange,
+}: {
+  value: string;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field label="Reason" required help="Written to the school's history.">
+      <ErpTextarea
+        rows={2}
+        value={value}
+        maxLength={PLAN_LIMITS.reason}
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <FieldError message={error} />
+    </Field>
+  );
+}
+
+/** A dialog's form: reason required, field errors from the server, unsaved
+ *  changes guarded, closed and refreshed on success. */
+function ChangeDialog({
+  title,
+  school,
+  dirty,
+  check,
+  send,
+  onClose,
+  children,
+}: {
+  title: string;
+  school: SchoolDetail;
+  dirty: boolean;
+  check: () => FieldErrors;
+  send: () => Promise<SchoolDetail>;
+  onClose: (saved?: SchoolDetail) => void;
+  children: (errors: FieldErrors, clear: (field: string) => void) => React.ReactNode;
+}) {
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const mutation = useMutation({
+    mutationFn: send,
+    onSuccess: (saved) => {
+      toast("Saved");
+      onClose(saved);
+    },
+    onError: (err) => {
+      setErrors(fieldErrorsFrom(err));
+      setFormError(formErrorFrom(err, "Couldn't save the change."));
+    },
+  });
+  const { guard, dialog } = useUnsavedChanges(dirty && !mutation.isPending && !mutation.isSuccess);
+  const close = () => guard(() => onClose());
+  const clear = (field: string) => {
+    setErrors((prev) => clearField(prev, field));
+    setFormError(null);
+  };
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const problems = check();
+    setErrors(problems);
+    setFormError(null);
+    if (Object.keys(problems).length === 0) mutation.mutate();
+  };
+  return (
+    <>
+      <Modal open onClose={close} title={`${title}: ${school.school_name}`} maxWidth="max-w-lg">
+        <form onSubmit={submit} noValidate className="space-y-4">
+          {children(errors, clear)}
+          {formError && (
+            <p role="alert" className="text-sm text-destructive">
+              {formError}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <GhostButton onClick={close} disabled={mutation.isPending}>
+              Cancel
+            </GhostButton>
+            <PrimaryButton type="submit" disabled={mutation.isPending || !dirty} title={dirty ? undefined : "Nothing has changed yet"}>
+              {mutation.isPending ? "Saving…" : "Save"}
+            </PrimaryButton>
+          </div>
+        </form>
+      </Modal>
+      {dialog}
+    </>
+  );
+}
+
+function reasonProblem(reason: string): FieldErrors {
+  return reason.trim() ? {} : { reason: "Reason is required." };
+}
+
+function PlanDialog({ school, onClose }: { school: SchoolDetail; onClose: (saved?: SchoolDetail) => void }) {
+  const [planId, setPlanId] = useState(school.plan?.id ?? "");
+  const [atNext, setAtNext] = useState(false);
+  const [reason, setReason] = useState("");
+  const { data: plans } = useQuery({
+    queryKey: queryKeys.tenants.plans.list({ active: true, size: 100 }),
+    queryFn: () => listPlans({ active: true, size: 100 }),
+  });
+  const options = [
+    { value: "", label: "No plan (no limits, never billed)" },
+    ...(plans?.items ?? []).map((p) => ({ value: p.id, label: `${p.name} (${p.code})` })),
+  ];
+  return (
+    <ChangeDialog
+      title="Change plan"
+      school={school}
+      dirty={planId !== (school.plan?.id ?? "") || Boolean(reason.trim())}
+      check={() => reasonProblem(reason)}
+      send={() => changeSchoolPlan(school.id, { plan_id: planId || null, at_next_period: atNext, reason: reason.trim() })}
+      onClose={onClose}
+    >
+      {(errors, clear) => (
+        <>
+          <Field label="Plan">
+            <SearchableSelect
+              value={planId}
+              onChange={(value) => {
+                setPlanId(value);
+                clear("plan_id");
+              }}
+              options={options}
+            />
+            <FieldError message={errors.plan_id} />
+          </Field>
+          {school.plan && (
+            <CheckField
+              label="From the next period"
+              help="The school keeps its plan until the period it has paid for ends."
+              checked={atNext}
+              onChange={setAtNext}
+            />
+          )}
+          {!school.plan && planId && (
+            <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[13px] text-muted-foreground">
+              A school with no plan starts the plan&apos;s trial today, or a first period when the plan has no trial.
+            </p>
+          )}
+          <ReasonField
+            value={reason}
+            error={errors.reason}
+            onChange={(v) => {
+              setReason(v);
+              clear("reason");
+            }}
+          />
+        </>
+      )}
+    </ChangeDialog>
+  );
+}
+
+function StateDialog({ school, onClose }: { school: SchoolDetail; onClose: (saved?: SchoolDetail) => void }) {
+  const [state, setState] = useState<AccountState>(school.state === "closed" ? "off" : school.state);
+  const [hold, setHold] = useState(school.held);
+  const [reason, setReason] = useState("");
+  return (
+    <ChangeDialog
+      title="Change state"
+      school={school}
+      dirty={state !== school.state || hold !== school.held || Boolean(reason.trim())}
+      check={() => reasonProblem(reason)}
+      send={() => changeSchoolState(school.id, { state, hold, reason: reason.trim() })}
+      onClose={onClose}
+    >
+      {(errors, clear) => (
+        <>
+          <Field label="State" required>
+            <ErpSelect
+              value={state}
+              onChange={(e) => {
+                setState(e.target.value as AccountState);
+                clear("state");
+              }}
+            >
+              {SETTABLE_STATES.map((s) => (
+                <option key={s} value={s}>
+                  {STATE_LABELS[s]}
+                </option>
+              ))}
+            </ErpSelect>
+            <FieldError message={errors.state} />
+          </Field>
+          <CheckField
+            label="Hold this state"
+            help="The hourly check leaves a held school as it is until it is released."
+            checked={hold}
+            onChange={setHold}
+          />
+          <ReasonField
+            value={reason}
+            error={errors.reason}
+            onChange={(v) => {
+              setReason(v);
+              clear("reason");
+            }}
+          />
+        </>
+      )}
+    </ChangeDialog>
+  );
+}
+
+function HoldDialog({ school, onClose }: { school: SchoolDetail; onClose: (saved?: SchoolDetail) => void }) {
+  const [reason, setReason] = useState("");
+  const held = !school.held;
+  return (
+    <ChangeDialog
+      title={held ? "Hold" : "Release"}
+      school={school}
+      dirty={Boolean(reason.trim())}
+      check={() => reasonProblem(reason)}
+      send={() => changeSchoolHold(school.id, { held, reason: reason.trim() })}
+      onClose={onClose}
+    >
+      {(errors, clear) => (
+        <>
+          <p className="text-[13px] text-muted-foreground">
+            {held
+              ? `The school stays ${school.state_label.toLowerCase()} whatever its dates say, until it is released.`
+              : "The hourly check manages the school's state again from its next run."}
+          </p>
+          <ReasonField
+            value={reason}
+            error={errors.reason}
+            onChange={(v) => {
+              setReason(v);
+              clear("reason");
+            }}
+          />
+        </>
+      )}
+    </ChangeDialog>
+  );
+}
+
+function CoverDialog({ school, onClose }: { school: SchoolDetail; onClose: (saved?: SchoolDetail) => void }) {
+  const { settings } = useSettings();
+  const today = todayIsoInZone(settings.timezone ?? "UTC");
+  const [until, setUntil] = useState(school.covered_until ?? "");
+  const [reason, setReason] = useState("");
+  return (
+    <ChangeDialog
+      title={school.state === "trial" ? "Extend the trial" : "Change covered until"}
+      school={school}
+      dirty={until !== (school.covered_until ?? "") || Boolean(reason.trim())}
+      check={() => {
+        const errors = reasonProblem(reason);
+        if (!until) errors.until = "Covered until is required.";
+        else if (until < today) errors.until = "Covered until can't be in the past.";
+        return errors;
+      }}
+      send={() => extendSchoolCover(school.id, { until, reason: reason.trim() })}
+      onClose={onClose}
+    >
+      {(errors, clear) => (
+        <>
+          <Field
+            label="Covered until"
+            required
+            help="The last day the school is paid for, or on trial. A later date brings a read-only or switched-off school back at once."
+          >
+            <ErpInput
+              type="date"
+              min={today}
+              value={until}
+              aria-invalid={errors.until ? true : undefined}
+              onChange={(e) => {
+                setUntil(e.target.value);
+                clear("until");
+              }}
+            />
+            <FieldError message={errors.until} />
+          </Field>
+          <ReasonField
+            value={reason}
+            error={errors.reason}
+            onChange={(v) => {
+              setReason(v);
+              clear("reason");
+            }}
+          />
+        </>
+      )}
+    </ChangeDialog>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2 text-sm">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-border bg-card">
+      <h2 className="border-b border-border px-4 py-3 text-sm font-semibold text-foreground">{title}</h2>
+      <div className="px-4 py-2">{children}</div>
+    </section>
+  );
+}
+
+export default function OperatorSchoolPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const queryClient = useQueryClient();
+  const { formatDate, formatDateTime } = useSettings();
+  const [dialog, setDialog] = useState<Dialog>(null);
+
+  const { data: school, error, isLoading } = useQuery({
+    queryKey: queryKeys.tenants.schools.detail(id),
+    queryFn: () => getSchool(id),
+    retry: (count, err) => !isNotFound(err) && count < 2,
+  });
+
+  const saved = (detail?: SchoolDetail) => {
+    setDialog(null);
+    if (detail) {
+      queryClient.setQueryData(queryKeys.tenants.schools.detail(id), detail);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.tenants.schools.all() });
+    }
+  };
+
+  const run = useMutation({
+    mutationFn: () => runSchoolNow(id),
+    onSuccess: (detail) => {
+      saved(detail);
+      toast("Checked");
+    },
+  });
+
+  if (isNotFound(error)) {
+    return <RecordNotFound listHref="/operator/schools" listLabel="Schools" what="school" />;
+  }
+  if (isLoading || !school) {
+    return (
+      <div className="p-6 text-sm text-muted-foreground">
+        {error ? formErrorFrom(error, "Couldn't load the school.") : "Loading…"}
+      </div>
+    );
+  }
+
+  const closed = school.state === "closed";
+  const deleted = Boolean(school.deleted_at);
+  const locked = closed || deleted;
+  const lockedWhy = deleted ? "This school's data has been deleted." : "This school is closed.";
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <PageHeader
+        crumbs={CRUMBS}
+        title={school.school_name}
+        status={
+          <span className="inline-flex items-center gap-1">
+            <StatusPill tone={STATE_TONES[school.state]}>{school.state_label}</StatusPill>
+            {school.held && <StatusPill tone="neutral">Held</StatusPill>}
+          </span>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <GhostButton onClick={() => setDialog("plan")} disabled={deleted} title={deleted ? lockedWhy : undefined}>
+              <Repeat className="size-3.5" aria-hidden="true" />
+              Change plan
+            </GhostButton>
+            <GhostButton onClick={() => setDialog("state")} disabled={locked} title={locked ? lockedWhy : undefined}>
+              <ToggleLeft className="size-3.5" aria-hidden="true" />
+              Change state
+            </GhostButton>
+            <GhostButton onClick={() => setDialog("hold")} disabled={locked} title={locked ? lockedWhy : undefined}>
+              {school.held ? <Play className="size-3.5" aria-hidden="true" /> : <Pause className="size-3.5" aria-hidden="true" />}
+              {school.held ? "Release" : "Hold"}
+            </GhostButton>
+            <GhostButton
+              onClick={() => setDialog("cover")}
+              disabled={locked || !school.plan}
+              title={locked ? lockedWhy : !school.plan ? "Give the school a plan first" : undefined}
+            >
+              <CalendarPlus className="size-3.5" aria-hidden="true" />
+              {school.state === "trial" ? "Extend trial" : "Covered until"}
+            </GhostButton>
+            <PrimaryButton
+              onClick={() => run.mutate()}
+              disabled={run.isPending || locked || !school.plan}
+              title={
+                locked ? lockedWhy : !school.plan ? "A school with no plan is never checked" : "Run the hourly check for this school now"
+              }
+            >
+              <PlayCircle className="size-3.5" aria-hidden="true" />
+              {run.isPending ? "Checking…" : "Check now"}
+            </PrimaryButton>
+          </div>
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-auto">
+        {run.error && (
+          <p role="alert" className="border-b border-destructive/30 bg-destructive/5 px-6 py-3 text-sm text-destructive">
+            {formErrorFrom(run.error, "Couldn't run the check.")}
+          </p>
+        )}
+        <div className="grid gap-4 p-4 sm:p-6 lg:grid-cols-2">
+          <Panel title="Account">
+            <dl className="divide-y divide-border">
+              <Row label="State">
+                {school.state_label}
+                {school.state_since && (
+                  <span className="text-muted-foreground"> since {formatDateTime(school.state_since)}</span>
+                )}
+              </Row>
+              {school.state_reason && <Row label="Reason">{school.state_reason}</Row>}
+              <Row label="Covered until">{school.covered_until ? formatDate(school.covered_until) : "No end"}</Row>
+              {school.delete_after && <Row label="Data deleted after">{formatDate(school.delete_after)}</Row>}
+              <Row label="Signed up">{SIGNUP_LABELS[school.signed_up_via] ?? school.signed_up_via}</Row>
+              <Row label="Since">{school.created_at ? formatDate(school.created_at) : ""}</Row>
+              <Row label="Last sign-in">{school.last_active_at ? formatDateTime(school.last_active_at) : "Never"}</Row>
+              <Row label="Support access">
+                {school.support_until ? `On until ${formatDateTime(school.support_until)}` : "Off"}
+              </Row>
+            </dl>
+          </Panel>
+
+          <Panel title="Plan and use">
+            <dl className="divide-y divide-border">
+              <Row label="Plan">{school.plan ? `${school.plan.name} (${school.plan.code})` : "No plan"}</Row>
+              {school.next_plan && <Row label="From the next period">{school.next_plan.name}</Row>}
+              <Row label="Active students">{usageText(school.usage.students, school.usage.max_students)}</Row>
+              <Row label="Staff accounts">{usageText(school.usage.staff, school.usage.max_staff)}</Row>
+              <Row label="Stored files (MB)">{usageText(school.usage.storage_mb, school.usage.max_storage_mb)}</Row>
+              <Row label="Administrators">
+                {school.admins.length === 0 ? (
+                  <span className="text-muted-foreground">None</span>
+                ) : (
+                  <ul>
+                    {school.admins.map((email) => (
+                      <li key={email} className="truncate" title={email}>
+                        {email}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Row>
+            </dl>
+          </Panel>
+
+          <section className="rounded-xl border border-border bg-card lg:col-span-2">
+            <h2 className="border-b border-border px-4 py-3 text-sm font-semibold text-foreground">History</h2>
+            {school.events.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-muted-foreground">Nothing yet.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {school.events.map((e) => (
+                  <li key={e.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-sm text-foreground">{e.body}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {e.created_at ? formatDateTime(e.created_at) : ""}
+                        {e.actor_name ? ` · ${e.actor_name}` : " · Automatic"}
+                      </p>
+                    </div>
+                    {e.visible_to_school && <StatusPill tone="info">Shown to the school</StatusPill>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {dialog === "plan" && <PlanDialog school={school} onClose={saved} />}
+      {dialog === "state" && <StateDialog school={school} onClose={saved} />}
+      {dialog === "hold" && <HoldDialog school={school} onClose={saved} />}
+      {dialog === "cover" && <CoverDialog school={school} onClose={saved} />}
+    </div>
+  );
+}

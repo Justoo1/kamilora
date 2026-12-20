@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGrid, Loader2, Save, Search } from "lucide-react";
@@ -142,6 +143,15 @@ export default function AppsSettingsPage() {
             Uninstalling an app hides it from everyone. Nothing is deleted: install it again and its
             records are all still there. Dashboard and Settings are always installed.
           </p>
+          {server.plan_limits_apps && (
+            <p className="text-xs text-muted-foreground">
+              Your plan decides which apps can be installed. To use one it leaves out, change plan in{" "}
+              <Link href="/settings/subscription" className="font-medium text-primary hover:underline">
+                Settings → Subscription
+              </Link>
+              .
+            </p>
+          )}
         </div>
 
         <div className="relative px-1">
@@ -168,7 +178,9 @@ export default function AppsSettingsPage() {
                 const why = isCore
                   ? "Always installed"
                   : !isOffered
-                    ? "Not offered on this server"
+                    ? server.plan_limits_apps
+                      ? "Not in your plan"
+                      : "Not offered on this server"
                     : undefined;
                 const Icon = app.icon;
                 return (

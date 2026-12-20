@@ -1177,4 +1177,19 @@ export const queryKeys = {
       announcement:  (id: string) => ["portal", "family", "announcement", id] as const,
     },
   },
+  tenants: {
+    all: () => ["tenants"] as const,
+    schools: {
+      all:    () => ["tenants", "schools"] as const,
+      list:   (p: object) => ["tenants", "schools", "list", p] as const,
+      detail: (id: string) => ["tenants", "schools", "detail", id] as const,
+    },
+    plans: {
+      all:    () => ["tenants", "plans"] as const,
+      list:   (p: object) => ["tenants", "plans", "list", p] as const,
+      detail: (id: string) => ["tenants", "plans", "detail", id] as const,
+    },
+    settings: () => ["tenants", "settings"] as const,
+    my:       () => ["tenants", "my"] as const,
+  },
 };

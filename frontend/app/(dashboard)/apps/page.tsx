@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { useAuth } from "@/context/auth-context";
 import { AppLauncherClient } from "@/components/app-launcher/AppLauncherClient";
 import { AppLauncherSkeleton } from "@/components/app-launcher/AppLauncherSkeleton";
-import { getAppsForUser, grantedAppNames } from "@/lib/apps-registry";
+import { OPERATOR_APP, getAppsForUser, grantedAppNames } from "@/lib/apps-registry";
 
 export default function AppsPage() {
   const { state } = useAuth();
@@ -13,7 +13,11 @@ export default function AppsPage() {
   if (state.status !== "authenticated") return null; // DashboardGuard / proxy handles redirect
 
   const { user } = state;
-  const granted = getAppsForUser(user.is_admin, grantedAppNames(user), user.enabled_apps);
+  const granted = [
+    ...getAppsForUser(user.is_admin, grantedAppNames(user), user.enabled_apps),
+    // The people who run the server get the operator console (lib/tenants.ts).
+    ...(user.is_operator ? [OPERATOR_APP] : []),
+  ];
   // Outside the office network only the apps available from home answer
   // (lib/remote-access.ts); the rest would only show a refusal.
   const apps = user.off_network

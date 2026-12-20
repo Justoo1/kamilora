@@ -6,7 +6,9 @@ Two layers decide which apps appear in the launcher:
    all. ``None`` means every app.
 2. ``Company.installed_apps``, what the company has chosen to use from that
    offer (Settings → Apps). ``None`` means every app the deployment offers, so
-   a company that never opened the page keeps everything it had.
+   a company that never opened the page keeps everything it had. Its plan's
+   apps narrow it (Phase 15, ``narrow_by_plan``): read the company layer
+   through ``company/services.installed_apps_for``, never the column alone.
 
 App ids are the frontend launcher ids (``frontend/lib/apps-registry.ts``
 ``AppModule.id``, e.g. ``"sop-tracker"``), the same id space as
@@ -49,6 +51,19 @@ def clean_installed_apps(values: list[str] | None) -> list[str] | None:
             raise InvalidAppId(f"'{raw}' is not an app id")
         cleaned.add(app_id)
     return sorted(cleaned)
+
+
+def narrow_by_plan(
+    installed: list[str] | None, plan_apps: list[str] | None
+) -> list[str] | None:
+    """The company's choice narrowed by its plan's apps (Phase 15). ``None``
+    plan = no narrowing; the core apps always stay."""
+    if plan_apps is None:
+        return installed
+    allowed = set(plan_apps) | set(CORE_APPS)
+    if installed is None:
+        return sorted(allowed)
+    return sorted(set(installed) & allowed)
 
 
 def effective_enabled_apps(

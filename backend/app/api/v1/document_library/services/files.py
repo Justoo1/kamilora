@@ -152,6 +152,7 @@ def store(
         subdir=f"{STORAGE_SUBDIR}/{company_id}/{document_id}",
         filename=f"{uuid.uuid4()}.{upload.ext}",
         mime_type=upload.mime_type,
+        company_id=company_id,
     )
 
 

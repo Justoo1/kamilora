@@ -110,11 +110,17 @@ def _company(db: Session, company_id: UUID) -> Company:
 
 
 def installed_apps_for(db: Session, company_id: UUID | None) -> list[str] | None:
-    """The company's installed-apps list (None = every offered app). A user
-    with no company gets None: the deployment ceiling alone applies."""
+    """The company's layer of the app list: its Settings → Apps choice
+    narrowed by its plan's apps (None = every offered app). A user with no
+    company gets None: the deployment ceiling alone applies."""
     if company_id is None:
         return None
-    return db.query(Company.installed_apps).filter(Company.id == company_id).scalar()
+    from api.v1.tenants.limits import plan_apps
+
+    installed = (
+        db.query(Company.installed_apps).filter(Company.id == company_id).scalar()
+    )
+    return core_apps.narrow_by_plan(installed, plan_apps(db, company_id))
 
 
 def enabled_apps_for(db: Session, company_id: UUID | None) -> list[str] | None:
@@ -124,16 +130,25 @@ def enabled_apps_for(db: Session, company_id: UUID | None) -> list[str] | None:
     )
 
 
-def _apps_response(company: Company) -> CompanyAppsResponse:
+def _apps_response(db: Session, company: Company) -> CompanyAppsResponse:
+    """The page offers what both the deployment and the plan allow."""
+    from api.v1.tenants.limits import plan_apps
+
+    plan = plan_apps(db, company.id)
     return CompanyAppsResponse(
         installed_apps=company.installed_apps,
-        offered_apps=app_config.ENABLED_APPS,
+        offered_apps=core_apps.effective_enabled_apps(
+            app_config.ENABLED_APPS, core_apps.narrow_by_plan(None, plan)
+        )
+        if plan is not None
+        else app_config.ENABLED_APPS,
         core_apps=list(core_apps.CORE_APPS),
+        plan_limits_apps=plan is not None,
     )
 
 
 def get_apps(db: Session, company_id: UUID) -> CompanyAppsResponse:
-    return _apps_response(_company(db, company_id))
+    return _apps_response(db, _company(db, company_id))
 
 
 def set_apps(
@@ -146,7 +161,7 @@ def set_apps(
         raise field_error("installed_apps", f"{exc}.") from exc
     safe_commit(db)
     db.refresh(company)
-    return _apps_response(company)
+    return _apps_response(db, company)
 
 
 # ── Payment details (invoice remittance) ──────────────────────────────────────

@@ -1162,6 +1162,7 @@ def store_document(
         subdir=f"admissions/{row.company_id}/{row.id}",
         filename=f"{uuid.uuid4()}.{ext}",
         mime_type=mime,
+        company_id=row.company_id,
     )
     doc = AdmDocument(
         company_id=row.company_id,

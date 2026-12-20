@@ -89,10 +89,10 @@ describe("GroupsPage", () => {
       await waitFor(() => expect(screen.getByText("Total Assignments")).toBeInTheDocument());
     });
 
-    it("shows System Groups card with count 6", async () => {
+    it("shows Built-in Groups card with count 6", async () => {
       render(<GroupsPage />);
       await waitFor(() => {
-        expect(screen.getByText("System Groups")).toBeInTheDocument();
+        expect(screen.getByText("Built-in Groups")).toBeInTheDocument();
         expect(screen.getAllByText("6").length).toBeGreaterThanOrEqual(1);
       });
     });
@@ -108,10 +108,10 @@ describe("GroupsPage", () => {
       }
     });
 
-    it("marks all 6 system groups with a System badge", async () => {
+    it("marks all 6 built-in groups with a Built-in badge", async () => {
       render(<GroupsPage />);
       await waitFor(() => expect(screen.getByText("Administrator")).toBeInTheDocument());
-      const systemBadges = screen.getAllByText("System");
+      const systemBadges = screen.getAllByText("Built-in");
       expect(systemBadges).toHaveLength(6);
     });
   });

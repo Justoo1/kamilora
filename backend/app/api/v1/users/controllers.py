@@ -4,6 +4,7 @@ from fastapi import APIRouter, Body, Depends, Request, Response
 from fastapi_pagination import Page, paginate
 from starlette import status
 
+from api.v1.tenants.services import school_status
 from core.dependencies import CurrentCompany, DbSession
 from core.middlewares import limiter
 from core.utils import get_client_ip
@@ -68,6 +69,7 @@ def me(request: Request, db: DbSession, currentuser: CurrentUser):
             "session_max_hours": policy.max_hours,
             "off_network": is_off_network(user.allowed_ips, get_client_ip(request)),
             "company_installed_apps": installed_apps_for(db, user.company_id),
+            "school": school_status(db, user),
         }
     )
 
