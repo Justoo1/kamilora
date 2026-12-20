@@ -5,6 +5,7 @@
  */
 
 import { apiClient } from "@/lib/api-client";
+import type { PayerStatus, StartResult } from "@/lib/online-payments";
 import type { BulkDeleteResult, Page } from "@/lib/school";
 
 export type { BulkDeleteFailure, BulkDeleteResult, Page } from "@/lib/school";
@@ -202,6 +203,9 @@ export type SchoolDetail = SchoolListItem & {
   usage: Usage;
   admins: string[];
   events: SchoolEvent[];
+  invoices: SchoolInvoice[];
+  /** What stops invoices being issued; empty when billing is ready. */
+  billing_problems: string[];
 };
 
 export type SchoolListParams = {
@@ -231,11 +235,52 @@ export const extendSchoolCover = (id: string, body: { until: string; reason: str
   apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/cover`, body);
 export const runSchoolNow = (id: string) =>
   apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/run`, {});
+export const issueInvoiceNow = (id: string) =>
+  apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/invoice`, {});
+export const schoolInvoicePdf = (schoolId: string, invoiceId: string) =>
+  apiClient.getBlob(`${BASE}/operator/schools/${schoolId}/invoices/${invoiceId}/pdf`);
+
+// ── Invoices (Phase 15d) ──────────────────────────────────────────────────────
+
+export type InvoiceStatus = "open" | "paid" | "cancelled";
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
+  open: "Open",
+  paid: "Paid",
+  cancelled: "Cancelled",
+};
+
+export const INVOICE_STATUS_TONES: Record<InvoiceStatus, "neutral" | "good" | "warn" | "info"> = {
+  open: "warn",
+  paid: "good",
+  cancelled: "neutral",
+};
+
+/** A subscription invoice: the billing company's Accounting invoice. */
+export type SchoolInvoice = {
+  id: string;
+  number: string;
+  date: string;
+  due_date: string | null;
+  period_start: string;
+  period_end: string;
+  plan_name: string | null;
+  students: number;
+  amount: string;
+  /** What is still owed; 0 unless open. */
+  residual: string;
+  currency: string;
+  status: InvoiceStatus;
+  can_pay: boolean;
+};
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 
 export type OperatorSettingsInput = {
   billing_company_id: string | null;
+  /** In the billing company: the subscription income account and sales journal. */
+  income_account_id: string | null;
+  journal_id: string | null;
   signup_enabled: boolean;
   default_plan_id: string | null;
   grace_days: number;
@@ -244,10 +289,24 @@ export type OperatorSettingsInput = {
   invoice_days_before: number;
 };
 
+export type AccountingOption = { id: string; code: string | null; name: string };
+
 export type OperatorSettings = OperatorSettingsInput & {
   companies: { id: string; name: string }[];
   plans: PlanRef[];
+  income_accounts: AccountingOption[];
+  sales_journals: AccountingOption[];
+  billing_problems: string[];
+  /** Whether the billing company takes payments online. */
+  online_ready: boolean;
+  /** Invoices have been issued from it, so it can't change. */
+  billing_company_locked: boolean;
 };
+
+/** "4100 Subscriptions", or the name alone. */
+export function accountingOptionLabel(option: AccountingOption): string {
+  return option.code ? `${option.code} ${option.name}` : option.name;
+}
 
 export const getOperatorSettings = () =>
   apiClient.get<OperatorSettings>(`${BASE}/operator/settings`);
@@ -267,9 +326,54 @@ export type MySubscription = {
   usage: Usage;
   support_until: string | null;
   events: SchoolEvent[];
+  invoices: SchoolInvoice[];
+  /** Plans the school can choose, and its own. */
+  plans: Plan[];
+  can_pay_online: boolean;
+  bank_details: BankDetails | null;
+};
+
+export type BankDetails = {
+  bank_name: string | null;
+  bank_account_name: string | null;
+  bank_account_number: string | null;
+  bank_branch_code: string | null;
+  bank_swift_code: string | null;
+  payment_instructions: string | null;
 };
 
 export const getMySubscription = () => apiClient.get<MySubscription>(`${BASE}/my`);
+export const changeMyPlan = (planId: string) =>
+  apiClient.put<MySubscription>(`${BASE}/my/plan`, { plan_id: planId });
+export const myInvoicePdf = (invoiceId: string) =>
+  apiClient.getBlob(`${BASE}/my/invoices/${invoiceId}/pdf`);
+export const payMyInvoice = (invoiceId: string) =>
+  apiClient.post<StartResult>(`${BASE}/my/invoices/${invoiceId}/pay`, {});
+export const getMyPayment = (reference: string) =>
+  apiClient.get<PayerStatus>(`${BASE}/my/payments/${encodeURIComponent(reference)}`);
+
+/** The bank lines worth showing, labelled; empty when nothing is filled in. */
+export function bankLines(details: BankDetails | null): { label: string; value: string }[] {
+  if (!details) return [];
+  const rows: [string, string | null][] = [
+    ["Bank", details.bank_name],
+    ["Account name", details.bank_account_name],
+    ["Account number", details.bank_account_number],
+    ["Branch code", details.bank_branch_code],
+    ["SWIFT", details.bank_swift_code],
+  ];
+  return rows
+    .filter((row): row is [string, string] => !!row[1] && row[1].trim() !== "")
+    .map(([label, value]) => ({ label, value }));
+}
+
+/**
+ * When a plan change takes effect: at once during a trial (nothing has been
+ * paid for yet), otherwise from the next period.
+ */
+export function planChangeWhen(state: AccountState): "now" | "next_period" {
+  return state === "trial" ? "now" : "next_period";
+}
 
 /** A price in the billing company's currency: "GHS 1,200.00". */
 export function formatPrice(amount: string | number, currency: string): string {

@@ -3,17 +3,25 @@
 /**
  * Settings → Subscription (school administrators): where the school stands
  * with the people who run the server (backend `GET /tenants/my`): its state,
- * its plan, its use against the plan's limits and the history it is shown.
- * Open even while the school is read-only or switched off.
+ * its plan and changing it, its use against the plan's limits, its invoices
+ * (PDF, pay online), the bank details for a transfer and the history it is
+ * shown. Open even while the school is read-only or switched off. The
+ * payment page brings the administrator back with `?payment=<reference>`.
  */
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, History, Loader2, Package, Gauge } from "lucide-react";
+import { Banknote, CreditCard, FileText, History, Loader2, Package, Gauge } from "lucide-react";
 
 import { SettingsSection } from "@/components/settings/SettingsSection";
-import { PageHeader, StatusPill } from "@/components/erp";
+import { GhostButton, PageHeader, StatusPill } from "@/components/erp";
+import {
+  BankDetailsBlock,
+  InvoiceList,
+  PaymentNotice,
+  PlanChangeDialog,
+} from "@/components/tenants/SubscriptionBilling";
 import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import { formErrorFrom } from "@/lib/api-errors";
@@ -61,11 +69,18 @@ function UsageRow({ label, used, limit }: { label: string; used: number | string
   );
 }
 
-export default function SubscriptionPage() {
+/** The note about a payment just made, from `?payment=`. */
+function PaymentFromQuery() {
+  const reference = useSearchParams().get("payment");
+  return reference ? <PaymentNotice key={reference} reference={reference} /> : null;
+}
+
+function SubscriptionPage() {
   const router = useRouter();
   const { state } = useAuth();
   const { formatDate, formatDateTime } = useSettings();
   const isAdmin = state.status === "authenticated" && state.user.is_admin;
+  const [changing, setChanging] = useState(0);
 
   useEffect(() => {
     if (state.status === "authenticated" && !state.user.is_admin) router.replace("/apps");
@@ -99,6 +114,7 @@ export default function SubscriptionPage() {
               {formErrorFrom(error, "Couldn't load the subscription.")}
             </p>
           )}
+          {isAdmin && <PaymentFromQuery />}
           {sub && (
             <>
               <SettingsSection icon={CreditCard} title="Your account">
@@ -131,6 +147,11 @@ export default function SubscriptionPage() {
                         From the next period: <span className="font-medium text-foreground">{sub.next_plan.name}</span>.
                       </p>
                     )}
+                    {sub.state !== "closed" && sub.plans.length > 1 && (
+                      <div className="pt-2">
+                        <GhostButton onClick={() => setChanging((n) => n + 1)}>Change plan</GhostButton>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="py-3 text-sm text-muted-foreground">
@@ -144,6 +165,18 @@ export default function SubscriptionPage() {
                 <UsageRow label="Staff accounts (invitations included)" used={sub.usage.staff} limit={sub.usage.max_staff} />
                 <UsageRow label="Stored files (MB)" used={sub.usage.storage_mb} limit={sub.usage.max_storage_mb} />
               </SettingsSection>
+
+              {sub.plan && (
+                <SettingsSection icon={FileText} title="Invoices" description="Issued before each period starts">
+                  <InvoiceList invoices={sub.invoices} canPayOnline={sub.can_pay_online} />
+                </SettingsSection>
+              )}
+
+              {sub.plan && !sub.plan.is_free && (
+                <SettingsSection icon={Banknote} title="Paying by bank transfer">
+                  <BankDetailsBlock details={sub.bank_details} />
+                </SettingsSection>
+              )}
 
               <SettingsSection icon={History} title="History">
                 {sub.events.length === 0 ? (
@@ -166,6 +199,18 @@ export default function SubscriptionPage() {
           )}
         </div>
       </div>
+      {sub && changing > 0 && (
+        <PlanChangeDialog key={changing} sub={sub} open onClose={() => setChanging(0)} />
+      )}
     </div>
+  );
+}
+
+export default function Page() {
+  // useSearchParams needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <SubscriptionPage />
+    </Suspense>
   );
 }

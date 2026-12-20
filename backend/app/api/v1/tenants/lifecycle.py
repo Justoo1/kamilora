@@ -18,8 +18,9 @@ For a school with a plan and a ``covered_until`` date, not held, not closed:
   trial ends in 7 days, in 1 day; the school became read-only; it was
   switched off. Sent to the school's administrators.
 
-Billing (15d) adds its own step before the state step: issuing the next
-invoice and applying paid ones.
+Billing (15d, ``billing.cycle``) runs first for each school: paid invoices
+move ``covered_until``, a paid period's plan takes over, and the next invoice
+is issued ``invoice_days_before`` days before the cover ends.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from . import billing
 from .accounts import get_settings, log, set_state, today_for
 from .models import AccountState, TntAccount, TntInvoice, TntSettings
 from .notices import notify_admins
@@ -176,8 +178,16 @@ def run(db: Session, *, account_ids: list[UUID] | None = None) -> int:
     for account_id in [a.id for a in query.all()]:
         account = db.get(TntAccount, account_id)
         before = account.state
+        today = today_for(db, account.school_id)
         try:
-            step(db, account, settings, today_for(db, account.school_id))
+            billing.cycle(db, account, settings, today)
+        except Exception:
+            # A school whose invoice can't be issued still gets its state step.
+            db.rollback()
+            _log.exception("tenants: billing failed for account %s", account_id)
+            account = db.get(TntAccount, account_id)
+        try:
+            step(db, account, settings, today)
             db.commit()
         except Exception:
             db.rollback()

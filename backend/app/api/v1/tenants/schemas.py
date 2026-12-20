@@ -165,6 +165,27 @@ class EventOut(BaseModel):
     created_at: datetime | None
 
 
+class InvoiceOut(BaseModel):
+    """A subscription invoice (the billing company's Accounting invoice)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    number: str
+    date: date
+    due_date: date | None
+    period_start: date
+    period_end: date
+    plan_name: str | None
+    students: int
+    amount: Decimal
+    residual: Decimal
+    currency: str
+    #: open, paid or cancelled
+    status: str
+    can_pay: bool
+
+
 class SchoolDetail(SchoolListItem):
     next_plan: PlanRef | None
     state_since: datetime | None
@@ -178,6 +199,9 @@ class SchoolDetail(SchoolListItem):
     usage: UsageOut
     admins: list[str]
     events: list[EventOut]
+    invoices: list[InvoiceOut] = Field(default_factory=list)
+    #: What stops invoices being issued; empty when billing is ready.
+    billing_problems: list[str] = Field(default_factory=list)
 
 
 class PlanChange(BaseModel):
@@ -242,6 +266,9 @@ def _required(value: str, label: str) -> str:
 
 class SettingsIn(BaseModel):
     billing_company_id: UUID | None = None
+    #: In the billing company: subscription income, and the sales journal.
+    income_account_id: UUID | None = None
+    journal_id: UUID | None = None
     signup_enabled: bool = True
     default_plan_id: UUID | None = None
     grace_days: int = Field(default=14, ge=0, le=365)
@@ -255,14 +282,41 @@ class CompanyRef(BaseModel):
     name: str
 
 
+class AccountingOption(BaseModel):
+    id: UUID
+    code: str | None
+    name: str
+
+
 class SettingsOut(SettingsIn):
     model_config = ConfigDict(from_attributes=True)
 
     companies: list[CompanyRef] = Field(default_factory=list)
     plans: list[PlanRef] = Field(default_factory=list)
+    #: The billing company's income accounts and sales journals.
+    income_accounts: list[AccountingOption] = Field(default_factory=list)
+    sales_journals: list[AccountingOption] = Field(default_factory=list)
+    billing_problems: list[str] = Field(default_factory=list)
+    #: Whether the billing company takes payments online.
+    online_ready: bool = False
+    #: Invoices have been issued from it, so it can't change.
+    billing_company_locked: bool = False
 
 
 # ── The school's own view ─────────────────────────────────────────────────────
+
+
+class BankDetails(BaseModel):
+    bank_name: str | None = None
+    bank_account_name: str | None = None
+    bank_account_number: str | None = None
+    bank_branch_code: str | None = None
+    bank_swift_code: str | None = None
+    payment_instructions: str | None = None
+
+
+class MyPlanChange(BaseModel):
+    plan_id: UUID
 
 
 class MySubscription(BaseModel):
@@ -276,6 +330,12 @@ class MySubscription(BaseModel):
     usage: UsageOut
     support_until: datetime | None
     events: list[EventOut]
+    invoices: list[InvoiceOut] = Field(default_factory=list)
+    #: Plans the school can choose (active, offered at sign-up), and its own.
+    plans: list[PlanOut] = Field(default_factory=list)
+    #: Paying online through the billing company's gateway.
+    can_pay_online: bool = False
+    bank_details: BankDetails | None = None
 
 
 class SchoolStatus(BaseModel):

@@ -222,6 +222,8 @@ class TntInvoice(CoreModel):
     amount = Column(Numeric(12, 2), nullable=False)
     # covered_until was moved to period_end when it was paid.
     applied_at = Column(DateTime(timezone=True))
+    # Emailed to the school's administrators (once).
+    emailed_at = Column(DateTime(timezone=True))
 
     __table_args__ = (
         Index("uq_tnt_invoices_period", "account_id", "period_start", unique=True),

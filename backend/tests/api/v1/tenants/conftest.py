@@ -78,6 +78,9 @@ def plan(db):
     db.query(TntAccount).filter(TntAccount.next_plan_id == row.id).update(
         {TntAccount.next_plan_id: None}
     )
+    db.query(TntInvoice).filter(TntInvoice.plan_id == row.id).update(
+        {TntInvoice.plan_id: None}
+    )
     db.query(TntPlan).filter(TntPlan.id == row.id).delete()
     db.commit()
 

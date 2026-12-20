@@ -91,12 +91,15 @@ class StartedVia(str, enum.Enum):
     portal = "portal"
     pay_link = "pay_link"
     admissions = "admissions"
+    #: A school paying its subscription (Phase 15d, ``tenants/billing.py``).
+    subscription = "subscription"
 
 
 STARTED_VIA_LABELS = {
     "portal": "Family portal",
     "pay_link": "Emailed pay link",
     "admissions": "Application status page",
+    "subscription": "School subscription",
 }
 
 

@@ -14,11 +14,13 @@ from fastapi_pagination.ext.sqlalchemy import paginate as paginate_query
 
 from api.v1.auth.dependencies import CurrentUser, require_admin, require_operator
 from api.v1.auth.schemas import AccessTokenResponse
+from api.v1.online_payments.schemas import PayerStatus, StartOut
 from core.dependencies import CurrentCompany, DbSession
 from core.middlewares import limiter
+from core.report_engine import pdf_response
 from core.utils import get_client_ip
 
-from . import services, signup
+from . import billing, services, signup
 from .models import AccountState
 from .schemas import (
     BulkDeleteResult,
@@ -27,6 +29,7 @@ from .schemas import (
     HoldChange,
     InviteBatch,
     InviteResult,
+    MyPlanChange,
     MySubscription,
     OpeningOptions,
     PlanChange,
@@ -124,6 +127,24 @@ def run_lifecycle(db: DbSession, account_id: UUID):
     return services.school_detail(db, account_id)
 
 
+@router.post(
+    "/operator/schools/{account_id}/invoice",
+    response_model=SchoolDetail,
+    dependencies=operator,
+)
+def issue_invoice(db: DbSession, user: CurrentUser, account_id: UUID):
+    """Issue the next period's invoice now."""
+    return services.issue_invoice_now(db, account_id, actor_id=user.user_id)
+
+
+@router.get(
+    "/operator/schools/{account_id}/invoices/{invoice_id}/pdf", dependencies=operator
+)
+def operator_invoice_pdf(db: DbSession, account_id: UUID, invoice_id: UUID):
+    pdf, number = services.invoice_pdf_for(db, account_id, invoice_id)
+    return pdf_response(pdf, f"invoice-{number}".replace("/", "-"))
+
+
 @router.get(
     "/operator/opening-options", response_model=OpeningOptions, dependencies=operator
 )
@@ -213,6 +234,48 @@ def update_settings(db: DbSession, data: SettingsIn):
 @router.get("/my", response_model=MySubscription, dependencies=[Depends(require_admin)])
 def my_subscription(db: DbSession, company_id: CurrentCompany):
     return services.my_subscription(db, company_id)
+
+
+@router.put(
+    "/my/plan", response_model=MySubscription, dependencies=[Depends(require_admin)]
+)
+def my_change_plan(
+    db: DbSession, user: CurrentUser, company_id: CurrentCompany, data: MyPlanChange
+):
+    return services.my_change_plan(db, company_id, data, actor_id=user.user_id)
+
+
+@router.get("/my/invoices/{invoice_id}/pdf", dependencies=[Depends(require_admin)])
+def my_invoice_pdf(db: DbSession, company_id: CurrentCompany, invoice_id: UUID):
+    account = services.accounts.account_for(db, company_id)
+    pdf, number = services.invoice_pdf_for(db, account.id, invoice_id)
+    return pdf_response(pdf, f"invoice-{number}".replace("/", "-"))
+
+
+@router.post(
+    "/my/invoices/{invoice_id}/pay",
+    response_model=StartOut,
+    dependencies=[Depends(require_admin)],
+)
+def my_pay_invoice(
+    db: DbSession, user: CurrentUser, company_id: CurrentCompany, invoice_id: UUID
+):
+    """The gateway's payment page for the invoice's balance."""
+    from api.v1.users.models import User
+
+    account = services.accounts.account_for(db, company_id)
+    person = db.get(User, user.user_id)
+    return billing.start_payment(db, account, invoice_id, user=person)
+
+
+@router.get(
+    "/my/payments/{reference}",
+    response_model=PayerStatus,
+    dependencies=[Depends(require_admin)],
+)
+def my_payment(db: DbSession, company_id: CurrentCompany, reference: str):
+    account = services.accounts.account_for(db, company_id)
+    return billing.payment_status(db, account, reference)
 
 
 @router.post(

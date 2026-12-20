@@ -3,14 +3,14 @@
 /**
  * Operator console → a school: its use against its plan's limits, its plan,
  * its state (with a reason, a hold and its release), the date it is covered
- * until, and its history. Every change asks for a reason and is written to
+ * until, its invoices (and issuing the next one now), and its history. Every change asks for a reason and is written to
  * the history; the lines marked "Shown to the school" appear on the school's
  * Settings → Subscription.
  */
 
 import { use, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Pause, Play, PlayCircle, Repeat, ToggleLeft } from "lucide-react";
+import { AlertTriangle, CalendarPlus, FilePlus2, Pause, Play, PlayCircle, Repeat, ToggleLeft } from "lucide-react";
 
 import {
   CheckField,
@@ -26,6 +26,7 @@ import {
 import { Modal } from "@/components/shared/Modal";
 import { RecordNotFound } from "@/components/shared/RecordNotFound";
 import { SearchableSelect } from "@/components/shared/SearchableSelect";
+import { InvoiceList } from "@/components/tenants/SubscriptionBilling";
 import { useSettings } from "@/context/settings-context";
 import { clearField, fieldErrorsFrom, formErrorFrom, isNotFound, type FieldErrors } from "@/lib/api-errors";
 import { todayIsoInZone } from "@/lib/format";
@@ -41,8 +42,10 @@ import {
   changeSchoolState,
   extendSchoolCover,
   getSchool,
+  issueInvoiceNow,
   listPlans,
   runSchoolNow,
+  schoolInvoicePdf,
   usageText,
   type AccountState,
   type SchoolDetail,
@@ -402,6 +405,14 @@ export default function OperatorSchoolPage({ params }: { params: Promise<{ id: s
     },
   });
 
+  const issue = useMutation({
+    mutationFn: () => issueInvoiceNow(id),
+    onSuccess: (detail) => {
+      saved(detail);
+      toast("Invoice issued");
+    },
+  });
+
   if (isNotFound(error)) {
     return <RecordNotFound listHref="/operator/schools" listLabel="Schools" what="school" />;
   }
@@ -513,6 +524,56 @@ export default function OperatorSchoolPage({ params }: { params: Promise<{ id: s
               </Row>
             </dl>
           </Panel>
+
+          <section className="rounded-xl border border-border bg-card lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+              <h2 className="text-sm font-semibold text-foreground">Invoices</h2>
+              {school.plan && (
+                <GhostButton
+                  onClick={() => issue.mutate()}
+                  disabled={issue.isPending || locked || school.billing_problems.length > 0}
+                  title={
+                    locked
+                      ? lockedWhy
+                      : school.billing_problems.length > 0
+                        ? "Billing isn't set up yet: see the note below."
+                        : "Issue the next period's invoice now instead of waiting for the hourly run"
+                  }
+                >
+                  <FilePlus2 className="size-3.5" aria-hidden="true" />
+                  {issue.isPending ? "Issuing…" : "Issue invoice now"}
+                </GhostButton>
+              )}
+            </div>
+            <div className="px-4">
+              {issue.error && (
+                <p role="alert" className="pt-3 text-sm text-destructive">
+                  {formErrorFrom(issue.error, "Couldn't issue the invoice.")}
+                </p>
+              )}
+              {school.plan && school.billing_problems.length > 0 && (
+                <div role="status" className="mt-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-800 dark:text-amber-300">
+                  <p className="flex items-center gap-2 font-medium">
+                    <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+                    No invoices are issued until billing is set up in Settings:
+                  </p>
+                  <ul className="mt-1 list-disc pl-9">
+                    {school.billing_problems.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {school.plan ? (
+                <InvoiceList
+                  invoices={school.invoices}
+                  fetchPdf={(invoice) => schoolInvoicePdf(id, invoice.id)}
+                />
+              ) : (
+                <p className="py-3 text-sm text-muted-foreground">A school with no plan is never billed.</p>
+              )}
+            </div>
+          </section>
 
           <section className="rounded-xl border border-border bg-card lg:col-span-2">
             <h2 className="border-b border-border px-4 py-3 text-sm font-semibold text-foreground">History</h2>

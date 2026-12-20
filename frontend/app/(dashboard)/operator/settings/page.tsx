@@ -1,12 +1,15 @@
 "use client";
 
 /**
- * Operator console → Settings: the company that bills the schools, sign-up,
+ * Operator console → Settings: the company that bills the schools (its
+ * income account and sales journal for subscription invoices), sign-up,
  * and how long a school has before it becomes read-only, is switched off,
  * and its closed data is deleted.
  */
 
 import { useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
@@ -22,6 +25,7 @@ import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { clearField, fieldErrorsFrom, formErrorFrom, type FieldErrors } from "@/lib/api-errors";
 import { queryKeys } from "@/lib/query-keys";
 import {
+  accountingOptionLabel,
   getOperatorSettings,
   updateOperatorSettings,
   type OperatorSettings,
@@ -34,6 +38,8 @@ const CRUMBS = [{ label: "Operator", href: "/operator/schools" }];
 
 type Form = {
   billing_company_id: string;
+  income_account_id: string;
+  journal_id: string;
   signup_enabled: boolean;
   default_plan_id: string;
   grace_days: string;
@@ -76,6 +82,8 @@ const DAYS: { field: keyof Form; label: string; min: number; max: number; help: 
 function toForm(s: OperatorSettings): Form {
   return {
     billing_company_id: s.billing_company_id ?? "",
+    income_account_id: s.income_account_id ?? "",
+    journal_id: s.journal_id ?? "",
     signup_enabled: s.signup_enabled,
     default_plan_id: s.default_plan_id ?? "",
     grace_days: String(s.grace_days),
@@ -101,6 +109,8 @@ function problems(form: Form): FieldErrors {
 function toInput(form: Form): OperatorSettingsInput {
   return {
     billing_company_id: form.billing_company_id || null,
+    income_account_id: form.income_account_id || null,
+    journal_id: form.journal_id || null,
     signup_enabled: form.signup_enabled,
     default_plan_id: form.default_plan_id || null,
     grace_days: Number(form.grace_days),
@@ -121,6 +131,20 @@ function SettingsForm({ server }: { server: OperatorSettings }) {
   const set = <K extends keyof Form>(field: K, value: Form[K]) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     setErrors((prev) => clearField(prev, field));
+    setFormError(null);
+  };
+
+  // The account and journal belong to the saved billing company: choosing
+  // another company empties them until it is saved and its own are listed.
+  const companyChanged = form.billing_company_id !== (server.billing_company_id ?? "");
+  const setCompany = (value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      billing_company_id: value,
+      income_account_id: value === (server.billing_company_id ?? "") ? saved.income_account_id : "",
+      journal_id: value === (server.billing_company_id ?? "") ? saved.journal_id : "",
+    }));
+    setErrors((prev) => clearField(clearField(clearField(prev, "billing_company_id"), "income_account_id"), "journal_id"));
     setFormError(null);
   };
 
@@ -173,13 +197,19 @@ function SettingsForm({ server }: { server: OperatorSettings }) {
           </p>
         )}
         <FormSection heading="Billing">
+          <BillingStatus server={server} />
           <Field
             label="Billing company"
-            help="Your own company on this server: its Accounting issues the schools' invoices and its online payment settings take their payments."
+            help={
+              server.billing_company_locked
+                ? "Invoices have been issued from this company, so it can't change: their payments and each school's contact are in its books."
+                : "Your own company on this server: its Accounting issues the schools' invoices and its online payment settings take their payments."
+            }
           >
             <SearchableSelect
               value={form.billing_company_id}
-              onChange={(v) => set("billing_company_id", v)}
+              onChange={setCompany}
+              disabled={server.billing_company_locked}
               options={[
                 { value: "", label: "—" },
                 ...server.companies.map((c) => ({ value: c.id, label: c.name })),
@@ -187,6 +217,47 @@ function SettingsForm({ server }: { server: OperatorSettings }) {
             />
             {errors.billing_company_id && <p className="text-xs text-destructive">{errors.billing_company_id}</p>}
           </Field>
+          {companyChanged ? (
+            <p className="text-xs text-muted-foreground">
+              Save the billing company first; then choose its income account and sales journal here.
+            </p>
+          ) : (
+            form.billing_company_id && (
+              <>
+                <Field label="Income account" help="Where subscription income is booked in the billing company.">
+                  <SearchableSelect
+                    value={form.income_account_id}
+                    onChange={(v) => set("income_account_id", v)}
+                    options={[
+                      { value: "", label: "—" },
+                      ...server.income_accounts.map((a) => ({ value: a.id, label: accountingOptionLabel(a) })),
+                    ]}
+                  />
+                  {server.income_accounts.length === 0 && (
+                    <p className="text-xs text-muted-foreground">The billing company has no active income accounts yet.</p>
+                  )}
+                  {errors.income_account_id && <p className="text-xs text-destructive">{errors.income_account_id}</p>}
+                </Field>
+                <Field
+                  label="Sales journal"
+                  help="Subscription invoices are numbered in this journal; its default debit account is the receivable."
+                >
+                  <SearchableSelect
+                    value={form.journal_id}
+                    onChange={(v) => set("journal_id", v)}
+                    options={[
+                      { value: "", label: "—" },
+                      ...server.sales_journals.map((j) => ({ value: j.id, label: accountingOptionLabel(j) })),
+                    ]}
+                  />
+                  {server.sales_journals.length === 0 && (
+                    <p className="text-xs text-muted-foreground">The billing company has no sales journals yet.</p>
+                  )}
+                  {errors.journal_id && <p className="text-xs text-destructive">{errors.journal_id}</p>}
+                </Field>
+              </>
+            )
+          )}
         </FormSection>
 
         <FormSection heading="Sign-up">
@@ -225,6 +296,44 @@ function SettingsForm({ server }: { server: OperatorSettings }) {
       </div>
       {dialog}
     </form>
+  );
+}
+
+/** Whether invoices can be issued, and whether schools can pay online, as saved. */
+function BillingStatus({ server }: { server: OperatorSettings }) {
+  return (
+    <div className="space-y-2 py-1">
+      {server.billing_problems.length === 0 ? (
+        <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          Billing is ready: each school&apos;s invoice is issued before its period starts.
+        </p>
+      ) : (
+        <div role="status" className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2">
+          <p className="flex items-center gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            No invoices are issued until this is done:
+          </p>
+          <ul className="mt-1 list-disc pl-9 text-sm text-amber-800 dark:text-amber-300">
+            {server.billing_problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {server.billing_company_id &&
+        (server.online_ready ? (
+          <p className="text-xs text-muted-foreground">
+            Schools can pay online, through the billing company&apos;s online payment settings.
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Schools can&apos;t pay online yet, only by bank transfer. To take payments online, set up the billing
+            company&apos;s <Link href="/fees/config/online" className="text-primary hover:underline">online payments</Link>{" "}
+            while signed in to it.
+          </p>
+        ))}
+    </div>
   );
 }
 

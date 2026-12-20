@@ -109,6 +109,18 @@ def render(kind: str, account: TntAccount, **values) -> tuple[str, str]:
             "school's data.",
         ]
         return subject, _wrap(school, paragraphs, "Open Subscription")
+    if kind == "invoice":
+        e = html.escape
+        subject = f"{app} invoice {values['number']} for {school}"
+        paragraphs = [
+            f"Please find attached invoice <strong>{e(values['number'])}</strong> "
+            f"for {e(school)}'s {e(app)} subscription, {e(values['period'])}: "
+            f"<strong>{e(values['amount'])}</strong>, due {e(values['due'])}.",
+            "Pay it online in Settings → Subscription, or by bank transfer using "
+            "the details on the invoice. Paying it keeps the school working "
+            "without a break.",
+        ]
+        return subject, _wrap(school, paragraphs, "Pay now")
     raise ValueError(f"unknown notice {kind!r}")
 
 

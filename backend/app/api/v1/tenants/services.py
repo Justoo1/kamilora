@@ -17,6 +17,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from api.v1.accounting.models import Account, Invoice, Journal, JournalType
 from api.v1.company.models import Company
 from api.v1.users.models import User
 from core import apps as core_apps
@@ -25,7 +26,7 @@ from core.search import ilike_any
 from core.sorting import apply_sort
 from core.validators import field_error, name_taken
 
-from . import accounts
+from . import accounts, billing
 from .accounts import log, set_state
 from .limits import MB, count_staff, count_students, storage_bytes
 from .models import (
@@ -39,12 +40,16 @@ from .models import (
     TntSettings,
 )
 from .schemas import (
+    AccountingOption,
+    BankDetails,
     BulkDeleteFailure,
     BulkDeleteResult,
     CompanyRef,
     CoverExtend,
     EventOut,
     HoldChange,
+    InvoiceOut,
+    MyPlanChange,
     MySubscription,
     OpeningOptions,
     PlanChange,
@@ -228,7 +233,67 @@ def school_detail(db: Session, account_id: UUID) -> SchoolDetail:
         usage=usage_for(db, account),
         admins=admins,
         events=[EventOut.model_validate(e) for e in events],
+        invoices=_invoices(db, account),
+        billing_problems=billing.billing_problems(db),
     )
+
+
+def _invoices(db: Session, account: TntAccount) -> list[InvoiceOut]:
+    return [
+        InvoiceOut.model_validate(v, from_attributes=True)
+        for v in billing.invoice_views(db, account)
+    ]
+
+
+def issue_invoice_now(db: Session, account_id: UUID, *, actor_id: UUID) -> SchoolDetail:
+    """Operator: issue the next period's invoice without waiting for the
+    hourly job (whatever ``invoice_days_before`` says)."""
+    account = accounts.account_or_404(db, account_id)
+    _live(account)
+    if account.state == AccountState.closed:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This school is closed.")
+    if account.plan is None or account.covered_until is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "The school has no plan to invoice."
+        )
+    settings = accounts.get_settings(db)
+    billing.forget_cancelled(db, account)
+    billing.apply_paid(db, account, actor_id=actor_id)
+    safe_commit(db)
+    if billing.open_invoice(db, account) is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The school already has an unpaid invoice. Cancel it in Accounting to "
+            "issue a new one.",
+        )
+    plan = billing.plan_for_next_period(account)
+    if plan is not None and is_free(plan):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{plan.name} is free: there is nothing to invoice.",
+        )
+    row = billing.issue(
+        db,
+        account,
+        settings,
+        accounts.today_for(db, account.school_id),
+        actor_id=actor_id,
+    )
+    if row is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Nothing to invoice: the plan is priced per student and the school has none.",
+        )
+    return school_detail(db, account.id)
+
+
+def invoice_pdf_for(
+    db: Session, account_id: UUID, tnt_invoice_id: UUID
+) -> tuple[bytes, str]:
+    account = accounts.account_or_404(db, account_id)
+    row = billing.school_invoice(db, account, tnt_invoice_id)
+    invoice = db.get(Invoice, row.invoice_id)
+    return billing.invoice_pdf(db, row), (invoice.number if invoice else "invoice")
 
 
 def _live(account: TntAccount) -> None:
@@ -581,6 +646,21 @@ def settings_out(db: Session) -> SettingsOut:
         .order_by(TntPlan.sort, func.lower(TntPlan.name))
         .all()
     ]
+    if row.billing_company_id:
+        out.income_accounts = [
+            AccountingOption(id=a.id, code=a.code, name=a.name)
+            for a in billing.income_account_options(db, row.billing_company_id)
+        ]
+        out.sales_journals = [
+            AccountingOption(id=j.id, code=j.code, name=j.name)
+            for j in billing.sales_journal_options(db, row.billing_company_id)
+        ]
+    out.billing_problems = billing.billing_problems(db, row)
+    out.online_ready = billing.online_ready(db)
+    out.billing_company_locked = (
+        row.billing_company_id is not None
+        and db.query(TntInvoice.id).first() is not None
+    )
     return out
 
 
@@ -588,6 +668,38 @@ def update_settings(db: Session, data: SettingsIn) -> SettingsOut:
     row = accounts.get_settings(db)
     if data.billing_company_id and db.get(Company, data.billing_company_id) is None:
         raise field_error("billing_company_id", "Company not found.")
+    if (
+        row.billing_company_id is not None
+        and data.billing_company_id != row.billing_company_id
+        and db.query(TntInvoice.id).first() is not None
+    ):
+        # The invoices, their payments and each school's customer contact
+        # live in the billing company's books: another company can't take
+        # them over.
+        raise field_error(
+            "billing_company_id",
+            "Invoices have been issued from this company, so the billing company "
+            "can't change.",
+        )
+    problems: dict[str, str] = {}
+    if data.income_account_id:
+        account = db.get(Account, data.income_account_id)
+        if account is None or account.company_id != data.billing_company_id:
+            problems["income_account_id"] = (
+                "Choose an income account of the billing company."
+            )
+    if data.journal_id:
+        journal = db.get(Journal, data.journal_id)
+        if (
+            journal is None
+            or journal.company_id != data.billing_company_id
+            or journal.type != JournalType.sales
+        ):
+            problems["journal_id"] = "Choose a sales journal of the billing company."
+    if problems:
+        from .opening import fields_error
+
+        raise fields_error(problems)
     if data.default_plan_id:
         plan = db.get(TntPlan, data.default_plan_id)
         if plan is None:
@@ -633,7 +745,80 @@ def my_subscription(db: Session, company_id: UUID) -> MySubscription:
             else None
         ),
         events=[EventOut.model_validate(e) for e in events],
+        invoices=_invoices(db, account),
+        plans=[
+            _plan_out(db, p)
+            for p in db.query(TntPlan)
+            .filter(
+                TntPlan.active.is_(True),
+                (TntPlan.public.is_(True)) | (TntPlan.id == account.plan_id),
+            )
+            .order_by(TntPlan.sort, func.lower(TntPlan.name))
+            .all()
+        ],
+        can_pay_online=billing.online_ready(db),
+        bank_details=(
+            BankDetails(**details) if (details := billing.bank_details(db)) else None
+        ),
     )
+
+
+def my_change_plan(
+    db: Session, company_id: UUID, data: MyPlanChange, *, actor_id: UUID
+) -> MySubscription:
+    """A school's administrator chooses a plan offered at sign-up. On trial
+    it applies at once; otherwise from the next period. An unpaid invoice
+    for the next period at the old price is cancelled, so the next run
+    issues it at the new one (one partly paid is kept: the change then
+    waits a period more)."""
+    account = accounts.account_for(db, company_id)
+    _live(account)
+    if account.state == AccountState.closed:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This school is closed.")
+    if account.plan_id is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This school has no plan: it isn't billed. Ask the people who run the "
+            "server to change that.",
+        )
+    plan = db.get(TntPlan, data.plan_id)
+    if (
+        plan is None
+        or not plan.active
+        or (not plan.public and plan.id != account.plan_id)
+    ):
+        raise field_error("plan_id", "Choose one of the plans offered.")
+    if plan.id == (account.next_plan_id or account.plan_id):
+        return my_subscription(db, company_id)
+    old = account.plan.name
+    if account.state == AccountState.trial:
+        account.plan_id = plan.id
+        account.next_plan_id = None
+        log(
+            db,
+            account,
+            "plan",
+            f"Plan: {old} → {plan.name}.",
+            actor_id=actor_id,
+            visible_to_school=True,
+        )
+    else:
+        staying = plan.id == account.plan_id
+        dropped = account.next_plan.name if account.next_plan else None
+        account.next_plan_id = None if staying else plan.id
+        log(
+            db,
+            account,
+            "plan",
+            f"The plan stays {old}: the change to {dropped} is off."
+            if staying
+            else f"Plan from the next period: {plan.name} (now {old}).",
+            actor_id=actor_id,
+            visible_to_school=True,
+        )
+    safe_commit(db)
+    billing.cancel_unpaid_for_change(db, account, actor_id=actor_id)
+    return my_subscription(db, company_id)
 
 
 def school_status(db: Session, user: User) -> SchoolStatus | None:

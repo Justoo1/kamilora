@@ -38,6 +38,7 @@ DIRECT_SENDERS = {
     "api/v1/exams/services/notices.py": "report cards with a PDF: checks email_enabled",
     "api/v1/payroll/services/notices.py": "payslips with a PDF: checks email_enabled",
     "api/v1/fees/services/notices.py": "bills, receipts, reminders: checks email_enabled",
+    "api/v1/tenants/billing.py": "subscription invoices with a PDF: checks email_enabled",
 }
 
 

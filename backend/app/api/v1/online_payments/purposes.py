@@ -32,7 +32,11 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 #: Modules that register purposes.
-PURPOSE_MODULES = ("api.v1.fees.online", "api.v1.admissions.online")
+PURPOSE_MODULES = (
+    "api.v1.fees.online",
+    "api.v1.admissions.online",
+    "api.v1.tenants.billing",
+)
 
 
 @dataclass

@@ -65,11 +65,12 @@ export const CREDIT_STATE_LABELS: Record<CreditState, string> = {
   refunded: "Refunded",
 };
 
-export type StartedVia = "portal" | "pay_link" | "admissions";
+export type StartedVia = "portal" | "pay_link" | "admissions" | "subscription";
 export const STARTED_VIA_LABELS: Record<StartedVia, string> = {
   portal: "Family portal",
   pay_link: "Emailed pay link",
   admissions: "Application status page",
+  subscription: "School subscription",
 };
 
 /** The payer's view of a payment. */
