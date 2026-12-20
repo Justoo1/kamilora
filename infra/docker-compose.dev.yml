@@ -36,6 +36,11 @@ services:
       COLLABORA_URL: ${COLLABORA_URL:-}
       COLLABORA_INTERNAL_URL: http://collabora:9980
       WOPI_BASE_URL: http://backend:8000
+      # --reload: on Docker Desktop for Windows a bind mount sends no file
+      # events, so uvicorn never saw an edit and the API kept the code it
+      # started with. Polling (once a second) sees them.
+      WATCHFILES_FORCE_POLLING: "true"
+      WATCHFILES_POLL_DELAY_MS: "1000"
     entrypoint: ["/app/entrypoint.sh"]
     # --timeout-graceful-shutdown: on a --reload, uvicorn otherwise waits forever
     # for open connections to close, and the SSE streams every open app tab

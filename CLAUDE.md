@@ -27,7 +27,7 @@ make be-logs / fe-logs / worker-logs
 make be-shell / fe-shell / db-shell    # Bash into container
 ```
 
-The frontend source is not bind-mounted: on Docker Desktop for Windows the dev server never saw edits on a bind mount, so the page never reloaded. The dev image carries the source and `make dev-watch` (`docker compose watch`) copies each saved file in, rebuilding the image when `package.json` or the lockfile changes. Without it running, the container keeps serving the source it started with. `make lint-fix-frontend` therefore runs ESLint on the host; `make fe-fresh` rebuilds the image and empties Turbopack's cache.
+The frontend source is not bind-mounted: on Docker Desktop for Windows the dev server never saw edits on a bind mount, so the page never reloaded. The dev image carries the source and `make dev-watch` (`docker compose watch`) copies each saved file in, rebuilding the image when `package.json` or the lockfile changes. Without it running, the container keeps serving the source it started with. `make lint-fix-frontend` therefore runs ESLint on the host; `make fe-fresh` rebuilds the image and empties Turbopack's cache. The backend *is* bind-mounted; its `--reload` polls for changes (`WATCHFILES_FORCE_POLLING` in `infra/docker-compose.dev.yml`) because the mount sends no file events, so an edit reaches the API within a second or two once the container has been recreated with that setting.
 
 ### Lint, format, typecheck
 
