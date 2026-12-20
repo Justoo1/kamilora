@@ -78,6 +78,14 @@ export default function OperatorSchoolsPage() {
       title="Schools"
       crumbs={CRUMBS}
       scrollKey={filters.page}
+      actions={
+        <Link
+          href="/operator/schools/new"
+          className="flex h-8 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90"
+        >
+          New school
+        </Link>
+      }
       filters={
         <>
           <FilterInput

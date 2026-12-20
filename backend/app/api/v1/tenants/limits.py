@@ -4,7 +4,7 @@ Four limits, each optional on a plan: active students, active staff accounts,
 stored files (MB) and which apps. A school with no plan has none.
 
 Students live in School, which this package does not import: School registers
-a counter (``register_counter("students", fn)``) and calls ``check`` before it
+(``school/tenant_hooks.py``) a counter (``register_counter("students", fn)``) and calls ``check`` before it
 adds or reactivates a student, as Admissions does when it enrols one. Staff
 and storage are counted here (``users`` and ``tnt_storage_objects`` are
 platform tables). Apps narrow the company's Settings → Apps choice through
@@ -33,10 +33,14 @@ def register_counter(kind: str, fn: Callable[[Session, UUID], int]) -> None:
     _COUNTERS[kind] = fn
 
 
-def _load_counters() -> None:
+def load_hooks() -> None:
+    """School registers its counter and opening step on import; a worker
+    may not have loaded it yet."""
     if "students" not in _COUNTERS:
-        # School registers on import; a worker may not have loaded it yet.
-        import api.v1.school.limits  # noqa: F401
+        import api.v1.school.tenant_hooks  # noqa: F401
+
+
+_load_counters = load_hooks
 
 
 @dataclass

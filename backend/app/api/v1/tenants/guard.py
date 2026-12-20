@@ -50,6 +50,12 @@ OWN_ACCOUNT_ROUTES = frozenset(
 )
 #: The school's own subscription, billing and export routes.
 SUBSCRIPTION_PREFIX = "/tenants/my"
+#: Under it, but ordinary work: the set-up wizard (inviting staff).
+SETUP_PREFIX = "/tenants/my/setup"
+
+
+def _subscription_route(path: str) -> bool:
+    return path.startswith(SUBSCRIPTION_PREFIX) and not path.startswith(SETUP_PREFIX)
 
 
 def _refuse(code: str, message: str) -> HTTPException:
@@ -85,7 +91,7 @@ def decide(
                 SUPPORT_READ_ONLY_CODE, "A support session can only look, not change."
             )
         return None
-    if path in ALWAYS_OPEN_ROUTES or path.startswith(SUBSCRIPTION_PREFIX):
+    if path in ALWAYS_OPEN_ROUTES or _subscription_route(path):
         return None
     if state in SHUT:
         return _refuse(

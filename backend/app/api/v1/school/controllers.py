@@ -1041,6 +1041,22 @@ def create_class(
 
 
 @router.post(
+    "/classes/one-per-level",
+    response_model=PresetPopulateResult,
+    dependencies=[can_create],
+)
+def one_class_per_level(
+    db: DbSession,
+    company_id: CurrentCompany,
+    current_user: CurrentUser,
+    academic_year_id: UUID = Query(...),
+):
+    return class_services.one_class_per_level(
+        db, academic_year_id, company_id=company_id, actor_id=current_user.get_uuid()
+    )
+
+
+@router.post(
     "/classes/bulk-delete", response_model=BulkDeleteResult, dependencies=[can_delete]
 )
 def bulk_delete_classes(db: DbSession, company_id: CurrentCompany, data: BulkIds):

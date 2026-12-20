@@ -9,6 +9,7 @@ audit trail in words.
 
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -38,6 +39,8 @@ from ..schemas import (
     ClassSubjectIn,
     ClassSubjectResponse,
     ClassUpdate,
+    PresetPopulateResult,
+    PresetSkipped,
     Ref,
 )
 from .common import conflict, get_or_404, get_or_422, post_note
@@ -561,3 +564,57 @@ def bulk_delete_classes(
         deleted += 1
     safe_commit(db)
     return BulkDeleteResult(deleted=deleted, failed=failed)
+
+
+def one_class_per_level(
+    db: Session, academic_year_id: UUID, *, company_id: UUID, actor_id: UUID | None
+) -> PresetPopulateResult:
+    """A class named after each active grade level that has none in the year
+    yet (the set-up wizard's "Classes" step, Phase 15c). A level that already
+    has a class is skipped, so running it twice adds nothing."""
+    year = get_or_422(
+        db,
+        SchAcademicYear,
+        academic_year_id,
+        company_id=company_id,
+        label="Academic year",
+        field="academic_year_id",
+    )
+    levels = (
+        db.query(SchGradeLevel)
+        .filter(
+            SchGradeLevel.company_id == company_id, SchGradeLevel.is_active.is_(True)
+        )
+        .order_by(SchGradeLevel.sequence, SchGradeLevel.name)
+        .all()
+    )
+    taken = {
+        level_id
+        for (level_id,) in db.query(SchClass.grade_level_id).filter(
+            SchClass.company_id == company_id, SchClass.academic_year_id == year.id
+        )
+    }
+    created: list[str] = []
+    skipped: list[PresetSkipped] = []
+    for level in levels:
+        if level.id in taken:
+            skipped.append(
+                PresetSkipped(label=level.name, reason="Already has a class.")
+            )
+            continue
+        try:
+            create_class(
+                db,
+                ClassCreate(
+                    name=level.name, academic_year_id=year.id, grade_level_id=level.id
+                ),
+                company_id=company_id,
+                actor_id=actor_id,
+            )
+            created.append(level.name)
+        except HTTPException as exc:
+            db.rollback()
+            detail = exc.detail
+            reason = detail.get("message") if isinstance(detail, dict) else str(detail)
+            skipped.append(PresetSkipped(label=level.name, reason=reason))
+    return PresetPopulateResult(created=created, skipped=skipped)

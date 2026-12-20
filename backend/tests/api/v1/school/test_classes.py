@@ -196,3 +196,26 @@ def test_class_list_filters_and_sorts(client, manager, setup):
     assert [c["name"] for c in r.json()["items"]] == ["Primary 4A", "Primary 3A"]
     r = client.get(f"{S}/classes", headers=h, params={"sort": "student_count"})
     assert r.status_code == 200
+
+
+def test_one_class_per_level_adds_only_what_is_missing(client, manager, setup):
+    h = manager["headers"]
+    year = setup["this_year"]["id"]
+    r = client.post(f"{S}/classes/one-per-level?academic_year_id={year}", headers=h)
+    assert r.status_code == 200, r.text
+    result = r.json()
+    assert result["created"] == ["Primary 4"]
+    assert [s["label"] for s in result["skipped"]] == ["Primary 3"]
+
+    again = client.post(
+        f"{S}/classes/one-per-level?academic_year_id={year}", headers=h
+    ).json()
+    assert again["created"] == []
+
+
+def test_one_class_per_level_needs_create(client, viewer, setup):
+    year = setup["this_year"]["id"]
+    r = client.post(
+        f"{S}/classes/one-per-level?academic_year_id={year}", headers=viewer["headers"]
+    )
+    assert r.status_code == 403

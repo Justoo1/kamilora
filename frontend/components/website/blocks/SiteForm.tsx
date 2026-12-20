@@ -11,37 +11,10 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import { loadTurnstile } from "@/lib/turnstile";
 import type { FormField, PublicForm } from "@/lib/website";
 
 type Answers = Record<string, string | boolean>;
-
-interface TurnstileApi {
-  render: (el: HTMLElement, options: Record<string, unknown>) => string;
-  reset: (id?: string) => void;
-}
-
-declare global {
-  interface Window {
-    turnstile?: TurnstileApi;
-  }
-}
-
-const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-
-function loadTurnstile(): Promise<TurnstileApi> {
-  return new Promise((resolve, reject) => {
-    if (window.turnstile) return resolve(window.turnstile);
-    let script = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SRC}"]`);
-    if (!script) {
-      script = document.createElement("script");
-      script.src = TURNSTILE_SRC;
-      script.async = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener("load", () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("unavailable"))));
-    script.addEventListener("error", () => reject(new Error("unavailable")));
-  });
-}
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 

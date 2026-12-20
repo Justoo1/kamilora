@@ -12,6 +12,7 @@ import { useAuth } from "@/context/auth-context";
 import { OtpVerifyModal } from "@/components/auth/OtpVerifyModal";
 import { afterLoginPath, rememberNextForSso } from "@/lib/login-redirect";
 import { PRODUCT_NAME } from "@/lib/product";
+import { getSignupInfo } from "@/lib/tenants";
 
 type OtpChallenge = {
   challengeId: string;
@@ -56,6 +57,17 @@ function MicrosoftIcon({ className }: { className?: string }) {
 export default function LoginPage() {
   const router = useRouter();
   const { login, loginWithSSO } = useAuth();
+  // "Start your school" only where this server takes new schools online.
+  const [signupOpen, setSignupOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    getSignupInfo()
+      .then((info) => live && setSignupOpen(info.open))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -304,6 +316,15 @@ export default function LoginPage() {
           onVerified={() => router.replace(afterLoginPath())}
           onCancel={handleOtpCancel}
         />
+      )}
+
+      {signupOpen && (
+        <p className="mt-4 text-center text-xs text-muted-foreground">
+          New school?{" "}
+          <Link href="/start" className="text-primary hover:underline">
+            Start your school
+          </Link>
+        </p>
       )}
 
       {/* Footer */}

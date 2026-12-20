@@ -31,6 +31,7 @@ from .limits import MB, count_staff, count_students, storage_bytes
 from .models import (
     STATE_LABELS,
     AccountState,
+    SignupVia,
     TntAccount,
     TntEvent,
     TntInvoice,
@@ -45,10 +46,12 @@ from .schemas import (
     EventOut,
     HoldChange,
     MySubscription,
+    OpeningOptions,
     PlanChange,
     PlanIn,
     PlanOut,
     PlanRef,
+    SchoolCreate,
     SchoolDetail,
     SchoolStatus,
     SettingsIn,
@@ -644,7 +647,11 @@ def school_status(db: Session, user: User) -> SchoolStatus | None:
             state_label=STATE_LABELS[AccountState.active],
         )
     support_on = bool(account.support_until and account.support_until > accounts.now())
+    setup_done = (
+        account.setup_done_at is not None or account.signed_up_via == SignupVia.existing
+    )
     return SchoolStatus(
+        setup_done=setup_done,
         state=account.state,
         state_label=STATE_LABELS[account.state],
         trial_days_left=(
@@ -654,3 +661,78 @@ def school_status(db: Session, user: User) -> SchoolStatus | None:
         support_session=bool(user.is_support),
         support_until=account.support_until if support_on else None,
     )
+
+
+# ── Opening a school from the console (15c) ───────────────────────────────────
+
+
+def opening_options(db: Session) -> OpeningOptions:
+    from . import opening
+
+    default = opening.default_plan(db)
+    return OpeningOptions(
+        countries=[
+            {
+                "key": c.key,
+                "label": c.name,
+                "currency": c.currency,
+                "timezone": c.timezone,
+                "date_format": c.date_format,
+            }
+            for c in opening.COUNTRIES
+        ],
+        levels=[{"key": lv.key, "label": lv.label} for lv in opening.LEVELS],
+        date_formats=list(opening.DATE_FORMATS),
+        plans=[
+            PlanRef(id=p.id, code=p.code, name=p.name)
+            for p in db.query(TntPlan)
+            .filter(TntPlan.active.is_(True))
+            .order_by(TntPlan.sort, func.lower(TntPlan.name))
+            .all()
+        ],
+        default_plan_id=default.id if default else None,
+    )
+
+
+def create_school(db: Session, data: SchoolCreate, *, actor_id: UUID) -> SchoolDetail:
+    """An operator opens a school. Its administrator is invited (an
+    activation email, as for any new staff account)."""
+    from . import opening
+
+    if data.level not in opening.LEVELS_BY_KEY:
+        raise field_error("level", "Choose what the school teaches.")
+    place = opening.place_from(
+        data.country,
+        country_name=data.country_name,
+        currency=data.currency,
+        timezone=data.timezone,
+        date_format=data.date_format,
+    )
+    plan = None
+    if data.plan_id is not None:
+        plan = db.get(TntPlan, data.plan_id)
+        if plan is None or not plan.active:
+            raise field_error("plan_id", "Choose an active plan.")
+    if opening.email_taken(db, data.admin_email):
+        raise field_error(
+            "admin_email",
+            "This email address already has an account. Use another address.",
+        )
+    company, account = opening.open_school(
+        db,
+        name=data.school_name,
+        place=place,
+        school_type=opening.LEVELS_BY_KEY[data.level].school_type,
+        plan=plan,
+        via=SignupVia.operator,
+        actor_id=actor_id,
+    )
+    opening.invite(
+        db,
+        company.id,
+        email=data.admin_email,
+        full_name=data.admin_name,
+        role="administrator",
+        actor_id=actor_id,
+    )
+    return school_detail(db, account.id)

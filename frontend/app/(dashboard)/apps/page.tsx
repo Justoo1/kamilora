@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useAuth } from "@/context/auth-context";
 import { AppLauncherClient } from "@/components/app-launcher/AppLauncherClient";
 import { AppLauncherSkeleton } from "@/components/app-launcher/AppLauncherSkeleton";
+import { SetupPrompt } from "@/components/tenants/SetupPrompt";
 import { OPERATOR_APP, getAppsForUser, grantedAppNames } from "@/lib/apps-registry";
 
 export default function AppsPage() {
@@ -34,6 +35,7 @@ export default function AppsPage() {
         userName={user.full_name ?? undefined}
         currentAppId={undefined}
         notice={notice}
+        banner={user.is_admin && user.school && !user.school.setup_done ? <SetupPrompt /> : undefined}
       />
     </Suspense>
   );

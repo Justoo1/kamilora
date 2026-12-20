@@ -434,7 +434,7 @@ def create_student(
         admission_date=data.admission_date,
         left_on=None,
     )
-    from ..limits import check_students
+    from ..tenant_hooks import check_students
 
     check_students(db, company_id, adding=1)
     target_class = None
@@ -517,7 +517,7 @@ def update_student(
     )
 
     if returning:
-        from ..limits import check_students
+        from ..tenant_hooks import check_students
 
         check_students(db, company_id, adding=1)
     if leaving and fields.get("left_on") is None:

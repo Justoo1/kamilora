@@ -26,6 +26,7 @@ import {
   type PublicInfo,
   type Relationship,
 } from "@/lib/admissions";
+import { loadTurnstile } from "@/lib/turnstile";
 import { siteDate } from "@/lib/website-site";
 
 import {
@@ -43,25 +44,6 @@ import {
   type Problems,
   type StepId,
 } from "./apply-logic";
-
-// `window.turnstile` is typed where the site's other form declares it
-// (components/website/blocks/SiteForm.tsx).
-const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-
-function loadTurnstile(): Promise<NonNullable<Window["turnstile"]>> {
-  return new Promise((resolve, reject) => {
-    if (window.turnstile) return resolve(window.turnstile);
-    let script = document.querySelector<HTMLScriptElement>(`script[src="${TURNSTILE_SRC}"]`);
-    if (!script) {
-      script = document.createElement("script");
-      script.src = TURNSTILE_SRC;
-      script.async = true;
-      document.head.appendChild(script);
-    }
-    script.addEventListener("load", () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("unavailable"))));
-    script.addEventListener("error", () => reject(new Error("unavailable")));
-  });
-}
 
 type ChildTextKey = "first_name" | "middle_name" | "last_name" | "previous_school" | "address" | "city" | "medical_notes";
 type GuardianTextKey = Exclude<keyof GuardianValues, "relationship">;

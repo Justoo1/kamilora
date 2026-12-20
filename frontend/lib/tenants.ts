@@ -69,6 +69,9 @@ export type SchoolStatus = {
   covered_until: string | null;
   support_session: boolean;
   support_until: string | null;
+  /** False until a school that opened itself (or an operator opened) finishes
+   *  or skips the set-up wizard: the launcher then offers "Finish setting up". */
+  setup_done: boolean;
 };
 
 /** Pages a switched-off school can still open. */
@@ -289,3 +292,157 @@ export function priceText(plan: Pick<Plan, "base_price" | "per_student_price" | 
 export function usageText(used: number | string, limit: number | null): string {
   return limit === null ? String(used) : `${used} of ${limit}`;
 }
+
+// ── Opening a school (Phase 15c) ──────────────────────────────────────────────
+
+export type Option = { key: string; label: string };
+export type CountryOption = Option & { currency: string; timezone: string; date_format: string };
+
+/** The country key that asks for country, currency, time zone and date format. */
+export const OTHER_COUNTRY = "other";
+
+/** Column lengths of the sign-up and New school forms (backend schemas). */
+export const OPENING_LIMITS = {
+  school_name: 200,
+  full_name: 200,
+  email: 254,
+  password: 128,
+  country_name: 100,
+  currency: 3,
+  timezone: 64,
+};
+
+export type PublicPlan = {
+  id: string;
+  name: string;
+  description: string | null;
+  period_months: number;
+  trial_days: number;
+  base_price: string;
+  per_student_price: string;
+  max_students: number | null;
+  is_free: boolean;
+  currency: string;
+};
+
+export type SignupInfo = {
+  open: boolean;
+  plans: PublicPlan[];
+  default_plan_id: string | null;
+  countries: CountryOption[];
+  levels: Option[];
+  date_formats: string[];
+  form_token: string | null;
+  turnstile_site_key: string | null;
+};
+
+export type SignupInput = {
+  school_name: string;
+  country: string;
+  country_name?: string | null;
+  currency?: string | null;
+  timezone?: string | null;
+  date_format?: string | null;
+  level: string;
+  full_name: string;
+  email: string;
+  password: string;
+  plan_id?: string | null;
+  form_token: string;
+  /** The field people never see. */
+  website?: string;
+  turnstile_token?: string | null;
+};
+
+export type SignupStarted = { signup_id: string; email: string; minutes: number };
+
+export const getSignupInfo = () =>
+  apiClient.get<SignupInfo>(`${BASE}/public/signup`, { skipAuth: true });
+export const startSignup = (body: SignupInput) =>
+  apiClient.post<SignupStarted>(`${BASE}/public/signup`, body, { skipAuth: true });
+export const resendSignup = (signupId: string) =>
+  apiClient.post<SignupStarted>(`${BASE}/public/signup/resend`, { signup_id: signupId }, { skipAuth: true });
+export const verifySignup = (signupId: string, code: string) =>
+  apiClient.post<{ access_token: string }>(
+    `${BASE}/public/signup/verify`,
+    { signup_id: signupId, code },
+    { skipAuth: true },
+  );
+
+/** The trial or first period a plan starts with, in words. */
+export function planStartText(plan: Pick<PublicPlan, "trial_days" | "is_free">): string {
+  if (plan.trial_days > 0) return `${plan.trial_days}-day free trial`;
+  return plan.is_free ? "Free" : "No trial";
+}
+
+/** What the place fields lack when the country is "Other", all at once. */
+export function placeProblems(values: {
+  country: string;
+  country_name: string;
+  currency: string;
+  timezone: string;
+  date_format: string;
+}): Record<string, string> {
+  const problems: Record<string, string> = {};
+  if (!values.country) {
+    problems.country = "Country is required.";
+    return problems;
+  }
+  if (values.country !== OTHER_COUNTRY) return problems;
+  if (!values.country_name.trim()) problems.country_name = "Country is required.";
+  if (!/^[A-Za-z]{3}$/.test(values.currency.trim())) {
+    problems.currency = "Currency must be a 3-letter code, such as USD.";
+  }
+  if (!values.timezone.trim()) problems.timezone = "Time zone is required, such as Africa/Accra.";
+  if (!values.date_format) problems.date_format = "Choose a date format.";
+  return problems;
+}
+
+export type OpeningOptions = {
+  countries: CountryOption[];
+  levels: Option[];
+  date_formats: string[];
+  plans: PlanRef[];
+  default_plan_id: string | null;
+};
+
+export type SchoolCreateInput = {
+  school_name: string;
+  country: string;
+  country_name?: string | null;
+  currency?: string | null;
+  timezone?: string | null;
+  date_format?: string | null;
+  level: string;
+  plan_id?: string | null;
+  admin_name: string;
+  admin_email: string;
+};
+
+export const getOpeningOptions = () => apiClient.get<OpeningOptions>(`${BASE}/operator/opening-options`);
+export const createSchool = (body: SchoolCreateInput) =>
+  apiClient.post<SchoolDetail>(`${BASE}/operator/schools`, body);
+
+// ── The set-up wizard ─────────────────────────────────────────────────────────
+
+export type StaffRole = "teacher" | "bursar" | "administrator";
+
+export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
+  teacher: "Teacher",
+  bursar: "Bursar",
+  administrator: "Administrator",
+};
+
+export const STAFF_ROLE_HELP: Record<StaffRole, string> = {
+  teacher: "Takes registers, enters scores and sees the school's records.",
+  bursar: "Bills, receipts and fee reports.",
+  administrator: "Everything, including settings and staff accounts.",
+};
+
+export type InviteInput = { email: string; full_name: string; role: StaffRole };
+export type InviteResult = { email: string; ok: boolean; message: string | null };
+
+export const inviteStaff = (people: InviteInput[]) =>
+  apiClient.post<InviteResult[]>(`${BASE}/my/setup/invite`, { people });
+export const finishSetup = (skipped: boolean) =>
+  apiClient.post<void>(`${BASE}/my/setup/done`, { skipped });

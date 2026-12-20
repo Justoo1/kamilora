@@ -20,6 +20,8 @@ const PUBLIC_PATHS = [
   // A bill's "Pay online" link (signed token) and the development sandbox's
   // payment page. The trailing slash keeps /payroll out.
   "/pay/",
+  // Start your school (Phase 15c): the sign-up form and its emailed code.
+  "/start",
 ];
 
 // Build the Content-Security-Policy for Next.js HTML pages.
@@ -154,12 +156,15 @@ function buildCsp(
   extraApiOrigin: string | null,
   r2Origin: string | null,
   editorOrigin: string | null,
+  visitorCheck = false,
 ): string {
   const isDev = process.env.NODE_ENV === "development";
 
+  // Cloudflare's visitor check, only on the app's one form strangers fill in.
+  const check = visitorCheck ? ` ${VISITOR_CHECK}` : "";
   const connectSrc = extraApiOrigin
-    ? `connect-src 'self' blob: ${extraApiOrigin}`
-    : `connect-src 'self' blob:`;
+    ? `connect-src 'self' blob: ${extraApiOrigin}${check}`
+    : `connect-src 'self' blob:${check}`;
   const imgSrcExtras = [extraApiOrigin, r2Origin].filter(Boolean).join(" ");
   const imgSrc = imgSrcExtras
     ? `img-src 'self' data: blob: ${imgSrcExtras}`
@@ -188,8 +193,8 @@ function buildCsp(
     imgSrc,
     "font-src 'self' data:",
     editorOrigin
-      ? `frame-src 'self' blob: ${SITE_FRAMES} ${editorOrigin}`
-      : `frame-src 'self' blob: ${SITE_FRAMES}`,
+      ? `frame-src 'self' blob: ${SITE_FRAMES} ${editorOrigin}${check}`
+      : `frame-src 'self' blob: ${SITE_FRAMES}${check}`,
     connectSrc,
     // The service worker (public/sw.js) and the app manifest. Without
     // worker-src the worker falls back to script-src, where 'strict-dynamic'
@@ -283,7 +288,7 @@ export default function proxy(request: NextRequest) {
   } catch { /* malformed URL — skip */ }
 
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const csp = buildCsp(nonce, extraApiOrigin, r2Origin, editorOrigin);
+  const csp = buildCsp(nonce, extraApiOrigin, r2Origin, editorOrigin, pathname === "/start");
 
   // Next.js's own nonce-injection for framework-generated inline scripts (RSC
   // payload, hydration scripts) works by reading Content-Security-Policy off

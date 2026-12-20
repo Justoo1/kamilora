@@ -627,6 +627,13 @@ export const fetchClasses = (p: ClassListParams) =>
 export const fetchClass = (id: string) => apiClient.get<SchoolClass>(`${BASE}/classes/${id}`);
 export const fetchClassOptions = (p: { academic_year_id?: string; q?: string; limit?: number }) =>
   apiClient.get<ClassOption[]>(`${BASE}/classes/options${qs(p)}`);
+/** A class named after each active grade level with none in the year yet
+ *  (the set-up wizard's Classes step). */
+export const createClassesPerLevel = (academicYearId: string) =>
+  apiClient.post<PresetPopulateResult>(
+    `${BASE}/classes/one-per-level?academic_year_id=${encodeURIComponent(academicYearId)}`,
+    {},
+  );
 export const createClass = (body: ClassInput) =>
   apiClient.post<SchoolClass>(`${BASE}/classes`, body);
 export const updateClass = (id: string, body: Partial<Omit<ClassInput, "academic_year_id">>) =>

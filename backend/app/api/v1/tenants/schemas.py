@@ -7,7 +7,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from core.validators import (
     MAX_INT,
@@ -280,3 +287,76 @@ class SchoolStatus(BaseModel):
     covered_until: date | None = None
     support_session: bool = False
     support_until: datetime | None = None
+    # The set-up wizard is finished or skipped (or the school was here before
+    # sign-up existed): the dashboard stops offering it.
+    setup_done: bool = True
+
+
+# ── Opening a school (15c) ────────────────────────────────────────────────────
+
+
+class SchoolCreate(BaseModel):
+    """An operator opens a school; its administrator gets an invitation."""
+
+    school_name: str = Field(max_length=200)
+    country: str = Field(max_length=16)
+    country_name: str | None = Field(default=None, max_length=100)
+    currency: str | None = Field(default=None, max_length=3)
+    timezone: str | None = Field(default=None, max_length=64)
+    date_format: str | None = Field(default=None, max_length=16)
+    level: str = Field(max_length=16)
+    plan_id: UUID | None = None
+    admin_name: str = Field(max_length=200)
+    admin_email: EmailStr
+
+    @field_validator("school_name", "admin_name")
+    @classmethod
+    def _names(cls, value: str, info) -> str:
+        name = normalize_name(value)
+        if name is None:
+            label = "School name" if info.field_name == "school_name" else "Name"
+            raise ValueError(f"{label} is required.")
+        return name
+
+    @field_validator("admin_email")
+    @classmethod
+    def _email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class OpeningOptions(BaseModel):
+    """What the operator's New school form offers."""
+
+    countries: list[dict]
+    levels: list[dict]
+    date_formats: list[str]
+    plans: list[PlanRef]
+    default_plan_id: UUID | None
+
+
+class InviteIn(BaseModel):
+    email: EmailStr
+    full_name: str = Field(max_length=200)
+    role: str = Field(max_length=16)
+
+    @field_validator("full_name")
+    @classmethod
+    def _name(cls, value: str) -> str:
+        name = normalize_name(value)
+        if name is None:
+            raise ValueError("Name is required.")
+        return name
+
+
+class InviteBatch(BaseModel):
+    people: list[InviteIn] = Field(min_length=1, max_length=50)
+
+
+class InviteResult(BaseModel):
+    email: str
+    ok: bool
+    message: str | None = None
+
+
+class SetupDone(BaseModel):
+    skipped: bool = False

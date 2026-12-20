@@ -46,6 +46,8 @@ type AppLauncherClientProps = {
   currentAppId?: string;
   /** A line under the greeting, e.g. why only some apps are shown. */
   notice?: string;
+  /** Something to do first, under the header (a new school's "Finish setting up"). */
+  banner?: React.ReactNode;
 };
 
 export function AppLauncherClient({
@@ -53,6 +55,7 @@ export function AppLauncherClient({
   userName,
   currentAppId,
   notice,
+  banner,
 }: AppLauncherClientProps) {
   const accessibleApps = useMemo(() => launcherApps(apps), [apps]);
   const [search, setSearch] = useState("");
@@ -212,6 +215,8 @@ export function AppLauncherClient({
             />
           </div>
         </header>
+
+        {banner}
 
         {/* ── Jump back in ─────────────────────────────────────────── */}
         {recentApps.length > 0 && !search && (
