@@ -61,9 +61,17 @@ DEFAULT_THRESHOLDS: dict[
 
 def seed_environmental_defaults(db: Session) -> None:
     created = 0
-    companies = db.query(Company.id).all()
+    for (company_id,) in db.query(Company.id).all():
+        created += seed_environmental_for_company(db, company_id, commit=False)
+    if created:
+        db.commit()
+        logger.info("environmental: seeded %s default threshold(s)", created)
 
-    for (company_id,) in companies:
+
+def seed_environmental_for_company(db: Session, company_id, *, commit=True) -> int:
+    """One company's default alarm thresholds (idempotent)."""
+    created = 0
+    if True:
         for metric, (
             name,
             minimum,
@@ -100,7 +108,6 @@ def seed_environmental_defaults(db: Session) -> None:
                 )
             )
             created += 1
-
-    if created:
+    if created and commit:
         db.commit()
-        logger.info("environmental: seeded %s default threshold(s)", created)
+    return created

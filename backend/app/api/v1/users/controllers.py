@@ -12,7 +12,9 @@ from ..auth.dependencies import (
     CurrentUser,
     require_admin,
     require_any_permission,
+    require_operator,
     require_permission,
+    same_company_user,
 )
 from ..auth.remote_access import REMOTE_APPS, is_off_network
 from ..auth.session_limits import policy_for_company
@@ -139,8 +141,16 @@ def list_remote_apps(_=Depends(require_admin)):
     return [RemoteAppOption(key=k, label=a.label) for k, a in REMOTE_APPS.items()]
 
 
-@router.get("/{user_id}", response_model=UserResponse)
-def get_user(user_id: UUID, db: DbSession, currentuser: CurrentUser):
+@router.get(
+    "/{user_id}",
+    response_model=UserResponse,
+)
+def get_user(
+    user_id: UUID,
+    db: DbSession,
+    currentuser: CurrentUser,
+    _target=Depends(same_company_user),
+):
     user = get_user_by_id(user_id, db)
     return user
 
@@ -156,7 +166,10 @@ def create_user(
     return new_user
 
 
-@router.patch("/add-to-groups/{user_id}", response_model=dict)
+@router.patch(
+    "/add-to-groups/{user_id}",
+    response_model=dict,
+)
 def update_user_group(
     request: Request,
     user_id: UUID,
@@ -164,6 +177,7 @@ def update_user_group(
     db: DbSession,
     current_user: CurrentUser,
     _=Depends(require_admin),
+    _target=Depends(same_company_user),
 ):
     ip = get_client_ip(request)
     ua = request.headers.get("user-agent")
@@ -178,7 +192,10 @@ def update_user_group(
     return {"message": "Groups updated successfully"}
 
 
-@router.patch("/remove-from-group/{user_id}", response_model=dict)
+@router.patch(
+    "/remove-from-group/{user_id}",
+    response_model=dict,
+)
 def remove_user_from_group(
     request: Request,
     user_id: UUID,
@@ -186,6 +203,7 @@ def remove_user_from_group(
     db: DbSession,
     current_user: CurrentUser,
     _=Depends(require_admin),
+    _target=Depends(same_company_user),
 ):
     ip = get_client_ip(request)
     ua = request.headers.get("user-agent")
@@ -200,7 +218,10 @@ def remove_user_from_group(
     return {"message": "Groups removed successfully"}
 
 
-@router.patch("/set-groups/{user_id}", response_model=UserResponse)
+@router.patch(
+    "/set-groups/{user_id}",
+    response_model=UserResponse,
+)
 def set_groups(
     request: Request,
     user_id: UUID,
@@ -208,6 +229,7 @@ def set_groups(
     db: DbSession,
     current_user: CurrentUser,
     _=Depends(require_permission("settings", ["assign_groups"])),
+    _target=Depends(same_company_user),
 ):
     """Replace a user's groups entirely (used by the assignment UI).
 
@@ -271,15 +293,19 @@ def assign_company(
     user_id: UUID,
     data: UserCompanyAssign,
     db: DbSession,
-    _=Depends(require_admin),
+    _=Depends(require_operator),
 ):
-    """Assign or clear the company linked to a user (admin only).
+    """Assign or clear the company linked to a user. Operators only: a
+    school's administrator can't move people between schools (Phase 15).
     Pass null for company_id to unlink the user from their current company.
     """
     return assign_user_company(user_id, data.company_id, db)
 
 
-@router.patch("/{user_id}", response_model=UserResponse)
+@router.patch(
+    "/{user_id}",
+    response_model=UserResponse,
+)
 def update(
     request: Request,
     user_id: UUID,
@@ -287,6 +313,7 @@ def update(
     db: DbSession,
     current_user: CurrentUser,
     _=Depends(require_admin),
+    _target=Depends(same_company_user),
 ):
     """Update a user's active status, full name, allowed sign-in IP addresses
     or apps available from home (admin only)."""
@@ -298,19 +325,31 @@ def update(
     return user
 
 
-@router.post("/unlock/{user_id}", response_model=UserResponse)
-def unlock(user_id: UUID, db: DbSession, _=Depends(require_admin)):
+@router.post(
+    "/unlock/{user_id}",
+    response_model=UserResponse,
+)
+def unlock(
+    user_id: UUID,
+    db: DbSession,
+    _=Depends(require_admin),
+    _target=Depends(same_company_user),
+):
     """Unlock a locked account and reset failed login attempts (admin only)."""
     user = unlock_user(user_id, db)
     return user
 
 
-@router.post("/resend-activation/{user_id}", response_model=dict)
+@router.post(
+    "/resend-activation/{user_id}",
+    response_model=dict,
+)
 def resend_activation_email(
     user_id: UUID,
     db: DbSession,
     current_user: CurrentUser,
     _=Depends(require_permission("settings", ["resend_invitations"])),
+    _target=Depends(same_company_user),
 ):
     """Generate a new temp password and resend the activation email.
 
@@ -321,8 +360,16 @@ def resend_activation_email(
     return {"message": "Activation email resent successfully"}
 
 
-@router.delete("/delete/{user_id}", response_model=dict)
-def delete(user_id: UUID, db: DbSession, current_user: CurrentUser):
+@router.delete(
+    "/delete/{user_id}",
+    response_model=dict,
+)
+def delete(
+    user_id: UUID,
+    db: DbSession,
+    current_user: CurrentUser,
+    _target=Depends(same_company_user),
+):
     from fastapi import HTTPException as _HTTPException
 
     from .models import User as UserModel

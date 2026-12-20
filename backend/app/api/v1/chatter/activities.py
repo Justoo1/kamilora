@@ -244,6 +244,7 @@ def _assignee_or_422(db: Session, company_id: UUID, user_id: UUID) -> User:
             User.company_id == company_id,
             User.id == user_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
         .first()
     )

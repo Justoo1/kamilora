@@ -120,6 +120,25 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // ── Signed out — forget the company ───────────────────────────────────────
+  // The next sign-in on this browser may be someone at another school (Phase
+  // 15), so it fetches afresh instead of keeping these. The remembered
+  // formats stay: the offline pages need them, and each sign-in rewrites them.
+  const [seenStatus, setSeenStatus] = useState(authState.status);
+  if (seenStatus !== authState.status) {
+    setSeenStatus(authState.status);
+    if (authState.status === "unauthenticated") {
+      setSettings(DEFAULT_SETTINGS);
+      setDefaultCurrency("USD");
+      setDecimalAccuracy(DEFAULT_SETTINGS.decimalAccuracy);
+      setExpirationDurationDays(90);
+      setDefaultTermsAndConditions("");
+    }
+  }
+  useEffect(() => {
+    if (authState.status === "unauthenticated") fetchedRef.current = false;
+  }, [authState.status]);
+
   // ── Fetch after auth ──────────────────────────────────────────────────────
 
   useEffect(() => {

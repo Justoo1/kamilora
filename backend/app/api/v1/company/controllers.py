@@ -21,14 +21,15 @@ router = APIRouter()
 
 
 @router.get("/", response_model=CompanyResponse)
-def get_company(db: DbSession, _: CurrentUser):
-    """Return the company record (auto-created on first call). Any authenticated user."""
-    return services.get_or_create(db)
+def get_company(db: DbSession, _: CurrentUser, company_id: CurrentCompany):
+    """The signed-in user's company. Any authenticated user."""
+    return services.get_company(db, company_id)
 
 
 @router.patch("/update", response_model=CompanyResponse)
 def update_company(
     db: DbSession,
+    company_id: CurrentCompany,
     _=Depends(require_admin),
     # Identity
     company_name: str = Form(None, max_length=200),
@@ -91,23 +92,25 @@ def update_company(
         "number_format": number_format,
         "decimal_accuracy": decimal_accuracy,
     }
-    return services.update(db, data, logo=logo, favicon=favicon)
+    return services.update(db, company_id, data, logo=logo, favicon=favicon)
 
 
 @router.delete("/logo", response_model=CompanyResponse)
 def delete_logo(
     db: DbSession,
+    company_id: CurrentCompany,
     _=Depends(require_admin),
 ):
-    return services.remove_logo(db)
+    return services.remove_logo(db, company_id)
 
 
 @router.delete("/favicon", response_model=CompanyResponse)
 def delete_favicon(
     db: DbSession,
+    company_id: CurrentCompany,
     _=Depends(require_admin),
 ):
-    return services.remove_favicon(db)
+    return services.remove_favicon(db, company_id)
 
 
 @router.get("/apps", response_model=CompanyAppsResponse)

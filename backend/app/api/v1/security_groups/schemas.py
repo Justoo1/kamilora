@@ -8,6 +8,8 @@ class SecurityGroupResponse(BaseModel):
     name: str
     app_name: str
     permissions: list[str]
+    # A built-in group (from the apps themselves): shared, can't be changed.
+    built_in: bool = False
 
     model_config = {"from_attributes": True}
 

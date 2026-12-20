@@ -15,7 +15,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, tuple_
 from sqlalchemy.orm import Session, joinedload
 
-from api.v1.company.services import get_or_create as get_or_create_company
+from api.v1.company.services import get_company
 from api.v1.user_profiles.models import UserProfile
 from api.v1.users.models import User
 from core.cache import get_online_user_ids, publish_to_user
@@ -629,6 +629,7 @@ def create_channel(
             User.id.in_(set(data.member_ids)),
             User.company_id == company_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
     }
     valid_ids.add(user_id)  # creator is always a member
@@ -661,6 +662,7 @@ def get_or_create_dm(
             User.id == other_user_id,
             User.company_id == company_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
         .first()
     )
@@ -781,6 +783,7 @@ def add_members(
             User.id.in_(set(user_ids)),
             User.company_id == company_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
     }
     for uid in valid_ids - existing:
@@ -847,6 +850,7 @@ def invite_users(
             User.id.in_(set(user_ids)),
             User.company_id == company_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
     }
     channel_name = channel.name
@@ -1453,6 +1457,7 @@ def list_directory(
             User.id != user_id,
             User.active.is_(True),
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
     )
     # Filter in SQL (before the limit) so search spans the whole tenant, not
@@ -1470,29 +1475,29 @@ def list_directory(
 # ── Settings ──────────────────────────────────────────────────────────────────
 
 
-def get_retention_settings(db: Session) -> RetentionSettingsResponse:
-    company = get_or_create_company(db)
+def get_retention_settings(db: Session, company_id: UUID) -> RetentionSettingsResponse:
+    company = get_company(db, company_id)
     return RetentionSettingsResponse(
         message_retention_days=company.synapse_message_retention_days
     )
 
 
 def update_retention_settings(
-    db: Session, *, days: int | None
+    db: Session, company_id: UUID, *, days: int | None
 ) -> RetentionSettingsResponse:
-    company = get_or_create_company(db)
+    company = get_company(db, company_id)
     company.synapse_message_retention_days = days
     safe_commit(db)
     db.refresh(company)
     return RetentionSettingsResponse(message_retention_days=days)
 
 
-def get_admin_settings(db: Session) -> AdminSettingsResponse:
+def get_admin_settings(db: Session, company_id: UUID) -> AdminSettingsResponse:
     from core.config import config
 
     from .catchup import ai_available
 
-    company = get_or_create_company(db)
+    company = get_company(db, company_id)
     return AdminSettingsResponse(
         message_retention_days=company.synapse_message_retention_days,
         reply_reminder_minutes=company.synapse_reply_reminder_minutes,
@@ -1505,12 +1510,12 @@ def get_admin_settings(db: Session) -> AdminSettingsResponse:
 
 
 def update_admin_settings(
-    db: Session, payload: AdminSettingsUpdate
+    db: Session, company_id: UUID, payload: AdminSettingsUpdate
 ) -> AdminSettingsResponse:
     """Partial: only fields sent change. A null period turns that feature off."""
     from .catchup import ai_available
 
-    company = get_or_create_company(db)
+    company = get_company(db, company_id)
     changes = payload.model_dump(exclude_unset=True)
     if "message_retention_days" in changes:
         company.synapse_message_retention_days = changes["message_retention_days"]
@@ -1528,20 +1533,20 @@ def update_admin_settings(
         company.synapse_ai_catchup_enabled = changes["ai_catchup_enabled"]
     safe_commit(db)
     db.refresh(company)
-    return get_admin_settings(db)
+    return get_admin_settings(db, company_id)
 
 
-def get_reminder_settings(db: Session) -> ReminderSettingsResponse:
-    company = get_or_create_company(db)
+def get_reminder_settings(db: Session, company_id: UUID) -> ReminderSettingsResponse:
+    company = get_company(db, company_id)
     return ReminderSettingsResponse(
         reply_reminder_minutes=company.synapse_reply_reminder_minutes
     )
 
 
 def update_reminder_settings(
-    db: Session, *, minutes: int | None
+    db: Session, company_id: UUID, *, minutes: int | None
 ) -> ReminderSettingsResponse:
-    company = get_or_create_company(db)
+    company = get_company(db, company_id)
     company.synapse_reply_reminder_minutes = minutes
     safe_commit(db)
     db.refresh(company)

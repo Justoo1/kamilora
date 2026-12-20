@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import Depends, HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
 from api.v1.auth.remote_access import remote_app_labels
@@ -31,7 +32,7 @@ from core.security import (
     validate_password_complexity,
     verify_password,
 )
-from core.utils import check_user_exist, find_user_by_email
+from core.utils import find_user_by_email
 from core.validators import field_error
 
 from ..auth.audit import EventType, log_auth_event
@@ -122,7 +123,9 @@ def get_all_users(
     """
     # Families' portal sign-ins are managed in School → Portal, not here.
     query = db.query(User).filter(
-        User.company_id == company_id, User.portal_kind.is_(None)
+        User.company_id == company_id,
+        User.portal_kind.is_(None),
+        User.is_support.is_(False),
     )
     if active_only:
         query = query.filter(User.active.is_(True))
@@ -149,7 +152,11 @@ def get_user_directory(
     query = (
         db.query(User)
         .options(joinedload(User.profile))
-        .filter(User.company_id == company_id, User.portal_kind.is_(None))
+        .filter(
+            User.company_id == company_id,
+            User.portal_kind.is_(None),
+            User.is_support.is_(False),
+        )
     )
     if active_only:
         query = query.filter(User.active.is_(True))
@@ -171,9 +178,19 @@ def get_user_by_email(email: str, db: Session):
 
 
 def create_new_user(user: UserCreate, db: Session, *, company_id: UUID | None = None):
-    if check_user_exist(user.email, db):
+    existing = find_user_by_email(db, user.email)
+    if existing is not None:
+        # One school per email address (Phase 15): an account elsewhere on
+        # this server is refused without naming the school it belongs to.
+        other = existing.company_id not in (None, company_id)
         raise HTTPException(
-            status_code=400, detail="User with this email already exists"
+            status_code=400,
+            detail=(
+                "This email address already has an account with another "
+                "organisation. Use another address."
+                if other
+                else "User with this email already exists"
+            ),
         )
 
     # Generate a cryptographically random 16-char temporary password
@@ -354,6 +371,22 @@ def refuse_portal_account(user: User) -> None:
         )
 
 
+def _groups_for(db: Session, user: User, group_ids) -> list[SecurityGroup]:
+    """The groups named, among those `user` may hold: the built-in ones and
+    their own company's (Phase 15). Another school's group reads as unknown."""
+    return (
+        db.query(SecurityGroup)
+        .filter(
+            SecurityGroup.id.in_(group_ids),
+            or_(
+                SecurityGroup.company_id.is_(None),
+                SecurityGroup.company_id == user.company_id,
+            ),
+        )
+        .all()
+    )
+
+
 def update_user_groups(
     user_id: uuid.UUID,
     group_ids: list[uuid.UUID],
@@ -365,7 +398,7 @@ def update_user_groups(
     """Add groups to a user (appends, does not replace existing groups)."""
     user = get_user_by_id(user_id, db)
     refuse_portal_account(user)
-    groups = db.query(SecurityGroup).filter(SecurityGroup.id.in_(group_ids)).all()
+    groups = _groups_for(db, user, group_ids)
     if len(groups) != len(group_ids):
         raise HTTPException(status_code=404, detail="One or more groups not found")
     memberships = {
@@ -441,7 +474,7 @@ def set_user_groups(
     """
     user = get_user_by_id(user_id, db)
     refuse_portal_account(user)
-    groups = db.query(SecurityGroup).filter(SecurityGroup.id.in_(group_ids)).all()
+    groups = _groups_for(db, user, group_ids)
     if len(groups) != len(group_ids):
         raise HTTPException(status_code=404, detail="One or more groups not found")
     if actor_id is not None:
@@ -683,9 +716,7 @@ def remove_user_from_groups(
 ):
     """Remove a list of groups from a user."""
     user = get_user_by_id(user_id, db)
-    groups_to_remove = (
-        db.query(SecurityGroup).filter(SecurityGroup.id.in_(group_ids)).all()
-    )
+    groups_to_remove = _groups_for(db, user, group_ids)
     if len(groups_to_remove) != len(group_ids):
         raise HTTPException(status_code=404, detail="One or more groups not found")
     held_ids = {g.id for g in user.groups}

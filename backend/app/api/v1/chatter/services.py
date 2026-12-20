@@ -99,6 +99,7 @@ def _valid_company_user_ids(db: Session, ids, company_id: UUID) -> set[UUID]:
             User.id.in_(wanted),
             User.company_id == company_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
     }
 

@@ -3,11 +3,12 @@ import uuid
 from collections.abc import Iterable
 from functools import lru_cache
 
-from fastapi import Depends, HTTPException
+from fastapi import HTTPException
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from core.cache import invalidate_user_groups_cache
-from core.db import get_db, safe_commit
+from core.db import safe_commit
 
 from .models import CompanionGroupOptOut, SecurityGroup, UserGroup
 
@@ -20,11 +21,23 @@ COMPANION_PREFIX = "companion:"
 LINKED_PREFIX = "linked:"
 
 
-def get_all_security_groups(db: Session = Depends(get_db)):
-    # Order by name so the (paginated) listing is deterministic — without it the
-    # first page is whatever physical/insertion order Postgres returns, so which
-    # groups land on page 1 shifts as modules add groups.
-    return db.query(SecurityGroup).order_by(SecurityGroup.name).all()
+def get_all_security_groups(db: Session, company_id: uuid.UUID | None = None):
+    """The built-in groups plus `company_id`'s own (Phase 15). Order by name
+    so the (paginated) listing is deterministic."""
+    query = db.query(SecurityGroup)
+    if company_id is None:
+        query = query.filter(SecurityGroup.company_id.is_(None))
+    else:
+        query = query.filter(
+            or_(
+                SecurityGroup.company_id.is_(None),
+                SecurityGroup.company_id == company_id,
+            )
+        )
+    groups = query.order_by(SecurityGroup.name, SecurityGroup.id).all()
+    for g in groups:
+        g.built_in = g.company_id is None
+    return groups
 
 
 def get_permission_catalog() -> dict[str, list[str]]:
@@ -52,20 +65,61 @@ def get_security_group(db: Session, group_id: uuid.UUID):
     return db.query(SecurityGroup).filter(SecurityGroup.id == group_id).first()
 
 
-def create_security_group(
-    db: Session, name: str, app_name: str, permissions: list[str]
-):
-    existing = (
-        db.query(SecurityGroup)
-        .filter(SecurityGroup.name == name, SecurityGroup.app_name == app_name)
-        .first()
+def _own_group(db: Session, group_id: uuid.UUID, company_id: uuid.UUID):
+    """A group the company may change: its own. A built-in group is 403, a
+    group of another company 404 (Phase 15)."""
+    group = get_security_group(db, group_id)
+    if group is None or (
+        group.company_id is not None and group.company_id != company_id
+    ):
+        raise HTTPException(status_code=404, detail="Group not found")
+    if group.company_id is None:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Built-in groups can't be changed. Make a group of your own "
+                "with the permissions you need."
+            ),
+        )
+    return group
+
+
+def _check_name_free(
+    db: Session,
+    company_id: uuid.UUID,
+    name: str,
+    app_name: str,
+    exclude_id: uuid.UUID | None = None,
+) -> None:
+    query = db.query(SecurityGroup).filter(
+        func.lower(SecurityGroup.name) == name.strip().lower(),
+        SecurityGroup.app_name == app_name,
+        or_(
+            SecurityGroup.company_id.is_(None),
+            SecurityGroup.company_id == company_id,
+        ),
     )
-    if existing:
+    if exclude_id is not None:
+        query = query.filter(SecurityGroup.id != exclude_id)
+    if query.first() is not None:
         raise HTTPException(
             status_code=400, detail="A group with this name already exists for this app"
         )
+
+
+def create_security_group(
+    db: Session,
+    name: str,
+    app_name: str,
+    permissions: list[str],
+    *,
+    company_id: uuid.UUID,
+):
+    name = name.strip()
+    _check_name_free(db, company_id, name, app_name)
     group = SecurityGroup(
         id=uuid.uuid4(),
+        company_id=company_id,
         name=name,
         app_name=app_name,
         permissions=",".join(permissions),
@@ -73,27 +127,35 @@ def create_security_group(
     db.add(group)
     safe_commit(db)
     db.refresh(group)
+    group.built_in = False
     return group
 
 
-def update_security_group(db: Session, group_id: uuid.UUID, group_data: dict):
-    group = get_security_group(db, group_id)
-    if not group:
-        raise HTTPException(status_code=404, detail="Group not found")
+def update_security_group(
+    db: Session, group_id: uuid.UUID, group_data: dict, *, company_id: uuid.UUID
+):
+    group = _own_group(db, group_id, company_id)
     if "permissions" in group_data and isinstance(group_data["permissions"], list):
         group_data["permissions"] = ",".join(group_data["permissions"])
+    if group_data.get("name") is not None or group_data.get("app_name") is not None:
+        _check_name_free(
+            db,
+            company_id,
+            group_data.get("name") or group.name,
+            group_data.get("app_name") or group.app_name,
+            exclude_id=group.id,
+        )
     for key, value in group_data.items():
         if value is not None:
             setattr(group, key, value)
     safe_commit(db)
     db.refresh(group)
+    group.built_in = False
     return group
 
 
-def delete_security_group(db: Session, group_id: uuid.UUID):
-    group = get_security_group(db, group_id)
-    if not group:
-        raise HTTPException(status_code=404, detail="Group not found")
+def delete_security_group(db: Session, group_id: uuid.UUID, *, company_id: uuid.UUID):
+    group = _own_group(db, group_id, company_id)
     member_count = db.query(UserGroup).filter(UserGroup.group_id == group.id).count()
     if member_count:
         raise HTTPException(
@@ -155,7 +217,10 @@ def backfill_default_group_memberships(db: Session) -> None:
 
     # Staff only: a family's portal account holds no groups.
     all_user_ids = [
-        uid for (uid,) in db.query(User.id).filter(User.portal_kind.is_(None))
+        uid
+        for (uid,) in db.query(User.id).filter(
+            User.portal_kind.is_(None), User.is_support.is_(False)
+        )
     ]
     if not all_user_ids:
         return

@@ -133,6 +133,7 @@ class SubstanceReferenceValue(BaseModel):
         Index("ix_st_reference_value_domain", "company_id", "domain", "is_active"),
         Index(
             "ix_st_reference_value_external",
+            "company_id",
             "external_system",
             "external_id",
             unique=True,

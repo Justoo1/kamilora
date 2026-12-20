@@ -981,9 +981,10 @@ def get_employee(
 
 
 def get_linkable_users(db: Session, *, company_id: UUID) -> list[User]:
-    """Available accounts for the employee link-account picker: users in this
-    company, plus unclaimed accounts (no company yet — e.g. self-registered),
-    excluding anyone already linked to another employee.
+    """Available accounts for the employee link-account picker: staff users in
+    this company not already linked to another employee. Accounts with no
+    company are not offered: many schools share the database (Phase 15), so
+    an account no school owns is nobody's to claim.
 
     Kept separate from the generic `/users/all` endpoint (gated on the `users`
     app) so hr_employees roles like Employee Admin/Manager — who have no
@@ -992,8 +993,8 @@ def get_linkable_users(db: Session, *, company_id: UUID) -> list[User]:
     return (
         db.query(User)
         .options(joinedload(User.profile))
-        .filter(or_(User.company_id == company_id, User.company_id.is_(None)))
-        .filter(User.portal_kind.is_(None))
+        .filter(User.company_id == company_id)
+        .filter(User.portal_kind.is_(None), User.is_support.is_(False))
         .filter(
             ~User.id.in_(select(Employee.user_id).where(Employee.user_id.is_not(None)))
         )
@@ -1055,8 +1056,9 @@ def link_user(
         db.query(User)
         .filter(
             User.id == user_id,
-            or_(User.company_id == company_id, User.company_id.is_(None)),
+            User.company_id == company_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
         .first()
     )
@@ -1076,10 +1078,6 @@ def link_user(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"This user is already linked to employee {conflicting.employee_number}",
         )
-
-    # Claim an unclaimed (self-registered) account into this company at link time.
-    if user.company_id is None:
-        user.company_id = company_id
 
     emp.user_id = user_id
     safe_commit(db)

@@ -71,6 +71,8 @@ type ApiSecurityGroup = {
   name: string;
   app_name: string;
   permissions: string | string[];
+  /** From the apps themselves, shared by every school: can't be changed. */
+  built_in?: boolean;
 };
 
 type ApiResponse = ApiSecurityGroup[] | { items?: ApiSecurityGroup[]; data?: ApiSecurityGroup[] };
@@ -190,7 +192,7 @@ function mapApiGroup(sg: ApiSecurityGroup): Group {
     color: COLOR_MAP[sg.name] ?? "text-muted-foreground bg-muted",
     memberCount: 0,
     permissions: [{ module: getDisplayModule(sg.app_name), access: deriveAccess(perms) }],
-    isSystem: ["Administrator", "Manager", "QA Manager", "Researcher", "Lab Technician", "Viewer"].includes(sg.name),
+    isSystem: sg.built_in ?? true,
     members: [],
     app_name: sg.app_name,
     raw_permissions: perms,
@@ -578,7 +580,7 @@ function GroupCard({
             <p className="text-sm font-semibold text-foreground">{group.name}</p>
             {group.isSystem && (
               <span className="text-[10px] font-medium text-muted-foreground bg-muted px-1.5 py-0.5 rounded-md">
-                System
+                Built-in
               </span>
             )}
           </div>
@@ -595,15 +597,19 @@ function GroupCard({
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); onEdit(group); }}
-          className="flex items-center justify-center size-7 rounded-full shrink-0 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
-          title="Edit group"
+          disabled={group.isSystem}
+          className="flex items-center justify-center size-7 rounded-full shrink-0 text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+          title={group.isSystem ? "Built-in groups can't be changed. Make a group of your own instead." : "Edit group"}
+          aria-label="Edit group"
         >
           <Pencil className="size-3.5" />
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); onDelete(group); }}
-          className="flex items-center justify-center size-7 rounded-full shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-          title="Delete group"
+          disabled={group.isSystem}
+          className="flex items-center justify-center size-7 rounded-full shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+          title={group.isSystem ? "Built-in groups can't be deleted." : "Delete group"}
+          aria-label="Delete group"
         >
           <Trash2 className="size-3.5" />
         </button>
@@ -1024,7 +1030,7 @@ export default function GroupsPage() {
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
           <StatBox icon={ShieldCheck} label="Total Groups"      value={loading ? "—" : filtered.length} />
           <StatBox icon={Users}       label="Total Assignments" value={loading ? "—" : totalAssignments} />
-          <StatBox icon={Crown}       label="System Groups"     value={loading ? "—" : systemGroupCount} />
+          <StatBox icon={Crown}       label="Built-in Groups"     value={loading ? "—" : systemGroupCount} />
         </div>
 
         {loading && (

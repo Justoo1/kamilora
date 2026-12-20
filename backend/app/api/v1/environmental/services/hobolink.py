@@ -31,6 +31,7 @@ when it found no rows, so a read request could hang on Onset and mutate state.)
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -93,7 +94,10 @@ def _token(creds: VendorCredentials) -> str:
     if creds.static_token:
         return creds.static_token
 
-    cache_key = f"env:oauth:{creds.vendor.value}"
+    # Keyed by the client id, not the vendor alone: each company has its own
+    # credentials, and two companies on one server must never share a token.
+    client_key = hashlib.sha256((creds.client_id or "").encode()).hexdigest()[:16]
+    cache_key = f"env:oauth:{creds.vendor.value}:{client_key}"
     try:
         cached = get_redis().get(cache_key)
         if cached:

@@ -127,3 +127,22 @@ def test_year_and_region_refusals(client, region, facility_manager_headers):
     unknown = client.get(f"{URL}?year={YEAR}", headers=facility_manager_headers)
     assert unknown.status_code == 400
     assert "no public holiday calendar" in unknown.json()["message"]
+
+
+@pytest.mark.usefixtures("clean_year")
+def test_the_company_country_comes_before_the_region(
+    client, db, region, seeded_company, facility_manager_headers
+):
+    """Schools in different countries share one server (Phase 15)."""
+    region("us")
+    seeded_company.country = "Ghana"
+    db.commit()
+    try:
+        ghana = _preview(client, facility_manager_headers)
+        assert ghana["country"] == "Ghana"
+        assert ghana["country_code"] == "GH"
+        assert "Independence Day" in {h["name"] for h in ghana["holidays"]}
+        assert f"{YEAR}-03-06" in {h["day"] for h in ghana["holidays"]}
+    finally:
+        seeded_company.country = None
+        db.commit()

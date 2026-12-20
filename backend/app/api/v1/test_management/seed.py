@@ -58,6 +58,13 @@ def seed_test_management_defaults(db: Session) -> None:
     db.commit()
 
 
+def seed_test_management_for_company(db: Session, company_id) -> None:
+    _seed_exam_parts(db, company_id)
+    _seed_colony_statuses(db, company_id)
+    _seed_vaccines(db, company_id)
+    db.commit()
+
+
 def _seed_colony_statuses(db: Session, company_id) -> int:
     """Give one company any default colony statuses it is missing. Idempotent,
     and never touches one a tenant has renamed or deactivated."""

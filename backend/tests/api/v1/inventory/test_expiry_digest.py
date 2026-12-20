@@ -627,37 +627,53 @@ def _at(hour, tz):
         ("America/New_York", 3, False),
     ],
 )
-def test_the_digest_goes_out_at_seven_local(monkeypatch, tz, local_hour, sends):
+def test_the_digest_goes_out_at_seven_company_time(tz, local_hour, sends):
+    """Each company on its own clock: schools in different time zones share
+    one server (Phase 15)."""
     from api.v1.inventory import expiry
 
-    monkeypatch.setattr(expiry.config, "REGION_TIMEZONE", tz)
-    calls = []
-    monkeypatch.setattr(
-        expiry, "send_expiry_digest", lambda: calls.append(1) or {"emails": 0}
-    )
+    due = expiry.companies_due([("c1", tz)], _at(local_hour, tz))
 
-    result = expiry.expiry_digest_tick(now=_at(local_hour, tz))
-
-    assert bool(calls) is sends
-    if not sends:
-        assert "skipped" in result
+    assert (due == ["c1"]) is sends
 
 
-def test_the_tick_reads_the_hour_in_the_region_not_in_the_time_it_was_given(
-    monkeypatch,
-):
+def test_the_hour_is_read_in_the_company_zone_not_in_the_time_given():
     """A UTC timestamp is converted before the hour is read."""
     from datetime import datetime
 
     from api.v1.inventory import expiry
 
+    now = datetime(2026, 9, 28, 4, 0, tzinfo=UTC)  # 07:00 EAT, 00:00 New York
+    rows = [("ke", "Africa/Nairobi"), ("us", "America/New_York")]
+
+    assert expiry.companies_due(rows, now) == ["ke"]
+
+
+def test_a_company_with_no_zone_follows_the_region(monkeypatch):
+    from api.v1.inventory import expiry
+
     monkeypatch.setattr(expiry.config, "REGION_TIMEZONE", "Africa/Nairobi")
+
+    assert expiry.companies_due([("c1", None)], _at(7, "Africa/Nairobi")) == ["c1"]
+
+
+def test_the_tick_sends_only_to_companies_due(monkeypatch, db, seeded_company):
+    from datetime import datetime
+
+    from api.v1.inventory import expiry
+
+    seeded_company.timezone = "Africa/Nairobi"
+    db.commit()
     calls = []
-    monkeypatch.setattr(expiry, "send_expiry_digest", lambda: calls.append(1) or {})
+    monkeypatch.setattr(
+        expiry,
+        "send_expiry_digest",
+        lambda company_ids=None: calls.append(company_ids) or {"emails": 0},
+    )
 
-    expiry.expiry_digest_tick(now=datetime(2026, 9, 28, 4, 0, tzinfo=UTC))  # 07:00 EAT
+    expiry.expiry_digest_tick(now=datetime(2026, 9, 28, 4, 0, tzinfo=UTC))
 
-    assert calls == [1]
+    assert calls and seeded_company.id in calls[0]
 
 
 # ── Physical Inventory names the batch ───────────────────────────────────────

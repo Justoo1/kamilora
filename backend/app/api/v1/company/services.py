@@ -23,55 +23,42 @@ from .schemas import (
 from .utils import delete_company_file, save_company_file
 
 
-def get_or_create(db: Session) -> Company:
-    """Return the single Company record, auto-creating a default if none exists.
+def get_company(db: Session, company_id: UUID) -> Company:
+    """The request's company (``CurrentCompany``). Many companies share one
+    database (Phase 15), so there is no "the" company: always look one up by
+    id."""
+    return _company(db, company_id)
 
-    Ordered by `created_at` (oldest first) rather than a bare `.first()` —
-    Postgres gives no ordering guarantee without one, and if a second Company
-    row ever exists (test fixtures create one; never happens in a real
-    deployment, where each region's database has exactly one), an unordered
-    `.first()` can return a *different* physical row on each call.
-    """
-    company = (
-        db.query(Company).order_by(Company.created_at.asc(), Company.id.asc()).first()
-    )
-    if not company:
-        company = Company(company_name="My Organisation")
-        db.add(company)
-        safe_commit(db)
-        db.refresh(company)
-        # A tenant with no document-number sequences cannot number anything —
-        # every create would fail with "No sequence configured for ...". The
-        # backfill migration only covered companies that already existed, so a
-        # company born after it needs its own set.
-        from api.v1.deviation_tracker.services.lookups import (
-            seed_glp_subsections_for_company,
-        )
-        from api.v1.maintenance.seed import seed_maintenance_for_company
-        from api.v1.payroll.seed import seed_payroll_for_company
-        from api.v1.qadm.document_links import seed_quality_assurance_folder
-        from api.v1.qadm.services.audit_types import seed_audit_types_for_company
-        from api.v1.sequences.seed import seed_sequences_for_company
-        from api.v1.veterinary.seed import seed_veterinary_for_company
 
-        seed_sequences_for_company(db, company.id)
-        seed_audit_types_for_company(db, company.id)
-        seed_quality_assurance_folder(db, company.id)
-        seed_glp_subsections_for_company(db, company.id)
-        seed_maintenance_for_company(db, company.id)
-        seed_veterinary_for_company(db, company.id)
-        seed_payroll_for_company(db, company.id)
-        safe_commit(db)
+def create_company(db: Session, company_name: str, **fields) -> Company:
+    """A new company with everything a company needs to work: document
+    sequences, chart of accounts and every module's per-company defaults
+    (``seed_company``). Commits."""
+    company = Company(company_name=company_name, **fields)
+    db.add(company)
+    safe_commit(db)
+    db.refresh(company)
+    seed_company(db, company.id)
     return company
+
+
+def seed_company(db: Session, company_id: UUID) -> None:
+    """Every module's per-company defaults, for one company. Startup runs the
+    same seeds for every company (``core/app.py``); a company created while the
+    server runs gets them here, at once, not at the next restart."""
+    from core.company_seeds import seed_one_company
+
+    seed_one_company(db, company_id)
 
 
 def update(
     db: Session,
+    company_id: UUID,
     data: dict,
     logo: UploadFile | None = None,
     favicon: UploadFile | None = None,
 ) -> Company:
-    company = get_or_create(db)
+    company = _company(db, company_id)
 
     # Exclude fields not sent by the client (None = not provided via Form)
     filtered = {k: v for k, v in data.items() if v is not None}
@@ -92,8 +79,8 @@ def update(
     return company
 
 
-def remove_logo(db: Session) -> Company:
-    company = get_or_create(db)
+def remove_logo(db: Session, company_id: UUID) -> Company:
+    company = _company(db, company_id)
     delete_company_file(company.logo)
     company.logo = None
     db.commit()
@@ -101,8 +88,8 @@ def remove_logo(db: Session) -> Company:
     return company
 
 
-def remove_favicon(db: Session) -> Company:
-    company = get_or_create(db)
+def remove_favicon(db: Session, company_id: UUID) -> Company:
+    company = _company(db, company_id)
     delete_company_file(company.favicon)
     company.favicon = None
     db.commit()

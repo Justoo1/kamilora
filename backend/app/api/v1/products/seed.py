@@ -115,6 +115,15 @@ def seed_products_defaults(db: Session) -> None:
     db.commit()
 
 
+def seed_products_for_company(db: Session, company_id) -> None:
+    """One company's units, root category and pricelist (idempotent)."""
+    _seed_for_company(db, company_id)
+    _seed_root_category_for_company(db, company_id)
+    _seed_pricelist_for_company(db, company_id)
+    _repair_valuation_accounts_for_company(db, company_id)
+    db.commit()
+
+
 def _repair_valuation_accounts_for_company(db: Session, company_id) -> None:
     """Fill the blanks on any category that is Automated but has no accounts.
 

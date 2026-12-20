@@ -156,6 +156,11 @@ class TestGroupChangedEvent:
         otp = generate_otp(user.secret)
         client.post("/auth/verify-email", json={"email": email, "otp": otp})
         db.refresh(user)
+        # An administrator reaches only their own company's accounts.
+        user.company_id = (
+            db.query(User.company_id).filter(User.email == admin_user["email"]).scalar()
+        )
+        db.commit()
 
         group = SecurityGroup(
             id=uuid4(),

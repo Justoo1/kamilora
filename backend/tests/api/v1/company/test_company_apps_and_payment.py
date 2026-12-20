@@ -189,7 +189,7 @@ class TestPaymentDetails:
             json={"bank_account_number": "0012345678"},
             headers=admin_headers,
         )
-        public = client.get("/company/", headers=auth_headers).json()
+        public = client.get("/company/", headers=admin_headers).json()
         assert "bank_account_number" not in public
 
     def test_non_admin_is_refused(self, client, auth_headers):

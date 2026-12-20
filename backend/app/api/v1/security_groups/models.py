@@ -1,4 +1,12 @@
-from sqlalchemy import Boolean, Column, ForeignKey, String, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    Column,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -66,6 +74,25 @@ class SecurityGroup(BaseModel):
     is_default = Column(Boolean, nullable=False, default=False, server_default="false")
     users = relationship("User", secondary="user_groups", back_populates="groups")
 
+    # A built-in group (from a module's permissions.py, synced at startup)
+    # has no company and is shared by every school, read-only to them. A group
+    # an administrator makes belongs to their company only (Phase 15). Names
+    # are unique per app among the built-in ones, and per company and app
+    # among a company's own.
     __table_args__ = (
-        UniqueConstraint("name", "app_name", name="uq_security_group_name_app"),
+        Index(
+            "uq_security_group_name_app",
+            "name",
+            "app_name",
+            unique=True,
+            postgresql_where=text("company_id IS NULL"),
+        ),
+        Index(
+            "uq_security_group_company_name_app",
+            "company_id",
+            "name",
+            "app_name",
+            unique=True,
+            postgresql_where=text("company_id IS NOT NULL"),
+        ),
     )

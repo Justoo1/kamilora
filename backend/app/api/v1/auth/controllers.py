@@ -17,7 +17,7 @@ from ..users.models import User
 from ..users.schemas import UserResponse
 from . import schemas, service, session_settings
 from .audit import AuthEvent
-from .dependencies import CurrentUser, require_admin
+from .dependencies import CurrentUser, require_admin, same_company_user
 from .trusted_devices import (
     TRUSTED_DEVICE_COOKIE,
     TRUSTED_DEVICE_MAX_AGE,
@@ -163,6 +163,9 @@ def register_user(
     db: DbSession,
     register_user_request: schemas.ResgisterUserRequest,
 ):
+    if not config.SELF_REGISTRATION_ENABLED:
+        # A school signs up at /start; staff are invited by their school.
+        raise HTTPException(status_code=404, detail="Not Found")
     service.register_user(register_user_request, db)
     return {
         "message": "User registered successfully. Please check your email to verify your account."
@@ -633,10 +636,11 @@ def get_my_events(current_user: CurrentUser, db: DbSession):
     "/events/{user_id}",
     response_model=list[schemas.AuthEventResponse],
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_admin), Depends(same_company_user)],
 )
 def get_user_events(user_id: UUID, db: DbSession):
-    """Admin endpoint: return last 50 auth events for a given user."""
+    """Admin endpoint: return last 50 auth events for a user of the admin's
+    own company."""
     events = (
         db.query(AuthEvent)
         .filter(AuthEvent.user_id == user_id)

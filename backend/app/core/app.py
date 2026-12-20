@@ -19,8 +19,29 @@ from .module_loader import auto_register_modules as register_modules
 from .observability import init_error_reporting, init_metrics
 from .permissions import sync_security_groups
 
-
 # Lazy import to avoid circular dependency at module load time.
+PUBLIC_UPLOAD_FOLDERS = (
+    "company/",
+    "products/",
+    "website/",
+    "profile_pics/",
+    "support_attachments/",
+    "stock_origin_docs/",
+)
+
+
+class PublicUploads(StaticFiles):
+    """`StaticFiles` limited to `PUBLIC_UPLOAD_FOLDERS`; anything else 404s."""
+
+    async def get_response(self, path, scope):
+        from starlette.exceptions import HTTPException as StarletteHTTPException
+
+        clean = path.replace("\\", "/").lstrip("/")
+        if ".." in clean.split("/") or not clean.startswith(PUBLIC_UPLOAD_FOLDERS):
+            raise StarletteHTTPException(status_code=404)
+        return await super().get_response(path, scope)
+
+
 def _seed_sequences(db) -> None:
     try:
         from api.v1.sequences.seed import seed_sequence_defaults
@@ -233,9 +254,16 @@ def create_app() -> FastAPI:
     # add Pagination
     add_pagination(app)
 
-    # Mount static files for uploads
+    # Stored files on local disk (R2 unset). Only the folders whose files the
+    # app hands out as plain links answer here, as R2's public bucket would
+    # (logos, product and website images, profile pictures, support and
+    # stock-document links). Everything else (attachments, student photos,
+    # exports, ...) is served only through its own signed-in route, so with
+    # many schools on one server a stored key alone opens nothing (Phase 15).
     app.mount(
-        "/uploads", StaticFiles(directory=os.path.join(UPLOAD_DIR)), name="uploads"
+        "/uploads",
+        PublicUploads(directory=os.path.join(UPLOAD_DIR)),
+        name="uploads",
     )
 
     # Import all models so SQLAlchemy relationships are registered.

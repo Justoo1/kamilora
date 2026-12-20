@@ -588,6 +588,7 @@ def people(
             User.active.is_(True),
             User.id != user_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
     )
     if ids:

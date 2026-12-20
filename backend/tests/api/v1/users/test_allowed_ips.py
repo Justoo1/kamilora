@@ -31,10 +31,13 @@ def admin_headers(client, db, privileged_user, seeded_company):
 
 
 @pytest.fixture
-def target_user(db, fresh_email):
+def target_user(db, fresh_email, seeded_company):
     """A second, unrelated account to edit — a distinct email from the
-    admin's own, so the two accounts never collide."""
-    user = User(id=uuid.uuid4(), email=fresh_email, active=True)
+    admin's own, so the two accounts never collide. In the admin's company:
+    an administrator reaches only their own school's accounts (Phase 15)."""
+    user = User(
+        id=uuid.uuid4(), email=fresh_email, active=True, company_id=seeded_company.id
+    )
     db.add(user)
     db.commit()
     db.refresh(user)

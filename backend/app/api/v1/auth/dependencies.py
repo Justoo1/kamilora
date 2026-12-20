@@ -154,6 +154,50 @@ def check_permission_now(
 # the pool timed out (2026-12-03). Never query the database on the loop.
 
 
+def require_operator(
+    request: Request,
+    current_user: TokenData = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TokenData:
+    """403 unless the user is an operator: staff of the company that runs this
+    server, who look after every school on it (Phase 15, ``api/v1/tenants``).
+    A school's own administrator (``is_admin``) is not an operator."""
+    user = db.query(User).filter(User.id == current_user.user_id).first()
+    if not user or not user.is_operator or not user.active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operator access required",
+        )
+    return current_user
+
+
+def same_company_user(
+    user_id,
+    current_user: TokenData = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    """Route dependency for a route with a ``{user_id}``: the target user, or
+    404 when they are not in the signed-in user's company. Many schools share
+    one database (Phase 15), and an administrator of one is nobody at the
+    others: another school's account answers exactly like one that does not
+    exist."""
+    from uuid import UUID
+
+    try:
+        target_id = user_id if isinstance(user_id, UUID) else UUID(str(user_id))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="User not found") from None
+    actor_company = (
+        db.query(User.company_id).filter(User.id == current_user.user_id).scalar()
+    )
+    target = db.query(User).filter(User.id == target_id).first()
+    if target is not None and target.id == current_user.get_uuid():
+        return target  # one's own account, company or not
+    if target is None or actor_company is None or target.company_id != actor_company:
+        raise HTTPException(status_code=404, detail="User not found")
+    return target
+
+
 def require_permission(app_name: str, access_rights: list[str] | None = None):
     """
     Factory function — returns a dependency that checks

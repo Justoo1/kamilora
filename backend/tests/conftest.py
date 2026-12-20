@@ -48,6 +48,7 @@ os.environ["CSRF_ENABLED"] = (
 # Email-OTP login off: hundreds of fixtures log in through /auth/token and need
 # tokens straight back. test_login_otp.py switches it on per test.
 os.environ["LOGIN_OTP_ENABLED"] = "false"
+os.environ["SELF_REGISTRATION_ENABLED"] = "true"
 os.environ.setdefault(
     "ENV", "development"
 )  # Use DevelopmentConfig so HSTS is disabled in tests

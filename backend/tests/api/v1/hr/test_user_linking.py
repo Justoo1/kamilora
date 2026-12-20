@@ -265,17 +265,19 @@ class TestLinkableUsersPicker:
         assert response.status_code == 200, response.text
         assert user_id not in {u["id"] for u in response.json()}
 
-    def test_unclaimed_user_included(
+    def test_unclaimed_user_not_offered(
         self, client, db, hr_admin_headers, seeded_company
     ):
+        """An account with no company belongs to no school (Phase 15): many
+        schools share the database, so no school may claim it."""
         user_id, user = _make_unclaimed_user(client, db)
         assert user.company_id is None
 
         response = client.get("/hr/employees/linkable-users", headers=hr_admin_headers)
         assert response.status_code == 200, response.text
-        assert user_id in {u["id"] for u in response.json()}
+        assert user_id not in {u["id"] for u in response.json()}
 
-    def test_linking_unclaimed_user_backfills_company_id(
+    def test_linking_unclaimed_user_refused(
         self, client, db, hr_admin_headers, seeded_company
     ):
         emp = _create_employee_via_api(client, hr_admin_headers)
@@ -286,11 +288,10 @@ class TestLinkableUsersPicker:
             json={"user_id": user_id},
             headers=hr_admin_headers,
         )
-        assert response.status_code == 200, response.text
-        assert response.json()["user_id"] == user_id
+        assert response.status_code == 422, response.text
 
         db.refresh(user)
-        assert user.company_id == seeded_company.id
+        assert user.company_id is None
 
     def test_unlinked_in_company_user_still_included(
         self, client, db, hr_admin_headers, seeded_company

@@ -115,6 +115,7 @@ def _validate_attendees(db: Session, *, user_ids, company_id: UUID) -> None:
             User.id.in_(user_ids),
             User.company_id == company_id,
             User.portal_kind.is_(None),
+            User.is_support.is_(False),
         )
     }
     missing = set(user_ids) - valid

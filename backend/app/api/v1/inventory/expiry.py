@@ -27,7 +27,7 @@ a tenant that never opens the setting behaves exactly as it did before.
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -373,7 +373,9 @@ def digest_email(
 
 
 @shared_task(name="inventory.send_expiry_digest")
-def send_expiry_digest(within_days: int | None = None) -> dict:
+def send_expiry_digest(
+    within_days: int | None = None, company_ids: list | None = None
+) -> dict:
     """One email per company, to everyone holding an inventory role.
 
     Companies with nothing expiring get no email at all. A daily "nothing to
@@ -393,7 +395,10 @@ def send_expiry_digest(within_days: int | None = None) -> dict:
     sent = 0
     companies = 0
     try:
-        for (company_id,) in db.query(Company.id).all():
+        query = db.query(Company.id)
+        if company_ids is not None:
+            query = query.filter(Company.id.in_(company_ids))
+        for (company_id,) in query.all():
             batches = find_expiring(db, company_id, within_days=within_days)
             if not batches:
                 continue
@@ -428,22 +433,46 @@ def send_expiry_digest(within_days: int | None = None) -> dict:
     return {"companies": companies, "emails": sent}
 
 
-# The hour, on the region's own clock, the digest goes out.
+# The hour, on each company's own clock, the digest goes out.
 DIGEST_LOCAL_HOUR = 7
+
+
+def companies_due(rows, now: datetime) -> list:
+    """The ids among ``rows`` ((company id, time zone name)) whose local hour
+    is the digest hour at ``now``. A company with no time zone, or one Python
+    doesn't know, follows the region's (``REGION_TIMEZONE``)."""
+    due = []
+    for company_id, tz_name in rows:
+        try:
+            zone = ZoneInfo(tz_name or config.REGION_TIMEZONE)
+        except Exception:  # noqa: BLE001 — a bad stored name falls back
+            zone = ZoneInfo(config.REGION_TIMEZONE)
+        if now.astimezone(zone).hour == DIGEST_LOCAL_HOUR:
+            due.append(company_id)
+    return due
 
 
 @shared_task(name="inventory.expiry_digest_tick")
 def expiry_digest_tick(now: datetime | None = None) -> dict:
-    """Beat runs this hourly; it sends the digest at 07:00 region time.
+    """Beat runs this hourly; it sends each company's digest at 07:00 its own
+    time.
 
-    Each region runs its own stack, and a plain crontab reads its hour in UTC —
-    07:00 UTC is 10:00 in Nairobi and the middle of the night in the US.
-    Checking the local clock every hour also follows daylight saving, which a
-    fixed UTC hour would drift an hour off twice a year. ``now`` is for tests.
+    Many schools in different time zones can share one server (Phase 15), and
+    a plain crontab reads its hour in UTC — 07:00 UTC is 10:00 in Nairobi and
+    the middle of the night in the US. Checking each company's clock every
+    hour also follows daylight saving. ``now`` is for tests.
     """
-    local = (now or datetime.now(ZoneInfo(config.REGION_TIMEZONE))).astimezone(
-        ZoneInfo(config.REGION_TIMEZONE)
-    )
-    if local.hour != DIGEST_LOCAL_HOUR:
-        return {"skipped": f"{local:%H:%M} {config.REGION_TIMEZONE}"}
-    return send_expiry_digest()
+    from api.v1.company.models import Company
+
+    now = now or datetime.now(UTC)
+    db: Session = SessionLocal()
+    try:
+        rows = db.query(Company.id, Company.timezone).all()
+    finally:
+        db.close()
+    due = companies_due(rows, now)
+    if not due:
+        return {
+            "skipped": f"no company at {DIGEST_LOCAL_HOUR:02d}:00 at {now:%H:%M} UTC"
+        }
+    return send_expiry_digest(company_ids=due)

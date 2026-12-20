@@ -1239,16 +1239,21 @@ def list_legal_holds_endpoint(
 
 
 @router.get("/settings/admin", response_model=AdminSettingsResponse)
-def get_admin_settings_endpoint(db: DbSession, _=Depends(require_admin)):
+def get_admin_settings_endpoint(
+    db: DbSession, company_id: CurrentCompany, _=Depends(require_admin)
+):
     """Everything an administrator sets up for Synapse — Settings → Technical."""
-    return services.get_admin_settings(db)
+    return services.get_admin_settings(db, company_id)
 
 
 @router.patch("/settings/admin", response_model=AdminSettingsResponse)
 def update_admin_settings_endpoint(
-    data: AdminSettingsUpdate, db: DbSession, _=Depends(require_admin)
+    data: AdminSettingsUpdate,
+    db: DbSession,
+    company_id: CurrentCompany,
+    _=Depends(require_admin),
 ):
-    return services.update_admin_settings(db, data)
+    return services.update_admin_settings(db, company_id, data)
 
 
 @router.get("/features", response_model=SynapseFeatures)
@@ -1288,28 +1293,38 @@ def catchup_endpoint(
 
 
 @router.get("/settings/retention", response_model=RetentionSettingsResponse)
-def get_retention_settings_endpoint(db: DbSession, _current_user: CurrentUser):
-    return services.get_retention_settings(db)
+def get_retention_settings_endpoint(
+    db: DbSession, _current_user: CurrentUser, company_id: CurrentCompany
+):
+    return services.get_retention_settings(db, company_id)
 
 
 @router.patch("/settings/retention", response_model=RetentionSettingsResponse)
 def update_retention_settings_endpoint(
     data: RetentionSettingsUpdate,
     db: DbSession,
+    company_id: CurrentCompany,
     _=Depends(require_admin),
 ):
-    return services.update_retention_settings(db, days=data.message_retention_days)
+    return services.update_retention_settings(
+        db, company_id, days=data.message_retention_days
+    )
 
 
 @router.get("/settings/reminders", response_model=ReminderSettingsResponse)
-def get_reminder_settings_endpoint(db: DbSession, _current_user: CurrentUser):
-    return services.get_reminder_settings(db)
+def get_reminder_settings_endpoint(
+    db: DbSession, _current_user: CurrentUser, company_id: CurrentCompany
+):
+    return services.get_reminder_settings(db, company_id)
 
 
 @router.patch("/settings/reminders", response_model=ReminderSettingsResponse)
 def update_reminder_settings_endpoint(
     data: ReminderSettingsUpdate,
     db: DbSession,
+    company_id: CurrentCompany,
     _=Depends(require_admin),
 ):
-    return services.update_reminder_settings(db, minutes=data.reply_reminder_minutes)
+    return services.update_reminder_settings(
+        db, company_id, minutes=data.reply_reminder_minutes
+    )

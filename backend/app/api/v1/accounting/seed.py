@@ -131,6 +131,11 @@ def seed_accounting_defaults(db: Session) -> None:
             )
 
 
+def seed_accounting_for_company(db: Session, company_id, company_name: str) -> None:
+    """One company's chart of accounts and journals (idempotent)."""
+    _seed_company(db, company_id, company_name)
+
+
 def _seed_company(db: Session, company_id, company_name: str) -> None:
     """Bring one company's chart up to the current defaults.
 

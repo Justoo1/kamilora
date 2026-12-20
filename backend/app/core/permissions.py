@@ -238,7 +238,9 @@ def sync_security_groups(db: Session):
             existing = (
                 db.query(SecurityGroup)
                 .filter(
-                    SecurityGroup.name == group_name, SecurityGroup.app_name == app_name
+                    SecurityGroup.name == group_name,
+                    SecurityGroup.app_name == app_name,
+                    SecurityGroup.company_id.is_(None),
                 )
                 .first()
             )
@@ -272,12 +274,31 @@ def sync_security_groups(db: Session):
 
     db.commit()
 
-    # Log orphan groups (in DB but not in config anymore)
-    all_db_groups = db.query(SecurityGroup).all()
-    config_group_names = {
-        group_name for groups in APP_PERMISSIONS.values() for group_name in groups
+    # Groups with no company that the apps don't declare were made by an
+    # administrator before many schools shared a database (Phase 15). With
+    # one company they are its own; with several there is no telling whose,
+    # so they stay shared and are logged as orphans.
+    config_pairs = {
+        (app_name, group_name)
+        for app_name, groups in APP_PERMISSIONS.items()
+        for group_name in groups
     }
-    orphans = [g.name for g in all_db_groups if g.name not in config_group_names]
+    shared = db.query(SecurityGroup).filter(SecurityGroup.company_id.is_(None)).all()
+    orphan_rows = [g for g in shared if (g.app_name, g.name) not in config_pairs]
+    if orphan_rows:
+        from api.v1.company.models import Company
+
+        company_ids = [row[0] for row in db.query(Company.id).limit(2).all()]
+        if len(company_ids) == 1:
+            for g in orphan_rows:
+                g.company_id = company_ids[0]
+            db.commit()
+            logger.info(
+                "  ✓ Gave %d administrator-made group(s) to the only company",
+                len(orphan_rows),
+            )
+            orphan_rows = []
+    orphans = [g.name for g in orphan_rows]
 
     # Summary log
     if created:

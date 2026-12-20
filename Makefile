@@ -18,7 +18,7 @@ DC_STAGING = docker compose -f infra/docker-compose.staging.yml --env-file infra
         staging-build staging-up staging-down staging-logs staging-monitoring staging-migrate staging-shell staging-ps \
         staging-reset-password staging-db-entry \
         prod-deploy prod-logs prod-ps prod-shell prod-migrate prod-monitoring prod-down prod-restart prod-nuke prod-env-check \
-        clean nuke make-admin activate-user reset-password db_entry \
+        clean nuke make-admin make-operator activate-user reset-password db_entry \
         prod-make-admin prod-activate-user prod-reset-password prod-db-entry prod-backup \
         ha-status ha-switchover ha-pause ha-resume ha-proxy-reload ha-fingerprint \
         migrate-email-domain prod-migrate-email-domain change-user-email prod-change-user-email \
@@ -113,7 +113,8 @@ help:
 	@echo "  make git-sync  b=feature/x   Fetch then merge remote branch into local"
 	@echo ""
 	@echo "  ── User management (dev) ────────────────────────────────────"
-	@echo "  make make-admin email=u@x.com  Grant admin rights to a user"
+	@echo "  make make-admin email=u@x.com [company=x]  Grant admin rights (name the company when there are several)"
+	@echo "  make make-operator email=u@x.com  Make a user an operator (the operator console)"
 	@echo "  make reset-password email=u@x.com  Reset a user's password (prompts, hidden input)"
 	@echo "  make activate-user email=u@x.com  Activate + verify a user's email"
 	@echo "  make db_entry                  psql shell inside dev postgres"
@@ -678,9 +679,17 @@ nuke-keep-volume:
 #    make reset-password email=user@example.com   (prompts for new password)
 # =============================================================================
 
+# The company: `company=<name or id>`, needed when the database holds more
+# than one (Phase 15: many schools share one server). With one, it is that one.
 make-admin:
-	@test -n "$(email)" || (echo "ERROR: provide an email: make make-admin email=user@example.com" && exit 1)
-	$(DC) exec postgres psql -U kamilora_user -d kamilora_db -c "UPDATE users SET is_admin = true, company_id = (SELECT id FROM companies LIMIT 1) WHERE email = '$(email)'; SELECT email, is_admin, company_id FROM users WHERE email = '$(email)';"
+	@test -n "$(email)" || (echo "ERROR: provide an email: make make-admin email=user@example.com [company=<name or id>]" && exit 1)
+	$(DC) exec -T postgres psql -U kamilora_user -d kamilora_db -v ON_ERROR_STOP=1 -v email="$(email)" -v company="$(company)" -f - < infra/sql/make_admin.sql
+
+# Operator: looks after every school from the operator console (Phase 15).
+# The account must already belong to the company that runs the server.
+make-operator:
+	@test -n "$(email)" || (echo "ERROR: provide an email: make make-operator email=user@example.com" && exit 1)
+	$(DC) exec postgres psql -U kamilora_user -d kamilora_db -c "UPDATE users SET is_operator = true WHERE email = '$(email)' AND company_id IS NOT NULL AND portal_kind IS NULL; SELECT email, is_operator, company_id FROM users WHERE email = '$(email)';"
 
 activate-user:
 	@test -n "$(email)" || (echo "ERROR: provide an email: make activate-user email=user@example.com" && exit 1)
@@ -723,10 +732,10 @@ prod-make-admin:
 ifndef r
 	$(error Usage: make prod-make-admin r=<region> email=user@example.com  [us | au | uae | kenya])
 endif
-	@test -n "$(email)" || (echo "ERROR: provide an email: make prod-make-admin r=$(r) email=user@example.com" && exit 1)
+	@test -n "$(email)" || (echo "ERROR: provide an email: make prod-make-admin r=$(r) email=user@example.com [company=<name or id>]" && exit 1)
 	@bash -c 'set -a; source infra/.env.production; set +a; \
 	  REGION=$(r) docker compose $(PROD_FILES) --env-file infra/.env.production \
-	  exec $(PROD_DB_SERVICE) psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "UPDATE users SET is_admin = true, company_id = (SELECT id FROM companies LIMIT 1) WHERE email = '"'"'$(email)'"'"'; SELECT email, is_admin, company_id FROM users WHERE email = '"'"'$(email)'"'"';"'
+	  exec -T $(PROD_DB_SERVICE) psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -v email="$(email)" -v company="$(company)" -f - < infra/sql/make_admin.sql'
 
 prod-activate-user:
 ifndef r

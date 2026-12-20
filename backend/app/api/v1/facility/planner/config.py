@@ -525,8 +525,9 @@ def delete_holidays(db: Session, company_id: UUID, ids: list[UUID]) -> int:
 
 # ── Public holidays for the region ──────────────────────────────────────────
 
-#: Each deployment serves one country (REGION in core/config.py). Its public
-#: holidays come from the `holidays` package, which works them out offline —
+#: A company's own country comes first (Settings → Company); one with none
+#: set follows the deployment's REGION (core/config.py). Public holidays come
+#: from the `holidays` package, which works them out offline —
 #: the region VMs need no outside calendar service.
 REGION_HOLIDAY_COUNTRIES: dict[str, tuple[str, str]] = {
     "us": ("US", "United States"),
@@ -536,6 +537,27 @@ REGION_HOLIDAY_COUNTRIES: dict[str, tuple[str, str]] = {
     "kenya": ("KE", "Kenya"),
 }
 PUBLIC_HOLIDAY_YEARS = (2000, 2100)
+
+
+def _company_country(db: Session, company_id: UUID) -> tuple[str, str] | None:
+    """(code, name) for the company's own country (Settings → Company), when
+    the `holidays` package knows it by name or two-letter code. Many schools,
+    in different countries, can share one server (Phase 15)."""
+    from holidays import registry
+
+    from api.v1.company.models import Company
+
+    raw = db.query(Company.country).filter(Company.id == company_id).scalar()
+    wanted = (raw or "").strip()
+    if not wanted:
+        return None
+    key = "".join(ch for ch in wanted.lower() if ch.isalnum())
+    for module, entry in registry.COUNTRIES.items():
+        class_name, code = entry[0], entry[1]
+        names = {module.replace("_", ""), class_name.lower(), code.lower()}
+        if key in names:
+            return code, wanted if len(wanted) > 2 else class_name
+    return None
 
 
 def _region_country() -> tuple[str, str]:
@@ -576,7 +598,7 @@ def public_holidays(
 ) -> dict[str, Any]:
     """What "Add public holidays" would add for `year` (this year in the
     company's time zone by default), marking each day already listed."""
-    code, country = _region_country()
+    code, country = _company_country(db, company_id) or _region_country()
     year = _check_year(db, company_id, year)
     listed = {d: n for d, n in holidays_for(db, company_id).items() if d.year == year}
     return {

@@ -153,6 +153,14 @@ class Config:
     # The test suite turns it off (tests/conftest.py) so the hundreds of
     # fixtures that log in through /auth/token keep getting tokens directly.
     LOGIN_OTP_ENABLED: bool = os.getenv("LOGIN_OTP_ENABLED", "true").lower() == "true"
+    # The old open `POST /auth/register`: an account that belongs to no
+    # company. Off: many schools share one database (Phase 15), a new school
+    # signs up through `/tenants/public/signup`, and staff are invited by
+    # their school. An open account would only take someone's email address
+    # before their school invites them. The test suite turns it on.
+    SELF_REGISTRATION_ENABLED: bool = (
+        os.getenv("SELF_REGISTRATION_ENABLED", "false").lower() == "true"
+    )
     # How long a browser stays trusted (skips the sign-in code) after the user
     # ticks "Trust this browser" on a correct code. See auth/trusted_devices.py.
     TRUSTED_DEVICE_DAYS: int = int(os.getenv("TRUSTED_DEVICE_DAYS", "30"))

@@ -27,6 +27,14 @@ class User(BaseModel):
     # account inserted outside the app used to get NULL, which the startup
     # companion backfill skipped and the user list could not read.
     is_admin = Column(Boolean, default=False, server_default=false(), nullable=False)
+    # Staff of the company that runs this server, who look after every school
+    # on it from the operator console (Phase 15, api/v1/tenants). Not the same
+    # as `is_admin`, which is an administrator of the user's own school.
+    is_operator = Column(Boolean, default=False, server_default=false(), nullable=False)
+    # The hidden account an operator's support session acts as (Phase 15): an
+    # administrator of its school whom no one can sign in as, left out of
+    # every picker like a portal account. One per school, made on first use.
+    is_support = Column(Boolean, default=False, server_default=false(), nullable=False)
     secret = Column(String, nullable=True)  # For 2FA OTP storage (hashed or encrypted)
 
     # activation tracking

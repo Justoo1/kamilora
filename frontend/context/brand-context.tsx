@@ -144,6 +144,32 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
   const [companyName, setCompanyName] = useState<string | null>(null);
   const fetchedRef = useRef(false);
 
+  // ── Signed out — back to the product's own look ───────────────────────────
+  // Many schools share one app address (Phase 15): the next person to sign in
+  // on this browser may be at another school, and the sign-in page is the
+  // product's, so one school's colours, logo and name never outlive its
+  // session.
+  const [seenStatus, setSeenStatus] = useState(authState.status);
+  if (seenStatus !== authState.status) {
+    setSeenStatus(authState.status);
+    if (authState.status === "unauthenticated") {
+      setColors(getBrandPreset(process.env.NEXT_PUBLIC_BRAND));
+      setLogoUrl(null);
+      setCompanyName(null);
+    }
+  }
+  useEffect(() => {
+    if (authState.status !== "unauthenticated") return;
+    fetchedRef.current = false;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Storage unavailable — nothing cached to clear
+    }
+    clearBrandColors();
+    applyBrandColors(getBrandPreset(process.env.NEXT_PUBLIC_BRAND));
+  }, [authState.status]);
+
   // ── After auth — fetch company colors from API ────────────────────────────
   useEffect(() => {
     if (authState.status !== "authenticated" || fetchedRef.current) return;

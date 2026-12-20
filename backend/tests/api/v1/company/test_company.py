@@ -40,27 +40,33 @@ def admin_headers(admin_auth_headers):
 
 
 class TestGetCompany:
-    def test_authenticated_returns_company(self, client, auth_headers):
-        response = client.get("/company/", headers=auth_headers)
+    def test_authenticated_returns_company(self, client, admin_headers):
+        response = client.get("/company/", headers=admin_headers)
         assert response.status_code == 200
         data = response.json()
         assert "id" in data
         assert data["company_name"] is not None
 
+    def test_no_company_is_forbidden(self, client, auth_headers):
+        """An account that belongs to no company has no company to read:
+        there is no "first company" to fall back on (Phase 15)."""
+        response = client.get("/company/", headers=auth_headers)
+        assert response.status_code == 403
+
     def test_unauthenticated(self, client):
         response = client.get("/company/")
         assert response.status_code == 401
 
-    def test_returns_non_null_name(self, client, auth_headers):
-        response = client.get("/company/", headers=auth_headers)
+    def test_returns_non_null_name(self, client, admin_headers):
+        response = client.get("/company/", headers=admin_headers)
         data = response.json()
         assert data["company_name"] is not None
         # Colors and currency fields are present (value may vary with test order)
         assert "primary_color" in data
         assert "default_currency" in data
 
-    def test_response_shape(self, client, auth_headers):
-        response = client.get("/company/", headers=auth_headers)
+    def test_response_shape(self, client, admin_headers):
+        response = client.get("/company/", headers=admin_headers)
         data = response.json()
         expected_fields = {
             "id",

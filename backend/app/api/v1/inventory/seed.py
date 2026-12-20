@@ -70,6 +70,13 @@ def seed_inventory_defaults(db: Session) -> None:
     db.commit()
 
 
+def seed_inventory_for_company(db: Session, company_id) -> None:
+    """The shared virtual locations (if missing) and one company's warehouse."""
+    _seed_shared_locations(db)
+    _seed_for_company(db, company_id)
+    db.commit()
+
+
 # ── Shared virtual locations ──────────────────────────────────────────────────
 
 

@@ -68,7 +68,8 @@ Files under `backend/scripts/` are ignored by `.gitignore` (`backend/scripts/*`)
 ```bash
 make gen-secret                        # Generate SECRET_KEY
 make gen-fernet-key                    # Generate ENCRYPTION_KEY (valid Fernet)
-make make-admin email=u@example.com    # Grant admin + assign company
+make make-admin email=u@example.com [company=x]  # Grant admin + assign company (name it when there are several)
+make make-operator email=u@example.com  # Operator: the operator console (Phase 15)
 make activate-user email=u@example.com # Verify email, activate account
 ```
 
@@ -79,6 +80,23 @@ make activate-user email=u@example.com # Verify email, activate account
 ### Multi-tenancy
 
 Every entity table inherits from `BaseModel` (`backend/app/core/model.py`), which adds `company_id` (FK → `companies.id`). The `get_current_company()` FastAPI dependency (in `core/dependencies.py`) enforces this scope on every request. The `Company` model itself inherits from `CoreModel` (no `company_id`).
+
+Many schools share one database (Phase 15; design in `docs/PLATFORM_PLAN.md`). Rules that follow:
+- **There is no "the company".** Look a company up by the request's `CurrentCompany` (`company/services.get_company`), never `query(Company).first()`.
+- **New companies** come from `company/services.create_company`, which runs `core/company_seeds.py::seed_one_company`. A module that adds a per-company seed adds it there as well as to startup (`core/app.py`).
+- **An administrator (`is_admin`) is an administrator of their own school only.**
+  - A route with `{user_id}` takes `Depends(same_company_user)` (`auth/dependencies.py`), after its permission check. Another school's account then answers 404.
+  - Moving a user between companies is `require_operator`.
+- **Operators** (`users.is_operator`, `make make-operator`) run the server and look after every school.
+- **Support accounts** (`users.is_support`) are hidden administrators used by support sessions. Every picker of users leaves them out, like portal accounts: `User.is_support.is_(False)` next to `portal_kind.is_(None)`.
+- **Security groups:**
+  - A group with no `company_id` is built in (from `permissions.py`): shared and read-only to schools (`built_in` in the API).
+  - A group an administrator makes belongs to their company. Assigning a group checks it is built in or the user's company's own.
+- **Uniqueness:** a unique key on a per-company table includes `company_id` unless it is global on purpose (hostnames, payment references, random tokens).
+- **Email:** one school per email address. An address used at another school is refused without naming that school. The old open `POST /auth/register` is off unless `SELF_REGISTRATION_ENABLED` (the tests turn it on).
+- **Stored files:** `/uploads` answers only for the public folders (`core/app.py::PUBLIC_UPLOAD_FOLDERS`). Any other stored file is served through its own signed-in route.
+- **Time and place:** scheduled sends use each company's time zone, and country-dependent data (public holidays) the company's country. `REGION`/`REGION_TIMEZONE` are only the fallback.
+- **`make make-admin email=… company=<name or id>`:** `company` is required when there is more than one company.
 
 ```
 CoreModel  ─── id, created_at, updated_at

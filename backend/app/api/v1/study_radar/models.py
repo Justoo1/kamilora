@@ -150,6 +150,7 @@ class ReferenceValue(BaseModel):
         ),
         Index(
             "ix_sr_reference_value_external",
+            "company_id",
             "external_system",
             "external_id",
             unique=True,
@@ -1062,6 +1063,7 @@ class StudyIntegration(BaseModel):
     __table_args__ = (
         Index(
             "uq_sr_study_integration_external",
+            "company_id",
             "external_system",
             "external_id",
             unique=True,
