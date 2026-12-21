@@ -170,6 +170,10 @@ def _token_user_id(request: Request):
         return None
     try:
         data = verify_token(token, request.headers.get("user-agent"))
+        # An operator's support ticket: the school's support account.
+        from api.v1.tenants.support import resolve
+
+        data = resolve(request, data)
     except Exception:
         return None
     return data.get_uuid()

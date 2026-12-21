@@ -400,12 +400,17 @@ def get_current_user(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> schemas.TokenData:
-    """Verify JWT and return current user data."""
-    return verify_token(
+    """Verify JWT and return current user data: the school's support
+    account instead when an operator's request carries a support ticket
+    (``tenants/support.py``)."""
+    data = verify_token(
         token,
         request.headers.get("user-agent"),
         allow_internal=is_internal_request(request),
     )
+    from api.v1.tenants.support import resolve  # platform level; avoids a cycle
+
+    return resolve(request, data)
 
 
 def _check_password(
@@ -452,6 +457,10 @@ def _check_password(
             detail={"attempt": confirmed_user.failed_login_attempts},
         )
         safe_commit(db)
+        raise HTTPException(status_code=400, detail="Incorrect email or password")
+    # A school's hidden support account is opened by an operator's support
+    # ticket only, never signed in to (its password is random anyway).
+    if user.is_support:
         raise HTTPException(status_code=400, detail="Incorrect email or password")
     # check email verification
     if not user.email_verified:

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useAuth } from "@/context/auth-context";
 import { type ChannelKind, useSynapseStore } from "@/store/synapse-store";
 import { type ChannelMessage, synapseStreamUrl } from "@/lib/synapse";
+import { getSupportSession } from "@/lib/support-session";
 import {
   VOICE_ANSWERED_EVENT,
   VOICE_ENDED_EVENT,
@@ -72,7 +73,9 @@ export function useSynapseEvents(): void {
   const setUserOnline = useSynapseStore((s) => s.setUserOnline);
 
   useEffect(() => {
-    if (!accessToken) return;
+    // A support session (lib/support-session.ts) reads the school as its
+    // support account; the stream would be the operator's own.
+    if (!accessToken || getSupportSession()) return;
 
     const es = new EventSource(synapseStreamUrl(accessToken));
 

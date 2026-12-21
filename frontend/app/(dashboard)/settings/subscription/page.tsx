@@ -4,18 +4,29 @@
  * Settings → Subscription (school administrators): where the school stands
  * with the people who run the server (backend `GET /tenants/my`): its state,
  * its plan and changing it, its use against the plan's limits, its invoices
- * (PDF, pay online), the bank details for a transfer and the history it is
- * shown. Open even while the school is read-only or switched off. The
+ * (PDF, pay online), the bank details for a transfer, support access, its
+ * full export and the history it is shown. Open even while the school is read-only or switched off. The
  * payment page brings the administrator back with `?payment=<reference>`.
  */
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { Banknote, CreditCard, FileText, History, Loader2, Package, Gauge } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Archive,
+  Banknote,
+  CreditCard,
+  FileText,
+  History,
+  LifeBuoy,
+  Loader2,
+  Package,
+  Gauge,
+} from "lucide-react";
 
 import { SettingsSection } from "@/components/settings/SettingsSection";
-import { GhostButton, PageHeader, StatusPill } from "@/components/erp";
+import { GhostButton, PageHeader, PrimaryButton, StatusPill } from "@/components/erp";
+import { ExportList, SupportAccess } from "@/components/tenants/SchoolData";
 import {
   BankDetailsBlock,
   InvoiceList,
@@ -26,10 +37,14 @@ import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import { formErrorFrom } from "@/lib/api-errors";
 import { queryKeys } from "@/lib/query-keys";
+import { toast } from "@/lib/toast";
 import {
   PERIOD_LABELS,
   STATE_TONES,
+  exportPending,
   getMySubscription,
+  myExportFile,
+  requestMyExport,
   priceText,
   usageText,
   type MySubscription,
@@ -52,7 +67,9 @@ function stateLine(sub: MySubscription, formatDate: (iso: string) => string): st
     case "off":
       return "Your school's account is switched off. Nothing has been deleted: paying turns everything back on at once.";
     case "closed":
-      return "Your school's account is closed.";
+      return sub.delete_after
+        ? `Your school's account is closed. Its data is kept until ${formatDate(sub.delete_after)} and then deleted for good: export it before then.`
+        : "Your school's account is closed.";
   }
 }
 
@@ -86,10 +103,20 @@ function SubscriptionPage() {
     if (state.status === "authenticated" && !state.user.is_admin) router.replace("/apps");
   }, [state, router]);
 
+  const queryClient = useQueryClient();
   const { data: sub, error, isLoading } = useQuery({
     queryKey: queryKeys.tenants.my(),
     queryFn: getMySubscription,
     enabled: isAdmin,
+    // While an export is being made, ask again until it is ready.
+    refetchInterval: (query) => (exportPending(query.state.data?.exports ?? []) ? 5000 : false),
+  });
+  const exportNow = useMutation({
+    mutationFn: requestMyExport,
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.tenants.my(), data);
+      toast("Export asked for");
+    },
   });
 
   if (!isAdmin || isLoading) {
@@ -177,6 +204,36 @@ function SubscriptionPage() {
                   <BankDetailsBlock details={sub.bank_details} />
                 </SettingsSection>
               )}
+
+              {sub.state !== "closed" && (
+                <SettingsSection icon={LifeBuoy} title="Support access">
+                  <SupportAccess sub={sub} />
+                </SettingsSection>
+              )}
+
+              <SettingsSection
+                icon={Archive}
+                title="Export your data"
+                description="Everything your school holds: a CSV file per table and every stored file, in one zip"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+                  <p className="text-xs text-muted-foreground">Made in the background; each one can be downloaded for 7 days.</p>
+                  <PrimaryButton
+                    onClick={() => exportNow.mutate()}
+                    disabled={exportNow.isPending || exportPending(sub.exports)}
+                    title={exportPending(sub.exports) ? "An export is being made" : undefined}
+                  >
+                    {exportNow.isPending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                    Export everything
+                  </PrimaryButton>
+                </div>
+                {exportNow.error && (
+                  <p role="alert" className="pt-2 text-sm text-destructive">
+                    {formErrorFrom(exportNow.error, "Couldn't ask for the export.")}
+                  </p>
+                )}
+                <ExportList exports={sub.exports} fetchFile={myExportFile} fileStem="school" />
+              </SettingsSection>
 
               <SettingsSection icon={History} title="History">
                 {sub.events.length === 0 ? (

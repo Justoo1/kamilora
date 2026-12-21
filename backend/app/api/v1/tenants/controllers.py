@@ -26,6 +26,7 @@ from .schemas import (
     BulkDeleteResult,
     BulkIds,
     CoverExtend,
+    DeleteIn,
     HoldChange,
     InviteBatch,
     InviteResult,
@@ -35,6 +36,7 @@ from .schemas import (
     PlanChange,
     PlanIn,
     PlanOut,
+    ReasonIn,
     SchoolCreate,
     SchoolDetail,
     SchoolListItem,
@@ -42,6 +44,7 @@ from .schemas import (
     SettingsOut,
     SetupDone,
     StateChange,
+    SupportSessionOut,
 )
 
 router = APIRouter()
@@ -143,6 +146,74 @@ def issue_invoice(db: DbSession, user: CurrentUser, account_id: UUID):
 def operator_invoice_pdf(db: DbSession, account_id: UUID, invoice_id: UUID):
     pdf, number = services.invoice_pdf_for(db, account_id, invoice_id)
     return pdf_response(pdf, f"invoice-{number}".replace("/", "-"))
+
+
+# ── Operator: support, export, closing (15e) ──────────────────────────────────
+
+
+@router.post(
+    "/operator/schools/{account_id}/support-session",
+    response_model=SupportSessionOut,
+    dependencies=operator,
+)
+def open_support_session(db: DbSession, user: CurrentUser, account_id: UUID):
+    """Open the school read-only, while its support access is on. Logged and
+    shown to the school."""
+    from . import support
+    from .accounts import account_or_404
+
+    return support.open_session(
+        db, account_or_404(db, account_id), operator_id=user.user_id
+    )
+
+
+@router.post(
+    "/operator/schools/{account_id}/exports",
+    response_model=SchoolDetail,
+    dependencies=operator,
+)
+def operator_export(db: DbSession, user: CurrentUser, account_id: UUID):
+    return services.operator_export(db, account_id, actor_id=user.user_id)
+
+
+@router.get(
+    "/operator/schools/{account_id}/exports/{export_id}/download", dependencies=operator
+)
+def operator_export_download(db: DbSession, account_id: UUID, export_id: UUID):
+    from . import export
+    from .accounts import account_or_404
+
+    return export.download(db, account_or_404(db, account_id), export_id)
+
+
+@router.post(
+    "/operator/schools/{account_id}/close",
+    response_model=SchoolDetail,
+    dependencies=operator,
+)
+def close_school(db: DbSession, user: CurrentUser, account_id: UUID, data: ReasonIn):
+    return services.close_school(db, account_id, data.reason, actor_id=user.user_id)
+
+
+@router.post(
+    "/operator/schools/{account_id}/reopen",
+    response_model=SchoolDetail,
+    dependencies=operator,
+)
+def reopen_school(db: DbSession, user: CurrentUser, account_id: UUID, data: ReasonIn):
+    return services.reopen_school(db, account_id, data.reason, actor_id=user.user_id)
+
+
+@router.post(
+    "/operator/schools/{account_id}/delete",
+    response_model=SchoolDetail,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=operator,
+)
+def delete_school(db: DbSession, user: CurrentUser, account_id: UUID, data: DeleteIn):
+    """Delete a closed school's data for good, once its ``delete_after`` has
+    come. Runs on the worker; the history says when it is done."""
+    return services.delete_school(db, account_id, data.name, actor_id=user.user_id)
 
 
 @router.get(
@@ -276,6 +347,39 @@ def my_pay_invoice(
 def my_payment(db: DbSession, company_id: CurrentCompany, reference: str):
     account = services.accounts.account_for(db, company_id)
     return billing.payment_status(db, account, reference)
+
+
+@router.post(
+    "/my/support", response_model=MySubscription, dependencies=[Depends(require_admin)]
+)
+def my_support_on(db: DbSession, user: CurrentUser, company_id: CurrentCompany):
+    """Let the people who run the server look at the school, read-only, for
+    the next 24 hours."""
+    return services.my_support(db, company_id, on=True, actor_id=user.user_id)
+
+
+@router.delete(
+    "/my/support", response_model=MySubscription, dependencies=[Depends(require_admin)]
+)
+def my_support_off(db: DbSession, user: CurrentUser, company_id: CurrentCompany):
+    return services.my_support(db, company_id, on=False, actor_id=user.user_id)
+
+
+@router.post(
+    "/my/exports", response_model=MySubscription, dependencies=[Depends(require_admin)]
+)
+def my_export(db: DbSession, user: CurrentUser, company_id: CurrentCompany):
+    """A zip of everything the school holds: a CSV file per table and its
+    stored files. Made in the background; listed when ready."""
+    return services.my_export(db, company_id, actor_id=user.user_id)
+
+
+@router.get("/my/exports/{export_id}/download", dependencies=[Depends(require_admin)])
+def my_export_download(db: DbSession, company_id: CurrentCompany, export_id: UUID):
+    from . import export
+
+    account = services.accounts.account_for(db, company_id)
+    return export.download(db, account, export_id)
 
 
 @router.post(

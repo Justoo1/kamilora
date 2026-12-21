@@ -195,4 +195,12 @@ def run(db: Session, *, account_ids: list[UUID] | None = None) -> int:
             continue
         if account.state != before:
             changed += 1
+    if account_ids is None:
+        try:
+            from .export import drop_expired
+
+            drop_expired(db)
+        except Exception:
+            db.rollback()
+            _log.exception("tenants: dropping expired exports failed")
     return changed

@@ -41,6 +41,7 @@ import { AssistantText } from "./LinkedText";
 import { type LiveStep, LiveTurnBubble, StepsSummary } from "./LiveReply";
 
 import { cn } from "@/lib/utils";
+import { getSupportSession } from "@/lib/support-session";
 
 /** Live, not-yet-persisted state of the turn in flight. */
 interface LiveTurn {
@@ -108,7 +109,8 @@ export function ChatThread({
 
   // ── live events ─────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!accessToken) return;
+    // Not in a support session: the stream would be the operator's own.
+    if (!accessToken || getSupportSession()) return;
     const es = new EventSource(aiStreamUrl(accessToken));
 
     const parse = (ev: MessageEvent) => {

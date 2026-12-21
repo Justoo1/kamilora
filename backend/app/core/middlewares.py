@@ -34,6 +34,8 @@ def add_cors_middleware(app):
             "X-Session-ID",
             "X-CSRF-Token",
             "X-Device-Id",
+            # A support session's ticket (api/v1/tenants/support.py).
+            "X-Support-Ticket",
         ],
     )
 
@@ -318,6 +320,10 @@ class ActorContextMiddleware(BaseHTTPMiddleware):
                     request.headers.get("user-agent"),
                     allow_internal=is_internal_request(request),
                 )
+                # A support session acts as the school's support account.
+                from api.v1.tenants.support import resolve
+
+                token_data = resolve(request, token_data)
                 token_var = current_actor_id.set(token_data.user_id)
                 # Only the assistant's in-process client can make an internal
                 # request (core/internal_calls.py), so it marks the change.

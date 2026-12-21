@@ -116,6 +116,9 @@ function sub(over: Partial<MySubscription>): MySubscription {
     plans: [BASIC, PLUS],
     can_pay_online: true,
     bank_details: null,
+    exports: [],
+    closed_at: null,
+    delete_after: null,
     ...over,
   };
 }

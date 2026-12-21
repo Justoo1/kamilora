@@ -29,3 +29,32 @@ def email_invoice(tnt_invoice_id: str) -> int:
         return send_invoice_email(db, UUID(tnt_invoice_id))
     finally:
         db.close()
+
+
+@celery.task(name="app.tasks.tenants.export_school")
+def export_school(export_id: str) -> None:
+    """A school's full export (``api.v1.tenants.export.write``)."""
+    from uuid import UUID
+
+    from api.v1.tenants.export import write
+
+    db = SessionLocal()
+    try:
+        write(db, UUID(export_id))
+    finally:
+        db.close()
+
+
+@celery.task(name="app.tasks.tenants.delete_school")
+def delete_school(account_id: str, actor_id: str | None = None) -> bool:
+    """A closed school's data, deleted for good
+    (``api.v1.tenants.closing.delete_school``)."""
+    from uuid import UUID
+
+    from api.v1.tenants.closing import delete_school as run
+
+    db = SessionLocal()
+    try:
+        return run(db, UUID(account_id), UUID(actor_id) if actor_id else None)
+    finally:
+        db.close()

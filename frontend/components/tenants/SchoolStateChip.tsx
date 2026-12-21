@@ -7,10 +7,11 @@
  */
 
 import Link from "next/link";
-import { Clock, Eye, Lock } from "lucide-react";
+import { Clock, Eye, Lock, LogOut } from "lucide-react";
 
 import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
+import { leaveSupportSession } from "@/lib/support-session";
 import { cn } from "@/lib/utils";
 
 const CHIP =
@@ -64,7 +65,26 @@ export function SchoolStateChip() {
       <span className="hidden truncate sm:inline">{label}</span>
     </>
   );
-  if (isAdmin && !school.support_session) {
+  if (school.support_session) {
+    // The operator's way back to the console; their own sign-in never left.
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1">
+        <span role="status" aria-label={`${label}. ${title}`} title={title} className={className}>
+          {body}
+        </span>
+        <button
+          type="button"
+          onClick={leaveSupportSession}
+          title="Leave the support session and go back to the console"
+          className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2 text-xs font-medium text-foreground hover:bg-muted"
+        >
+          <LogOut className="size-3.5" aria-hidden="true" />
+          Leave
+        </button>
+      </span>
+    );
+  }
+  if (isAdmin) {
     return (
       <Link
         href="/settings/subscription"

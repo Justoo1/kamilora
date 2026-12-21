@@ -206,6 +206,11 @@ export type SchoolDetail = SchoolListItem & {
   invoices: SchoolInvoice[];
   /** What stops invoices being issued; empty when billing is ready. */
   billing_problems: string[];
+  exports: SchoolExport[];
+  /** The billing company itself: never closed or deleted. */
+  is_billing_company: boolean;
+  /** Closed, and the day its data may be deleted has come. */
+  can_delete: boolean;
 };
 
 export type SchoolListParams = {
@@ -235,10 +240,66 @@ export const extendSchoolCover = (id: string, body: { until: string; reason: str
   apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/cover`, body);
 export const runSchoolNow = (id: string) =>
   apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/run`, {});
+export const openSupportSession = (id: string) =>
+  apiClient.post<{ ticket: string; until: string }>(`${BASE}/operator/schools/${id}/support-session`, {});
+export const requestSchoolExport = (id: string) =>
+  apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/exports`, {});
+export const schoolExportFile = (schoolId: string, exportId: string) =>
+  apiClient.getBlob(`${BASE}/operator/schools/${schoolId}/exports/${exportId}/download`);
+export const closeSchool = (id: string, reason: string) =>
+  apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/close`, { reason });
+export const reopenSchool = (id: string, reason: string) =>
+  apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/reopen`, { reason });
+export const deleteSchool = (id: string, name: string) =>
+  apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/delete`, { name });
 export const issueInvoiceNow = (id: string) =>
   apiClient.post<SchoolDetail>(`${BASE}/operator/schools/${id}/invoice`, {});
 export const schoolInvoicePdf = (schoolId: string, invoiceId: string) =>
   apiClient.getBlob(`${BASE}/operator/schools/${schoolId}/invoices/${invoiceId}/pdf`);
+
+// ── Exports (Phase 15e) ───────────────────────────────────────────────────────
+
+export type ExportStatus = "queued" | "running" | "ready" | "failed" | "expired";
+
+export const EXPORT_STATUS_LABELS: Record<ExportStatus, string> = {
+  queued: "Waiting",
+  running: "Being made",
+  ready: "Ready",
+  failed: "Failed",
+  expired: "Expired",
+};
+
+export const EXPORT_STATUS_TONES: Record<ExportStatus, "neutral" | "good" | "warn" | "info"> = {
+  queued: "info",
+  running: "info",
+  ready: "good",
+  failed: "warn",
+  expired: "neutral",
+};
+
+/** A school's full export: a zip of a CSV file per table and its files. */
+export type SchoolExport = {
+  id: string;
+  state: ExportStatus;
+  requested_by_name: string | null;
+  created_at: string | null;
+  finished_at: string | null;
+  expires_at: string | null;
+  size: number | null;
+  can_download: boolean;
+};
+
+/** "4.2 MB" */
+export function fileSizeText(bytes: number | null): string {
+  if (bytes === null) return "";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Whether an export is still being made (the page asks again until done). */
+export function exportPending(exports: SchoolExport[]): boolean {
+  return exports.some((e) => e.state === "queued" || e.state === "running");
+}
 
 // ── Invoices (Phase 15d) ──────────────────────────────────────────────────────
 
@@ -331,6 +392,9 @@ export type MySubscription = {
   plans: Plan[];
   can_pay_online: boolean;
   bank_details: BankDetails | null;
+  exports: SchoolExport[];
+  closed_at: string | null;
+  delete_after: string | null;
 };
 
 export type BankDetails = {
@@ -349,6 +413,11 @@ export const myInvoicePdf = (invoiceId: string) =>
   apiClient.getBlob(`${BASE}/my/invoices/${invoiceId}/pdf`);
 export const payMyInvoice = (invoiceId: string) =>
   apiClient.post<StartResult>(`${BASE}/my/invoices/${invoiceId}/pay`, {});
+export const turnSupportOn = () => apiClient.post<MySubscription>(`${BASE}/my/support`, {});
+export const turnSupportOff = () => apiClient.delete<MySubscription>(`${BASE}/my/support`);
+export const requestMyExport = () => apiClient.post<MySubscription>(`${BASE}/my/exports`, {});
+export const myExportFile = (exportId: string) =>
+  apiClient.getBlob(`${BASE}/my/exports/${exportId}/download`);
 export const getMyPayment = (reference: string) =>
   apiClient.get<PayerStatus>(`${BASE}/my/payments/${encodeURIComponent(reference)}`);
 

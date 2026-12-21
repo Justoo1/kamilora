@@ -202,6 +202,11 @@ class SchoolDetail(SchoolListItem):
     invoices: list[InvoiceOut] = Field(default_factory=list)
     #: What stops invoices being issued; empty when billing is ready.
     billing_problems: list[str] = Field(default_factory=list)
+    exports: list[ExportOut] = Field(default_factory=list)
+    #: The billing company itself: never closed or deleted.
+    is_billing_company: bool = False
+    #: Closed and its ``delete_after`` day has come (the school's own date).
+    can_delete: bool = False
 
 
 class PlanChange(BaseModel):
@@ -252,6 +257,40 @@ class CoverExtend(BaseModel):
     @classmethod
     def _reason(cls, value: str) -> str:
         return _required(value, "Reason")
+
+
+class ReasonIn(BaseModel):
+    """Closing or reopening a school."""
+
+    reason: str = Field(max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        return _required(value, "Reason")
+
+
+class DeleteIn(BaseModel):
+    #: The school's name, typed to confirm.
+    name: str = Field(max_length=200)
+
+
+class ExportOut(BaseModel):
+    id: UUID
+    #: queued, running, ready, failed or expired
+    state: str
+    requested_by_name: str | None
+    created_at: datetime | None
+    finished_at: datetime | None
+    expires_at: datetime | None
+    size: int | None
+    can_download: bool
+
+
+class SupportSessionOut(BaseModel):
+    #: Sent as ``X-Support-Ticket`` by the support tab.
+    ticket: str
+    until: datetime
 
 
 def _required(value: str, label: str) -> str:
@@ -336,6 +375,9 @@ class MySubscription(BaseModel):
     #: Paying online through the billing company's gateway.
     can_pay_online: bool = False
     bank_details: BankDetails | None = None
+    exports: list[ExportOut] = Field(default_factory=list)
+    closed_at: datetime | None = None
+    delete_after: date | None = None
 
 
 class SchoolStatus(BaseModel):

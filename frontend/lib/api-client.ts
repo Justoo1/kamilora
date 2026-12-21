@@ -2,6 +2,12 @@
 import { authStore } from "@/store/auth-store";
 import { getDeviceId } from "@/lib/device-id";
 import { refreshSession } from "@/lib/refresh-coordinator";
+import {
+  SUPPORT_HEADER,
+  clearSupportSession,
+  getSupportSession,
+  supportTicketFor,
+} from "@/lib/support-session";
 import { holdActivity } from "@/lib/idle-tracker";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -68,6 +74,14 @@ function noteOfficeOnly(code: string | null) {
     if (!window.location.pathname.startsWith("/portal")) window.location.assign("/portal");
     return;
   }
+  // An operator's support session in this tab ended (the school turned
+  // support access off, or the ticket ran out): leave it, never the
+  // operator's own sign-in (lib/support-session.ts).
+  if (code === "support_ended" && getSupportSession()) {
+    clearSupportSession();
+    window.location.replace("/operator/support-ended");
+    return;
+  }
   // The school became read-only or was switched off, or its support access
   // ended (backend tenants/guard.py): re-read /users/me (lib/tenants.ts).
   if (code === "school_off" || code === "school_read_only" || code === "support_ended") {
@@ -99,6 +113,8 @@ async function apiFetch<T>(path: string, options: FetchOptions = {}): Promise<T>
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
     }
+    const ticket = supportTicketFor(path);
+    if (ticket) headers.set(SUPPORT_HEADER, ticket);
   }
 
   // Attach CSRF token for all state-mutating requests.
@@ -198,6 +214,8 @@ async function apiFetchBlob(
   const headers = new Headers();
   const token = authStore.getState().accessToken;
   if (token) headers.set("Authorization", `Bearer ${token}`);
+  const ticket = supportTicketFor(path);
+  if (ticket) headers.set(SUPPORT_HEADER, ticket);
 
   const method = init?.method ?? "GET";
   if (UNSAFE_METHODS.has(method)) {

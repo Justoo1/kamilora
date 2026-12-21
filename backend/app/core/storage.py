@@ -249,6 +249,31 @@ def _store_upload(file: UploadFile, *, subdir: str, ext: str) -> tuple[str, str,
     return BACKEND_LOCAL, key, size
 
 
+def store_file(
+    path: str, *, subdir: str, filename: str, mime_type: str
+) -> tuple[str, str]:
+    """Persist a file from disk without reading it into memory; return
+    ``(backend, key)``. The platform's own file (a school's export): counted
+    against no school's plan and left out of ``tnt_storage_objects``."""
+    key = f"{subdir}/{filename}"
+    if _r2_configured():
+        with open(path, "rb") as handle:
+            _r2_client().upload_fileobj(
+                handle,
+                R2_BUCKET_NAME,
+                key,
+                ExtraArgs={
+                    "ContentType": mime_type,
+                    "ContentDisposition": "attachment",
+                },
+            )
+        return BACKEND_R2, key
+    local_dir = os.path.join(UPLOAD_DIR, subdir)
+    os.makedirs(local_dir, exist_ok=True)
+    shutil.copyfile(path, os.path.join(local_dir, filename))
+    return BACKEND_LOCAL, key
+
+
 def public_url_for(backend: str, key: str) -> str:
     """Return a URL the browser can fetch for ``(backend, key)``."""
     if backend == BACKEND_R2:

@@ -32,6 +32,7 @@ from .limits import MB, count_staff, count_students, storage_bytes
 from .models import (
     STATE_LABELS,
     AccountState,
+    ExportState,
     SignupVia,
     TntAccount,
     TntEvent,
@@ -47,6 +48,7 @@ from .schemas import (
     CompanyRef,
     CoverExtend,
     EventOut,
+    ExportOut,
     HoldChange,
     InvoiceOut,
     MyPlanChange,
@@ -227,7 +229,7 @@ def school_detail(db: Session, account_id: UUID) -> SchoolDetail:
         closed_at=account.closed_at,
         delete_after=account.delete_after,
         deleted_at=account.deleted_at,
-        support_until=account.support_until,
+        support_until=_support_until(account),
         signed_up_via=account.signed_up_via.value,
         setup_done_at=account.setup_done_at,
         usage=usage_for(db, account),
@@ -235,7 +237,112 @@ def school_detail(db: Session, account_id: UUID) -> SchoolDetail:
         events=[EventOut.model_validate(e) for e in events],
         invoices=_invoices(db, account),
         billing_problems=billing.billing_problems(db),
+        exports=_exports(db, account),
+        is_billing_company=(
+            account.school_id is not None
+            and account.school_id == accounts.billing_company_id(db)
+        ),
+        can_delete=(
+            account.state == AccountState.closed
+            and account.deleted_at is None
+            and account.delete_after is not None
+            and accounts.today_for(db, account.school_id) >= account.delete_after
+        ),
     )
+
+
+def _support_until(account: TntAccount):
+    """While support access is on; None once it has run out."""
+    if account.support_until and account.support_until > accounts.now():
+        return account.support_until
+    return None
+
+
+def _exports(db: Session, account: TntAccount) -> list[ExportOut]:
+    from . import export
+
+    out = []
+    for row in export.exports_for(db, account):
+        state = row.state.value
+        if row.state == ExportState.ready and not export.downloadable(row):
+            state = "expired"
+        out.append(
+            ExportOut(
+                id=row.id,
+                state=state,
+                requested_by_name=row.requested_by_name,
+                created_at=row.created_at,
+                finished_at=row.finished_at,
+                expires_at=row.expires_at,
+                size=row.size,
+                can_download=export.downloadable(row),
+            )
+        )
+    return out
+
+
+# ── Support access, export, closing (15e) ─────────────────────────────────────
+
+
+def my_support(
+    db: Session, company_id: UUID, *, on: bool, actor_id: UUID
+) -> MySubscription:
+    from . import support
+
+    account = accounts.account_for(db, company_id)
+    if on:
+        support.allow(db, account, actor_id=actor_id)
+    else:
+        support.withdraw(db, account, actor_id=actor_id)
+    return my_subscription(db, company_id)
+
+
+def my_export(db: Session, company_id: UUID, *, actor_id: UUID) -> MySubscription:
+    from . import export
+
+    account = accounts.account_for(db, company_id)
+    export.request(db, account, actor_id=actor_id, by_operator=False)
+    return my_subscription(db, company_id)
+
+
+def operator_export(db: Session, account_id: UUID, *, actor_id: UUID) -> SchoolDetail:
+    from . import export
+
+    account = accounts.account_or_404(db, account_id)
+    export.request(db, account, actor_id=actor_id, by_operator=True)
+    return school_detail(db, account_id)
+
+
+def close_school(
+    db: Session, account_id: UUID, reason: str, *, actor_id: UUID
+) -> SchoolDetail:
+    from . import closing
+
+    closing.close(
+        db, accounts.account_or_404(db, account_id), reason=reason, actor_id=actor_id
+    )
+    return school_detail(db, account_id)
+
+
+def reopen_school(
+    db: Session, account_id: UUID, reason: str, *, actor_id: UUID
+) -> SchoolDetail:
+    from . import closing
+
+    closing.reopen(
+        db, accounts.account_or_404(db, account_id), reason=reason, actor_id=actor_id
+    )
+    return school_detail(db, account_id)
+
+
+def delete_school(
+    db: Session, account_id: UUID, name: str, *, actor_id: UUID
+) -> SchoolDetail:
+    from . import closing
+
+    account = accounts.account_or_404(db, account_id)
+    closing.request_delete(db, account, typed_name=name, actor_id=actor_id)
+    return school_detail(db, account_id)
 
 
 def _invoices(db: Session, account: TntAccount) -> list[InvoiceOut]:
@@ -760,6 +867,9 @@ def my_subscription(db: Session, company_id: UUID) -> MySubscription:
         bank_details=(
             BankDetails(**details) if (details := billing.bank_details(db)) else None
         ),
+        exports=_exports(db, account),
+        closed_at=account.closed_at,
+        delete_after=account.delete_after,
     )
 
 
