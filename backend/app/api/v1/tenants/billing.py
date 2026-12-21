@@ -198,7 +198,7 @@ def next_period(
 
 
 def _period_text(start: date, end: date) -> str:
-    return f"{start.strftime('%d %b %Y')} to {end.strftime('%d %b %Y')}"
+    return f"{accounts.day_text(start)} to {accounts.day_text(end)}"
 
 
 # ── Invoices ──────────────────────────────────────────────────────────────────
@@ -361,7 +361,7 @@ def issue(
         account,
         "invoice",
         f"Invoice {invoice.number} issued for {period}: "
-        f"{money(invoice.amount_total, currency)}, due {due.isoformat()}.",
+        f"{money(invoice.amount_total, currency)}, due {accounts.day_text(due)}.",
         actor_id=actor_id,
         visible_to_school=True,
     )
@@ -463,7 +463,7 @@ def send_invoice_email(db: Session, tnt_invoice_id: UUID) -> int:
         account,
         number=invoice.number,
         amount=money(invoice.amount_total, invoice.currency),
-        due=(invoice.due_date or invoice.date).strftime("%d %b %Y"),
+        due=accounts.day_text(invoice.due_date or invoice.date),
         period=_period_text(row.period_start, row.period_end),
     )
     for address in to:
@@ -510,7 +510,7 @@ def apply_paid(
             account,
             "paid",
             f"Invoice {invoice.number} paid: covered until "
-            f"{account.covered_until.isoformat()}.",
+            f"{accounts.day_text(account.covered_until)}.",
             actor_id=actor_id,
             visible_to_school=True,
         )

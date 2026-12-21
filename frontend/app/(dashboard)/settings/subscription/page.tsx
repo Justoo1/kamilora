@@ -39,7 +39,6 @@ import { formErrorFrom } from "@/lib/api-errors";
 import { queryKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 import {
-  PERIOD_LABELS,
   STATE_TONES,
   exportPending,
   getMySubscription,
@@ -164,7 +163,6 @@ function SubscriptionPage() {
                     <p className="text-sm font-medium text-foreground">{sub.plan.name}</p>
                     <p className="text-xs text-muted-foreground">
                       {priceText(sub.plan)}
-                      {!sub.plan.is_free && ` (${PERIOD_LABELS[sub.plan.period_months] ?? ""})`}
                     </p>
                     {sub.plan.description && (
                       <p className="whitespace-pre-line text-xs text-muted-foreground">{sub.plan.description}</p>

@@ -220,7 +220,7 @@ def start_account(
     )
     plan_text = f" on {plan.name}" if plan else ""
     trial_text = (
-        f", trial until {account.covered_until.isoformat()}"
+        f", trial until {accounts.day_text(account.covered_until)}"
         if account.state == AccountState.trial
         else ""
     )

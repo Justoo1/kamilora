@@ -32,7 +32,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from . import billing
-from .accounts import get_settings, log, set_state, today_for
+from .accounts import day_text, get_settings, log, set_state, today_for
 from .models import AccountState, TntAccount, TntInvoice, TntSettings
 from .notices import notify_admins
 
@@ -89,7 +89,7 @@ def _renew_free(db: Session, account: TntAccount, today: date) -> None:
     while until < today:
         until = add_months(until, account.plan.period_months)
     account.covered_until = until
-    log(db, account, "cover", f"Free plan renewed until {until.isoformat()}.")
+    log(db, account, "cover", f"Free plan renewed until {day_text(until)}.")
     start_next_period(db, account)
 
 
@@ -197,8 +197,9 @@ def run(db: Session, *, account_ids: list[UUID] | None = None) -> int:
             changed += 1
     if account_ids is None:
         try:
-            from .export import drop_expired
+            from .export import drop_expired, give_up_stale
 
+            give_up_stale(db)
             drop_expired(db)
         except Exception:
             db.rollback()

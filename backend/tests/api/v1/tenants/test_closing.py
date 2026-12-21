@@ -264,6 +264,50 @@ class TestExport:
         assert not body["exports"][0]["can_download"]
         assert account.id
 
+    def test_an_export_that_never_ran_does_not_block_the_next(
+        self, client, db, school, school_admin, monkeypatch
+    ):
+        """A lost task message (a worker restarted without the task) leaves
+        an export queued for good; after an hour it is failed, so the school
+        can ask again. The hourly run does the same for every school."""
+        _, admin_h = school_admin
+        put_on(db, school)
+        monkeypatch.setattr("app.tasks.tenants.export_school.delay", lambda *_: None)
+        assert client.post("/tenants/my/exports", headers=admin_h).status_code == 200
+        lost = db.query(TntExport).filter(TntExport.school_id == school.id).one()
+        lost_id = lost.id
+        lost.created_at = accounts.now() - timedelta(hours=2)
+        db.commit()
+
+        r = client.post("/tenants/my/exports", headers=admin_h)
+        assert r.status_code == 200, r.text
+        states = {e["id"]: e["state"] for e in r.json()["exports"]}
+        assert states.pop(str(lost_id)) == "failed"
+        assert list(states.values()) == ["queued"]
+
+        # One running for longer than RUNNING_HOURS lost its worker.
+        from api.v1.tenants import export
+
+        running = (
+            db.query(TntExport)
+            .filter(
+                TntExport.school_id == school.id,
+                TntExport.state == ExportState.queued,
+            )
+            .one()
+        )
+        running.state = ExportState.running
+        db.commit()
+        db.execute(
+            TntExport.__table__.update()
+            .where(TntExport.id == running.id)
+            .values(updated_at=accounts.now() - timedelta(hours=7))
+        )
+        db.commit()
+        assert export.give_up_stale(db) >= 1
+        db.refresh(running)
+        assert running.state == ExportState.failed and running.error
+
     def test_a_switched_off_school_can_still_export(
         self, client, db, school, school_admin
     ):

@@ -529,13 +529,19 @@ export default function OperatorSchoolPage({ params }: { params: Promise<{ id: s
   const queryClient = useQueryClient();
   const { formatDate, formatDateTime } = useSettings();
   const [dialog, setDialog] = useState<Dialog>(null);
+  // Deleting runs on the worker: after asking, look again until it is done.
+  const [deleteAsked, setDeleteAsked] = useState(false);
 
   const { data: school, error, isLoading } = useQuery({
     queryKey: queryKeys.tenants.schools.detail(id),
     queryFn: () => getSchool(id),
     retry: (count, err) => !isNotFound(err) && count < 2,
-    // While an export is being made, ask again until it is ready.
-    refetchInterval: (query) => (exportPending(query.state.data?.exports ?? []) ? 5000 : false),
+    // While an export is being made or the data deleted, ask again until done.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (deleteAsked && data && !data.deleted_at) return 2000;
+      return exportPending(data?.exports ?? []) ? 5000 : false;
+    },
   });
 
   const saved = (detail?: SchoolDetail) => {
@@ -779,7 +785,7 @@ export default function OperatorSchoolPage({ params }: { params: Promise<{ id: s
           <section className="rounded-xl border border-border bg-card lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
               <h2 className="text-sm font-semibold text-foreground">Data and closing</h2>
-              {!deleted && (
+              {!deleted && !deleteAsked && (
                 <div className="flex flex-wrap items-center gap-2">
                   <GhostButton
                     onClick={() => exportNow.mutate()}
@@ -832,7 +838,9 @@ export default function OperatorSchoolPage({ params }: { params: Promise<{ id: s
                 <>
                   {closed && school.delete_after && (
                     <p className="pt-3 text-sm text-muted-foreground">
-                      {deletable
+                      {deleteAsked
+                        ? "Deleting the school's data for good…"
+                        : deletable
                         ? "Closed: its data can now be deleted for good."
                         : `Closed: its data is kept until ${formatDate(school.delete_after)}.`}
                     </p>
@@ -877,7 +885,15 @@ export default function OperatorSchoolPage({ params }: { params: Promise<{ id: s
       {dialog === "cover" && <CoverDialog school={school} onClose={saved} />}
       {dialog === "close" && <CloseDialog school={school} onClose={saved} />}
       {dialog === "reopen" && <ReopenDialog school={school} onClose={saved} />}
-      {dialog === "delete" && <DeleteDialog school={school} onClose={saved} />}
+      {dialog === "delete" && (
+        <DeleteDialog
+          school={school}
+          onClose={(detail) => {
+            if (detail) setDeleteAsked(true);
+            saved(detail);
+          }}
+        />
+      )}
     </div>
   );
 }

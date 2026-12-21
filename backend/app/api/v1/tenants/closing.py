@@ -59,7 +59,7 @@ def close(
         db,
         account,
         "closed",
-        f"Closed. Its data can be deleted from {account.delete_after.isoformat()}; "
+        f"Closed. Its data can be deleted from {accounts.day_text(account.delete_after)}; "
         "until then its administrators can sign in and export it.",
         actor_id=actor_id,
         visible_to_school=True,
@@ -110,7 +110,7 @@ def check_delete(db: Session, account: TntAccount, typed_name: str) -> None:
     if today < account.delete_after:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            f"Its data is kept until {account.delete_after.isoformat()}: it can be "
+            f"Its data is kept until {accounts.day_text(account.delete_after)}: it can be "
             "deleted from that day.",
         )
     if (
@@ -198,7 +198,7 @@ def delete_school(db: Session, account_id: UUID, actor_id: UUID | None) -> bool:
             account,
             "deleted",
             f"Deleted for good: {sum(counts.values())} rows in {len(counts)} tables "
-            f"and {len(files)} files.",
+            f"and {accounts.count_text(len(files), 'file')}.",
             actor_id=actor_id,
         )
         db.commit()

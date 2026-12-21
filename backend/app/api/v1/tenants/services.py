@@ -261,6 +261,8 @@ def _support_until(account: TntAccount):
 def _exports(db: Session, account: TntAccount) -> list[ExportOut]:
     from . import export
 
+    if account.school_id is not None:
+        export.give_up_stale(db, account.school_id)
     out = []
     for row in export.exports_for(db, account):
         state = row.state.value
@@ -542,8 +544,8 @@ def extend_cover(
         db,
         account,
         "cover",
-        f"{what} until {data.until.isoformat()}"
-        f"{f' (was {before.isoformat()})' if before else ''}. {data.reason}",
+        f"{what} until {accounts.day_text(data.until)}"
+        f"{f' (was {accounts.day_text(before)})' if before else ''}. {data.reason}",
         actor_id=actor_id,
         visible_to_school=True,
     )

@@ -46,6 +46,17 @@ def now() -> datetime:
 # ── Settings ──────────────────────────────────────────────────────────────────
 
 
+def day_text(value: date) -> str:
+    """A date in history lines and emails: "21 Jan 2027", the same for every
+    school whatever its date format, and never read the wrong way round."""
+    return f"{value.day} {value.strftime('%b %Y')}"
+
+
+def count_text(n: int, word: str) -> str:
+    """ "1 file", "3 files"."""
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
 def get_settings(db: Session) -> TntSettings:
     row = db.query(TntSettings).order_by(TntSettings.created_at).first()
     if row is None:

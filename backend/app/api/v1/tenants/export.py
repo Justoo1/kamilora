@@ -27,7 +27,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from core import storage
@@ -41,6 +41,11 @@ from .models import ExportState, TntAccount, TntExport, TntStorageObject
 logger = logging.getLogger(__name__)
 
 KEEP_DAYS = 7
+#: An export still waiting after this long lost its message (a worker
+#: restarted without its task, a broker purge); one running this long, its
+#: worker. Either is marked failed, so the school can ask again.
+QUEUED_HOURS = 1
+RUNNING_HOURS = 6
 BATCH = 2000
 FOLDER = "school-exports"
 
@@ -70,7 +75,47 @@ def _slug(text: str) -> str:
 # ── Asking for one ────────────────────────────────────────────────────────────
 
 
+def give_up_stale(db: Session, school_id: UUID | None = None) -> int:
+    """Mark exports that will never finish as failed (see QUEUED_HOURS).
+    All schools' when ``school_id`` is None (the hourly run). Commits."""
+    now = accounts.now()
+    query = db.query(TntExport).filter(
+        or_(
+            and_(
+                TntExport.state == ExportState.queued,
+                TntExport.created_at < now - timedelta(hours=QUEUED_HOURS),
+            ),
+            and_(
+                TntExport.state == ExportState.running,
+                TntExport.updated_at < now - timedelta(hours=RUNNING_HOURS),
+            ),
+        )
+    )
+    if school_id is not None:
+        query = query.filter(TntExport.school_id == school_id)
+    rows = query.all()
+    for row in rows:
+        row.state = ExportState.failed
+        row.error = "It never finished. Ask for a new export."
+        row.finished_at = now
+        account = (
+            db.query(TntAccount).filter(TntAccount.school_id == row.school_id).first()
+        )
+        if account is not None:
+            log(
+                db,
+                account,
+                "export",
+                "An export never finished and was given up. Ask for a new one.",
+                visible_to_school=True,
+            )
+    if rows:
+        safe_commit(db)
+    return len(rows)
+
+
 def busy(db: Session, account: TntAccount) -> TntExport | None:
+    give_up_stale(db, account.school_id)
     return (
         db.query(TntExport)
         .filter(
@@ -262,7 +307,7 @@ def write(db: Session, export_id: UUID) -> None:
                 account,
                 "export",
                 f"Export ready: {sum(counts.values())} rows in {len(counts)} tables "
-                f"and {copied} files. It can be downloaded for {KEEP_DAYS} days.",
+                f"and {accounts.count_text(copied, 'file')}. It can be downloaded for {KEEP_DAYS} days.",
                 visible_to_school=True,
             )
         safe_commit(db)

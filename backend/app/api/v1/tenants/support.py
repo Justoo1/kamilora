@@ -133,7 +133,8 @@ def support_user(db: Session, account: TntAccount) -> User:
         db,
         {
             "user_id": user.id,
-            "full_name": f"{config.APP_NAME} support",
+            # "Support" first: the header and the greeting use the first word.
+            "full_name": f"Support ({config.APP_NAME})",
             "picture": None,
         },
     )
