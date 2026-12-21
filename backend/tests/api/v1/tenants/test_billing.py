@@ -18,7 +18,7 @@ from api.v1.accounting.schemas import PaymentCreate, ResetOrCancelInput
 from api.v1.company.models import Company
 from api.v1.online_payments.services.common import get_settings_row as opay_settings
 from api.v1.sequences.seed import seed_sequences_for_company
-from api.v1.tenants import accounts, billing, lifecycle
+from api.v1.tenants import accounts, billing, closing, lifecycle
 from api.v1.tenants.models import AccountState, TntEvent, TntInvoice, TntPlan
 from tests.helpers.users import bearer_for_email, create_verified_user
 
@@ -279,6 +279,40 @@ def test_a_read_only_school_works_again_when_paid(db, school, plan, books):
     db.refresh(account)
     assert account.state == AccountState.active
     assert account.covered_until == row.period_end
+
+
+def test_closing_keeps_unpaid_invoices_for_a_return(db, school, plan, books, operator):
+    """Closing never cancels an invoice (decided 2026-12-21): it stays open in
+    the billing company's books, a payment made while closed waits, and
+    reopening applies it."""
+    user, _ = operator
+    today = _today(db, school)
+    account = put_on(
+        db,
+        school,
+        plan,
+        state=AccountState.trial,
+        covered_until=today + timedelta(days=5),
+    )
+    lifecycle.run(db, account_ids=[account.id])
+    [row] = _rows(db, account)
+    closing.close(db, account, reason="Leaving.", actor_id=user.id)
+    db.expire_all()
+    assert db.get(Invoice, row.invoice_id).status == InvoiceStatus.posted
+    assert billing.is_paid(db.get(Invoice, row.invoice_id)) is False
+
+    _pay(db, books, row)
+    lifecycle.run(db, account_ids=[account.id])
+    [row] = _rows(db, account)
+    assert row.applied_at is None, "a closed school is left alone"
+
+    account = db.get(type(account), account.id)
+    closing.reopen(db, account, reason="Back.", actor_id=user.id)
+    db.refresh(account)
+    [row] = _rows(db, account)
+    assert row.applied_at is not None
+    assert account.covered_until == row.period_end
+    assert account.state == AccountState.active
 
 
 def test_operator_issue_now_and_check(client, db, school, plan, books, operator):

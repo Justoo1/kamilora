@@ -26,6 +26,11 @@ paid beyond what was owed is held as credit, as for fees.
 
 An invoice cancelled in Accounting is forgotten here, so the next run
 issues that period's invoice again (the way to correct one).
+
+Closing a school never cancels its invoices (decided 2026-12-21): an unpaid
+one stays open in the billing company's books for a school that returns. A
+closed school is skipped here, so a payment made meanwhile is applied when it
+is reopened. Writing one off is done by hand in Accounting.
 """
 
 from __future__ import annotations
