@@ -1,6 +1,6 @@
 # High-availability database layer, layered ON TOP of docker-compose.prod.yml:
 #
-#   REGION=us docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.ha.yml \
+#   REGION=<code> docker compose -f infra/docker-compose.prod.yml -f infra/docker-compose.ha.yml \
 #     --env-file infra/.env.production up -d
 #
 # Never by hand in practice: `make prod-*` and the deploy workflow add this file

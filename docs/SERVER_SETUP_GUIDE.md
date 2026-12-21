@@ -672,6 +672,30 @@ Nothing to configure on the server: the service worker (`/sw.js`) and the app ma
 - Don't add a long cache rule for `/sw.js` at nginx or Cloudflare; the frontend sends it with `Cache-Control: no-cache` (`frontend/next.config.ts`) so a new deployment's worker is picked up.
 - Administrators switch offline use on or off, and set how many days a device may go without syncing, on Settings → Technical → Offline use. Turning it off deletes the downloaded data on each device at its next connection; changes already waiting are still sent.
 
+#### Many schools on one server
+
+One stack per region serves every school in that region; each school is a company in the region's one database. `REGION` is any short code you choose (`gh`, `ke`, `eu`…); it names the compose project and containers (`kamilora-<code>-*`) and is the fallback time zone (`REGION_TIMEZONE`). Each school's own time zone and country come from its company. Add another region only for another place to keep the data or another price list, never per school.
+
+**1. The operator.** The operator runs the server and looks after every school from the operator console (launcher card "Operator"). Make the first company's administrator an operator once:
+
+```bash
+make prod-make-operator r=<code> email=you@yourcompany.example
+```
+
+The account must be a staff account of a company, normally your own. Operators sign in as themselves; they reach a school's screens only through "Open school" while that school allows support access (24 hours, read-only, every visit shown to the school).
+
+**2. The billing company.** Schools are billed from your own company's Accounting. In Operator → Settings choose the billing company (your company, not a school), its income account and its sales journal. The billing status there lists anything missing; no invoice is issued until it is empty. The billing company can't be changed once an invoice exists, so choose it before the first school pays.
+
+**3. Plans.** Operator → Plans: price per period, price per student, trial days and the limits (students, staff accounts, storage, apps). Operator → Settings sets the default plan and the days that decide what happens to an unpaid school: days to pay after a period ends (read-only after that), days read-only before switching off, days a closed school's data is kept, days before a period ends to send its bill. The hourly job (`celery-beat`, nothing to schedule) issues and emails the bills and moves each school through those states on its own date.
+
+**4. Paying online.** Schools pay their bills through the billing company's own Paystack account: as the billing company, open Fees → Configuration → Online payments and enter its keys. Paystack's webhook is the same one fee payments use, `<FRONTEND_URL>/api/online_payments/public/paystack/webhook` (see `infra/.env.production.example`). Payments made another way are recorded in the billing company's Accounting against the invoice; the next hourly run, or "Check now" on the school's page, picks them up. The billing company's bank details (Settings → Payment Details) are shown to schools that pay by transfer.
+
+**5. Opening schools.** Schools sign up themselves at `<FRONTEND_URL>/start` on a free trial, unless "Schools can sign up themselves" is off in Operator → Settings; the operator can also open one from Operator → Schools. Either way the school gets its own company, the default seeds and an administrator, who is taken through `/setup`. One email address belongs to one school.
+
+**6. Email.** Bills, sign-up and sign-in emails always go; everything else a school sends follows its own Settings → Technical → Email Configuration, and `EMAIL_NOTIFICATIONS_DEFAULT` for kinds nobody switched.
+
+**Closing a school.** Operator → Schools → the school → Data and closing: export (a zip of CSV files and the school's stored files, kept 7 days), close (the school is switched off and its data kept for the days set above), reopen, and after that date "Delete for good", which asks for the school's name and removes every row and file of that school and nothing else. The billing company can't be closed. Keep a backup from before a deletion for as long as you might need to restore it (see "Restoring one school from a backup" in C8).
+
 ### C6. CI/CD — self-hosted GitHub Actions runner
 
 A self-hosted runner is a small agent process that polls GitHub for jobs from your repo's workflows and executes them locally on this machine — this is what lets a `git push` automatically trigger a deploy on this exact server.
@@ -750,6 +774,44 @@ Rules of thumb:
 - Backups on the same disk as the data protect against nothing but human "oops, dropped the wrong table" (and even then, only if you didn't also drop the backup along with the disk).
 - Test restores periodically — an untested backup is a hope, not a backup; you don't want to discover a corrupt dump during an actual incident.
 - For anything production-grade, back up the Docker named volumes too (e.g. `redis`, `rabbitmq` state), not just the Postgres database — those hold state that a SQL dump won't capture.
+
+#### Restoring one school from a backup
+
+Restoring a whole dump (`infra/backup/README.md`, "Restoring") turns back every school on the server. To bring back **one** school (deleted by mistake, or damaged by its own users) without touching the others, restore the dump into a scratch database beside the live one and copy that school across with `backend/scripts/copy_school.py`. The script copies the school's rows in one transaction, parents first; it is a dry run unless given `--apply`. On the region host, from `/opt/kamilora/<code>/repo`:
+
+```bash
+R=<code>
+C="docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.production"
+DUMP=/opt/kamilora/$R/backups/predeploy/<file>.dump     # or a nightly dump copied from the backup drive (check its .sha256)
+set -a; source infra/.env.production; set +a
+SCRATCH="${DATABASE_URL%/*}/restore_scratch"            # the live URL with another database name
+
+# 1. The backup in a scratch database (the live database is untouched).
+docker exec kamilora-$R-postgres sh -c 'createdb -U "$POSTGRES_USER" restore_scratch'
+docker exec -i kamilora-$R-postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d restore_scratch --no-owner --no-privileges --exit-on-error' < "$DUMP"
+
+# 2. Bring it to the running code's migrations (an older dump may be behind).
+REGION=$R $C run --rm -e PYTHONPATH=/app/app -e DATABASE_URL="$SCRATCH" backend alembic upgrade head
+
+# 3. Find the school's company id in the backup.
+docker exec kamilora-$R-postgres sh -c 'psql -U "$POSTGRES_USER" -d restore_scratch -c "SELECT c.id, c.company_name, a.state FROM companies c LEFT JOIN tnt_accounts a ON a.school_id = c.id ORDER BY 2"'
+
+# 4. A dry run: what would be copied. Keep the output; it ends with the school's stored files.
+REGION=$R $C exec backend python scripts/copy_school.py --from "$SCRATCH" --company <id> | tee restore-<id>.txt
+
+# 5. Copy it. Add --replace when the school still exists and should go back to the backup's state:
+#    its current rows are deleted first, in the same transaction, so anything entered since the backup is lost.
+REGION=$R $C exec backend python scripts/copy_school.py --from "$SCRATCH" --company <id> --apply
+
+# 6. Drop the scratch database.
+docker exec kamilora-$R-postgres sh -c 'dropdb -U "$POSTGRES_USER" restore_scratch'
+```
+
+Then:
+- **Stored files.** The database holds only their keys, listed at the end of step 4 (`r2` or `local`, then the key). Copy those back from the storage backup: for R2, from the backup drive's `/mnt/backup/uploads/<code>/current/<key>` (or `changed/<date>/` for an older version) to the same key in the bucket, with `rclone copy` and a token that can write; for local storage, into the backend's uploads volume (`/app/app/uploads`) under the same path.
+- **The school's account.** A deleted school's account (kept with its name and history) is pointed at the company again, with the state it had in the backup, and gets a "Restored from a backup" line in its history. A school that was closed when the backup was taken is still closed: reopen it from Operator → Schools, which judges it by its dates at once. The change shows within 30 seconds.
+- **When it stops.** The script refuses a school that still exists unless `--replace` is given. If the live database refuses a row (most often an email address that another school has taken since), nothing is copied and the message names the row: free it, then run step 5 again.
+- On a high-availability stack, run the `docker exec` steps on the database primary.
 
 ### C9. Troubleshooting
 

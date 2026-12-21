@@ -324,7 +324,7 @@ Every deploy leaves `/opt/kamilora/<region>/backups/predeploy/<region>-<time>-be
 On the region VM, from `/opt/kamilora/<region>/repo`:
 
 ```bash
-R=us
+R=<code>
 C="docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.production"
 ls -1t /opt/kamilora/$R/backups/predeploy/*.dump | head      # pick the one before the bad deploy
 DUMP=/opt/kamilora/$R/backups/predeploy/<file>.dump
@@ -355,6 +355,13 @@ For when the VM's database is gone or damaged. On the backup machine, find the d
 if rebuilding), bring up the stack with migrations **not** run, then do steps 1, 3 and 5
 above with that file. Check `sha256sum -c` on the `.sha256` file first.
 
+### Restore one school, leaving the others as they are
+
+Many schools share a region's database, so a whole-database restore turns all of them back.
+For one school use the runbook "Restoring one school from a backup" in
+`docs/SERVER_SETUP_GUIDE.md` (C8): the dump goes into a scratch database beside the live one
+and `backend/scripts/copy_school.py` copies that school across.
+
 ### Get back one record or table, without touching production
 
 On the backup machine, restore into a throwaway container and read what you need:
@@ -362,7 +369,7 @@ On the backup machine, restore into a throwaway container and read what you need
 ```bash
 docker run -d --name kamilora-recover -e POSTGRES_PASSWORD=recover postgres:16-alpine
 sleep 5
-docker exec -i kamilora-recover pg_restore -U postgres -d postgres --no-owner --no-privileges < /mnt/backup/db/us/daily/<file>.dump
+docker exec -i kamilora-recover pg_restore -U postgres -d postgres --no-owner --no-privileges < /mnt/backup/db/<code>/daily/<file>.dump
 docker exec -it kamilora-recover psql -U postgres     # find the rows; export them with \copy
 docker rm -f kamilora-recover                          # when done
 ```

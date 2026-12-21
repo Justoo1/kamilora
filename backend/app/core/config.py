@@ -221,21 +221,28 @@ class Config:
     ENCRYPTION_KEY = os.getenv("ENCRYPTION_KEY", "")
 
     # ── Region ───────────────────────────────────────────────────────────────
-    # Identifies which regional deployment this instance belongs to.
-    # Valid values: us | au | uae | kenya
+    # Identifies which regional deployment this instance belongs to: any
+    # short code (it names the compose project and containers, kamilora-<code>).
+    # Many schools share one regional stack (Phase 15); each school's own
+    # country and time zone come from its company, so REGION is only the
+    # fallback and the target of ``region_only`` gates.
     REGION: str = os.getenv("REGION", "us")
 
     # Local time zone for anything scheduled to a time of day a person reads
     # it at — the expiry digest goes out at 07:00 here, not 07:00 UTC (which is
     # 10:00 in Nairobi and the middle of the night in the US). Defaults from
-    # REGION; set REGION_TIMEZONE (an IANA name) to override, e.g. for a US
-    # deployment that is not on Eastern time.
+    # REGION for the codes below, else UTC; set REGION_TIMEZONE (an IANA name)
+    # for any other region, or e.g. for a US deployment not on Eastern time.
     REGION_TIMEZONE: str = os.getenv("REGION_TIMEZONE") or {
         "us": "America/New_York",
         "au": "Australia/Sydney",
         "uae": "Asia/Dubai",
         "ke": "Africa/Nairobi",
         "kenya": "Africa/Nairobi",
+        "gh": "Africa/Accra",
+        "ng": "Africa/Lagos",
+        "za": "Africa/Johannesburg",
+        "uk": "Europe/London",
     }.get(os.getenv("REGION", "us"), "UTC")
 
     # ── Monitoring (infra/monitoring/README.md) ───────────────────────────────

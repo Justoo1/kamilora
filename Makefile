@@ -19,7 +19,7 @@ DC_STAGING = docker compose -f infra/docker-compose.staging.yml --env-file infra
         staging-reset-password staging-db-entry \
         prod-deploy prod-logs prod-ps prod-shell prod-migrate prod-monitoring prod-down prod-restart prod-nuke prod-env-check \
         clean nuke make-admin make-operator activate-user reset-password db_entry \
-        prod-make-admin prod-activate-user prod-reset-password prod-db-entry prod-backup \
+        prod-make-admin prod-make-operator prod-activate-user prod-reset-password prod-db-entry prod-backup \
         ha-status ha-switchover ha-pause ha-resume ha-proxy-reload ha-fingerprint \
         migrate-email-domain prod-migrate-email-domain change-user-email prod-change-user-email \
         git-fetch git-diff git-sync \
@@ -96,16 +96,16 @@ help:
 	@echo "  make staging-reset-password email=u@x.com  Reset a user's password (prompts, hidden input)"
 	@echo "  make staging-db-entry  psql shell inside staging postgres"
 	@echo ""
-	@echo "  ── Production (per-region: r=us | au | uae | ke) ───────────"
-	@echo "  make prod-deploy r=us   Build and start a regional stack"
-	@echo "  make prod-logs   r=us   Tail logs for a region"
-	@echo "  make prod-ps     r=us   List running services for a region"
-	@echo "  make prod-shell  r=us   Bash shell inside a region's backend"
-	@echo "  make prod-migrate r=us  Run Alembic upgrade head for a region"
-	@echo "  make prod-down   r=us   Stop a regional stack"
-	@echo "  make prod-restart r=us  Re-apply a changed .env.production (no data loss)"
-	@echo "  make prod-env-check r=us  Show what value a var will actually get (catches stray shell exports)"
-	@echo "  make prod-nuke   r=us   WARNING: wipe all data (db/redis/rabbitmq) for a region"
+	@echo "  ── Production (per region: r=<any region code>) ──────"
+	@echo "  make prod-deploy r=gh   Build and start a regional stack"
+	@echo "  make prod-logs   r=gh   Tail logs for a region"
+	@echo "  make prod-ps     r=gh   List running services for a region"
+	@echo "  make prod-shell  r=gh   Bash shell inside a region's backend"
+	@echo "  make prod-migrate r=gh  Run Alembic upgrade head for a region"
+	@echo "  make prod-down   r=gh   Stop a regional stack"
+	@echo "  make prod-restart r=gh  Re-apply a changed .env.production (no data loss)"
+	@echo "  make prod-env-check r=gh  Show what value a var will actually get (catches stray shell exports)"
+	@echo "  make prod-nuke   r=gh   WARNING: wipe all data (db/redis/rabbitmq) for a region"
 	@echo ""
 	@echo "  ── Git helpers ──────────────────────────────────────────────"
 	@echo "  make git-fetch b=feature/x   Fetch a remote branch"
@@ -120,18 +120,19 @@ help:
 	@echo "  make db_entry                  psql shell inside dev postgres"
 	@echo ""
 	@echo "  ── User management (production) ─────────────────────────────"
-	@echo "  make prod-make-admin    r=us email=u@x.com  Grant admin rights to a user"
-	@echo "  make prod-reset-password r=us email=u@x.com  Reset a user's password (prompts, hidden input)"
-	@echo "  make prod-activate-user r=us email=u@x.com  Activate + verify a user's email"
-	@echo "  make prod-db-entry      r=us                psql shell inside a region's postgres"
-	@echo "  make prod-backup        r=us [label=x]      Verified database dump on this host (kept: newest 5)"
+	@echo "  make prod-make-admin    r=gh email=u@x.com  Grant admin rights to a user"
+	@echo "  make prod-make-operator r=gh email=u@x.com  Make a user an operator (the operator console)"
+	@echo "  make prod-reset-password r=gh email=u@x.com  Reset a user's password (prompts, hidden input)"
+	@echo "  make prod-activate-user r=gh email=u@x.com  Activate + verify a user's email"
+	@echo "  make prod-db-entry      r=gh                psql shell inside a region's postgres"
+	@echo "  make prod-backup        r=gh [label=x]      Verified database dump on this host (kept: newest 5)"
 	@echo "  ── High-availability regions (infra/ha/README.md) ──────────"
-	@echo "  make ha-status     r=us   Leader, standby, lag; this VM's watcher and HAProxy"
-	@echo "  make ha-switchover r=us   Planned move of the leader to the other VM"
-	@echo "  make ha-pause / ha-resume r=us   Hold automatic failover during manual work"
+	@echo "  make ha-status     r=gh   Leader, standby, lag; this VM's watcher and HAProxy"
+	@echo "  make ha-switchover r=gh   Planned move of the leader to the other VM"
+	@echo "  make ha-pause / ha-resume r=gh   Hold automatic failover during manual work"
 	@echo "  make ha-fingerprint       Compare settings between a region's VMs"
-	@echo "  make prod-migrate-email-domain r=us old=old.org new=new.org [apply=true]  bulk-rename users.email domain (dry-run by default)"
-	@echo "  make prod-change-user-email r=us old=a@x.com new=b@x.com [apply=true]  change one user's login email (dry-run by default)"
+	@echo "  make prod-migrate-email-domain r=gh old=old.org new=new.org [apply=true]  bulk-rename users.email domain (dry-run by default)"
+	@echo "  make prod-change-user-email r=gh old=a@x.com new=b@x.com [apply=true]  change one user's login email (dry-run by default)"
 	@echo ""
 	@echo "  ── Environmental ─────────────────────────────────────────────"
 	@echo "  make env-capture serial=<logger> [hours=1] [out=<path>]   Capture one vendor payload (read-only)"
@@ -139,7 +140,7 @@ help:
 	@echo "  ── Deviation Tracker ─────────────────────────────────────────"
 	@echo "  make dvt-link-studies [email=u@x.com] [apply=true]"
 	@echo "                                 Link deviations to the studies they named by number (nightly too)."
-	@echo "  make staging-dvt-link-studies | prod-dvt-link-studies r=us   [apply=true]"
+	@echo "  make staging-dvt-link-studies | prod-dvt-link-studies r=gh   [apply=true]"
 	@echo ""
 	@echo "  ── Utilities ────────────────────────────────────────────────"
 	@echo "  make gen-secret      Generate a secure random SECRET_KEY (hex)"
@@ -385,7 +386,7 @@ staging-db-entry:
 	  $(DC_STAGING) exec postgres psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 # =============================================================================
-#  Production — per-region  (r=us | au | uae | ke)
+#  Production — per region  (r=<any region code>, e.g. gh)
 #  Run from /opt/kamilora/<region>/repo on the production server.
 #  REGION is injected into the shell environment so docker compose substitutes
 #  ${REGION} in docker-compose.prod.yml; other vars come from .env.production.
@@ -404,14 +405,14 @@ PROD_DB_SERVICE := $(if $(HA_ENABLED),db,postgres)
 
 prod-deploy:
 ifndef r
-	$(error Usage: make prod-deploy r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-deploy r=<region>)
 endif
 ifeq ($(HA_ENABLED),true)
 	infra/ha/scripts/deploy-node.sh $(r)
 else
 	# One image at a time — plain `--build` builds backend/celery-worker/
 	# celery-beat/frontend all concurrently, which has caused OOM failures
-	# on memory-constrained regional hosts (seen on both the Kenya and
+	# on memory-constrained regional hosts (seen on two small regional hosts and
 	# staging hosts: npm/apt-get getting killed mid-install, not a
 	# corrupted build cache).
 	REGION=$(r) docker compose $(PROD_FILES) --env-file infra/.env.production build backend
@@ -425,28 +426,28 @@ endif
 
 prod-logs:
 ifndef r
-	$(error Usage: make prod-logs r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-logs r=<region>)
 endif
 	REGION=$(r) docker compose $(PROD_FILES) \
 	  --env-file infra/.env.production logs -f
 
 prod-ps:
 ifndef r
-	$(error Usage: make prod-ps r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-ps r=<region>)
 endif
 	REGION=$(r) docker compose $(PROD_FILES) \
 	  --env-file infra/.env.production ps
 
 prod-shell:
 ifndef r
-	$(error Usage: make prod-shell r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-shell r=<region>)
 endif
 	REGION=$(r) docker compose $(PROD_FILES) \
 	  --env-file infra/.env.production exec backend bash
 
 prod-migrate:
 ifndef r
-	$(error Usage: make prod-migrate r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-migrate r=<region>)
 endif
 	REGION=$(r) docker compose $(PROD_FILES) \
 	  --env-file infra/.env.production run --rm \
@@ -456,13 +457,13 @@ endif
 # it never restarts the app's containers.
 prod-monitoring:
 ifndef r
-	$(error Usage: make prod-monitoring r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-monitoring r=<region>)
 endif
 	infra/monitoring/region/enable.sh $(r)
 
 prod-down:
 ifndef r
-	$(error Usage: make prod-down r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-down r=<region>)
 endif
 	REGION=$(r) docker compose $(PROD_FILES) \
 	  --env-file infra/.env.production down
@@ -475,7 +476,7 @@ endif
 # backend), leaving postgres/redis/rabbitmq — and their volumes — untouched.
 prod-restart:
 ifndef r
-	$(error Usage: make prod-restart r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-restart r=<region>)
 endif
 ifeq ($(HA_ENABLED),true)
 	infra/ha/scripts/deploy-node.sh $(r) --restart
@@ -535,7 +536,7 @@ ha-fingerprint:
 # taking effect, to see exactly what will be resolved.
 prod-env-check:
 ifndef r
-	$(error Usage: make prod-env-check r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-env-check r=<region>)
 endif
 	@echo "Vars from infra/.env.production also exported in this shell (these win over the file):"
 	@bash -c '\
@@ -551,7 +552,7 @@ endif
 
 prod-nuke:
 ifndef r
-	$(error Usage: make prod-nuke r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-nuke r=<region>)
 endif
 	@echo "WARNING: this destroys ALL DATA (database, redis, rabbitmq) for the '$(r)' production stack. This cannot be undone."
 	@read -p "Type the region name ($(r)) to confirm: " confirm && [ "$$confirm" = "$(r)" ]
@@ -583,7 +584,7 @@ env-capture:
 #
 #    make dvt-link-studies          [email=you@x.com] [apply=true]
 #    make staging-dvt-link-studies  [email=you@x.com] [apply=true]
-#    make prod-dvt-link-studies r=us [email=you@x.com] [apply=true]
+#    make prod-dvt-link-studies r=gh [email=you@x.com] [apply=true]
 # =============================================================================
 
 define dvt_link_studies
@@ -620,7 +621,7 @@ endif
 
 prod-dvt-link-studies:
 ifndef r
-	$(error Usage: make prod-dvt-link-studies r=<region> [email=you@example.com] [apply=true]  [us | au | uae | kenya])
+	$(error Usage: make prod-dvt-link-studies r=<region> [email=you@example.com] [apply=true])
 endif
 	$(call dvt_link_studies,$(DC_PROD))
 
@@ -715,7 +716,7 @@ db_entry:
 #  Production user management
 #  Same as above, but region-scoped: reads POSTGRES_USER/POSTGRES_DB from that
 #  region's own infra/.env.production (each region has its own DB credentials —
-#  e.g. Kenya uses region_user/region_db, not the dev defaults kamilora_user/kamilora_db)
+#  a region may use its own names, not the dev defaults kamilora_user/kamilora_db)
 #  instead of hardcoding a username/database that only matches dev.
 #  Usage:
 #    make prod-make-admin     r=<region> email=user@example.com
@@ -730,16 +731,27 @@ db_entry:
 
 prod-make-admin:
 ifndef r
-	$(error Usage: make prod-make-admin r=<region> email=user@example.com  [us | au | uae | kenya])
+	$(error Usage: make prod-make-admin r=<region> email=user@example.com)
 endif
 	@test -n "$(email)" || (echo "ERROR: provide an email: make prod-make-admin r=$(r) email=user@example.com [company=<name or id>]" && exit 1)
 	@bash -c 'set -a; source infra/.env.production; set +a; \
 	  REGION=$(r) docker compose $(PROD_FILES) --env-file infra/.env.production \
 	  exec -T $(PROD_DB_SERVICE) psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -v ON_ERROR_STOP=1 -v email="$(email)" -v company="$(company)" -f - < infra/sql/make_admin.sql'
 
+# An operator of a region's stack: the operator console (Phase 15). The
+# account must be a staff account of some school (the billing company's).
+prod-make-operator:
+ifndef r
+	$(error Usage: make prod-make-operator r=<region> email=user@example.com)
+endif
+	@test -n "$(email)" || (echo "ERROR: provide an email: make prod-make-operator r=$(r) email=user@example.com" && exit 1)
+	@bash -c 'set -a; source infra/.env.production; set +a; \
+	  REGION=$(r) docker compose $(PROD_FILES) --env-file infra/.env.production \
+	  exec $(PROD_DB_SERVICE) psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "UPDATE users SET is_operator = true WHERE email = '"'"'$(email)'"'"' AND company_id IS NOT NULL AND portal_kind IS NULL; SELECT email, is_operator, company_id FROM users WHERE email = '"'"'$(email)'"'"';"'
+
 prod-activate-user:
 ifndef r
-	$(error Usage: make prod-activate-user r=<region> email=user@example.com  [us | au | uae | kenya])
+	$(error Usage: make prod-activate-user r=<region> email=user@example.com)
 endif
 	@test -n "$(email)" || (echo "ERROR: provide an email: make prod-activate-user r=$(r) email=user@example.com" && exit 1)
 	@bash -c 'set -a; source infra/.env.production; set +a; \
@@ -751,7 +763,7 @@ endif
 # backend container so it matches the app's own passlib/bcrypt config.
 prod-reset-password:
 ifndef r
-	$(error Usage: make prod-reset-password r=<region> email=user@example.com  [us | au | uae | kenya])
+	$(error Usage: make prod-reset-password r=<region> email=user@example.com)
 endif
 	@test -n "$(email)" || (echo "ERROR: provide an email: make prod-reset-password r=$(r) email=user@example.com" && exit 1)
 	@bash -c 'set -a; source infra/.env.production; set +a; \
@@ -764,7 +776,7 @@ endif
 
 prod-db-entry:
 ifndef r
-	$(error Usage: make prod-db-entry r=<region>  [us | au | uae | kenya])
+	$(error Usage: make prod-db-entry r=<region>)
 endif
 	@bash -c 'set -a; source infra/.env.production; set +a; \
 	  REGION=$(r) docker compose $(PROD_FILES) --env-file infra/.env.production \
@@ -776,7 +788,7 @@ endif
 # manual change. Restore steps: infra/backup/README.md.
 prod-backup:
 ifndef r
-	$(error Usage: make prod-backup r=<region> [label=before-fix]  [us | au | uae | kenya])
+	$(error Usage: make prod-backup r=<region> [label=before-fix])
 endif
 	bash infra/backup/vm/kamilora-predeploy-backup.sh $(r) $(or $(label),manual)
 
@@ -794,7 +806,7 @@ migrate-email-domain:
 
 prod-migrate-email-domain:
 ifndef r
-	$(error Usage: make prod-migrate-email-domain r=<region> old=<domain> new=<domain>  [apply=true]  [us | au | uae | kenya])
+	$(error Usage: make prod-migrate-email-domain r=<region> old=<domain> new=<domain>  [apply=true])
 endif
 	@test -n "$(old)" || (echo "ERROR: provide old=<domain> new=<domain>, e.g. make prod-migrate-email-domain r=$(r) old=olddomain.example new=newdomain.example" && exit 1)
 	@test -n "$(new)" || (echo "ERROR: provide old=<domain> new=<domain>, e.g. make prod-migrate-email-domain r=$(r) old=olddomain.example new=newdomain.example" && exit 1)
@@ -818,7 +830,7 @@ change-user-email:
 
 prod-change-user-email:
 ifndef r
-	$(error Usage: make prod-change-user-email r=<region> old=<email> new=<email>  [apply=true]  [us | au | uae | kenya])
+	$(error Usage: make prod-change-user-email r=<region> old=<email> new=<email>  [apply=true])
 endif
 	@test -n "$(old)" || (echo "ERROR: provide old=<email> new=<email>, e.g. make prod-change-user-email r=$(r) old=alice.smith@newdomain.example new=alice.jones@newdomain.example" && exit 1)
 	@test -n "$(new)" || (echo "ERROR: provide old=<email> new=<email>, e.g. make prod-change-user-email r=$(r) old=alice.smith@newdomain.example new=alice.jones@newdomain.example" && exit 1)
@@ -844,7 +856,7 @@ sop-delete-draft:
 
 prod-sop-delete-draft:
 ifndef r
-	$(error Usage: make prod-sop-delete-draft r=<region> doc=<document uuid> email=you@x.com reason="..." [version=<uuid>] [fix_order=true] [apply=true]  [us | au | uae | kenya])
+	$(error Usage: make prod-sop-delete-draft r=<region> doc=<document uuid> email=you@x.com reason="..." [version=<uuid>] [fix_order=true] [apply=true])
 endif
 	@test -n "$(doc)" -a -n "$(email)" -a -n "$(reason)" || (echo 'ERROR: make prod-sop-delete-draft r=$(r) doc=<document uuid> email=you@x.com reason="..." [version=<uuid>] [fix_order=true] [apply=true]' && exit 1)
 	REGION=$(r) docker compose $(PROD_FILES) --env-file infra/.env.production \
@@ -857,7 +869,7 @@ sop-backfill-signature-audit:
 
 prod-sop-backfill-signature-audit:
 ifndef r
-	$(error Usage: make prod-sop-backfill-signature-audit r=<region> [apply=true]  [us | au | uae | kenya])
+	$(error Usage: make prod-sop-backfill-signature-audit r=<region> [apply=true])
 endif
 	REGION=$(r) docker compose $(PROD_FILES) --env-file infra/.env.production \
 	  exec -T backend python - $(if $(filter true,$(apply)),--apply) < backend/scripts/sop_tracker/backfill_signature_audit.py
@@ -881,7 +893,7 @@ staging-sop-wipe:
 
 prod-sop-wipe:
 ifndef r
-	$(error Usage: make prod-sop-wipe r=<region> [company="Name or uuid"] [keep_types=true] [apply=true]  [us | au | uae | kenya])
+	$(error Usage: make prod-sop-wipe r=<region> [company="Name or uuid"] [keep_types=true] [apply=true])
 endif
 	$(call sop_wipe_confirm,PRODUCTION $(r))
 	REGION=$(r) docker compose $(PROD_FILES) --env-file infra/.env.production \
